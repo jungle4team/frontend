@@ -12,18 +12,18 @@ npm run dev     # http://localhost:5173
 | 폴더 (`src/`) | 내용 |
 | --- | --- |
 | `pages` | 탭별 화면. `features`를 가져와 배치만 한다 |
-| `features/auth` | 가입, 로그인 |
+| `features/auth` | 회원 인증, 계좌 연결, 동의·설정 |
 | `features/stock` | 종목 검색, 현재가, 호가, 종목 정보 |
 | `features/chart` | 캔버스 차트 |
 | `features/order` | 주문서, 예약 주문 |
 | `features/account` | 잔고, 주문 내역 |
 | `features/analysis` | 내 분석 |
-| `features/briefing` | 브리핑 |
+| `features/briefing` | 시장 지표와 기준 시각, 시장 수급, 이슈 카드 |
 | `features/alert` | 알림함, 체결 알림 |
 | `features/screener` | 조건검색 |
 | `features/workspace` | 내 탭 |
 | `features/chat` | 대화창 |
-| `features/voice` | 음성 입력 |
+| `features/voice` | 음성 입출력 |
 | `shared/api` | 백엔드 호출 도구 |
 | `shared/ui` | 버튼, 카드 같은 공통 부품 |
 
@@ -31,3 +31,27 @@ npm run dev     # http://localhost:5173
 
 - `shared`는 `features`를 가져오지 않고, `features`는 `pages`를 가져오지 않는다.
 - `/api`로 시작하는 요청은 개발할 때 `localhost:8080`(backend)으로 넘어간다. AI 서버는 직접 부르지 않는다.
+
+## 협업 기준
+
+- [팀 기능명세서](https://app.notion.com/p/43fc061d38508015b7fbed7085b4188b)에서 사용자 흐름과 기능 범위를 관리한다. 로그인 방식이나 온보딩 순서가 바뀌면 이 페이지를 갱신한다.
+- 레포에는 모듈별 책임과 공통 규격을 남긴다. 요청·응답 변경은 구현과 Swagger에 함께 반영하고 PR에서 영향을 받는 호출 측을 명시한다.
+
+### Spring 응답 처리
+
+[백엔드 공통 응답 규격](https://github.com/jungle4team/backend/blob/develop/docs/runtime.md#rest-응답) · [로컬 Swagger](http://localhost:8080/swagger-ui/index.html)
+
+`src/shared/api/response.ts`의 `readApiResponse`는 성공 본문의 data를 꺼내고 204는 undefined로 처리한다. ok와 error는 프론트 내부의 분기용 필드다. 서버가 보낸 JSON을 두 번 감싸지 않는다.
+
+```ts
+import { readApiResponse } from './shared/api/response'
+
+const result = await readApiResponse<{ status: string }>(await fetch('/api/health'))
+if (result.ok === false) {
+  console.error(result.error.status, result.error.code)
+} else {
+  console.log(result.data?.status)
+}
+```
+
+본문 없는 401·403도 HTTP 상태로 구분한다. 네트워크 오류와 잘못된 성공 본문은 예외로 전달된다. DTO 내부 검증은 호출 측이 맡는다. OAuth 이동과 WebSocket에는 이 함수를 사용하지 않는다.
