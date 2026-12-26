@@ -1,0 +1,59 @@
+.stock-page {
+  height: 100%;
+  display: grid;
+  grid-template-columns: 17rem minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.stock-side {
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(9rem, 1fr) auto;
+  gap: 0.5rem;
+}
+
+.stock-side > section,
+.stock-main {
+  background: var(--panel);
+  border-radius: 0.55rem;
+}
+
+.stock-main {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.stock-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.55rem 0.8rem;
+}
+
+/* 좁은 화면에서는 차트를 위에 두고 아래로 쌓는다 */
+@media (max-width: 48rem) {
+  .stock-page {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+
+  .stock-main {
+    order: -1;
+    grid-template-rows: auto 22rem;
+  }
+
+  .stock-side {
+    overflow: visible;
+    grid-template-rows: auto auto;
+  }
+}

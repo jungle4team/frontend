@@ -117,3 +117,13 @@ button:disabled {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* 눈에는 안 보이고 화면 읽기 도구에는 읽히는 글자 */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

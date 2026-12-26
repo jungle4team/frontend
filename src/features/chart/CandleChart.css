@@ -4,3 +4,9 @@
   height: 100%;
   min-height: 16rem;
 }
+
+/* 캔버스는 크기가 고정값이라, 배치에서 빼야 칸이 줄어들 수 있다 */
+.candle-chart canvas {
+  position: absolute;
+  inset: 0;
+}
