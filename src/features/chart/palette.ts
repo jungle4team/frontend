@@ -1,0 +1,7 @@
+import type { Theme } from './ChartEngine'
+
+// 캔버스는 CSS 변수를 못 읽어서 색을 값으로 둔다. 빨강과 파랑은 오르내림에만 쓴다
+export const CHART_THEME: Record<'light' | 'dark', Theme & { mas: string[] }> = {
+  dark: { bg: '#101515', grid: '#1a2222', axis: '#26302f', text: '#d5dbdb', muted: '#93a0a0', tag: '#e9eded', tagText: '#0b0f0f', up: '#f4555e', down: '#5b95f9', upA: 'rgba(244,85,94,.5)', downA: 'rgba(91,149,249,.5)', plate: 'rgba(16,21,21,.82)', ink: '#e9eded', sel: '#e9eded', selA: 'rgba(233,237,237,.13)', band: 'rgba(233,237,237,.075)', strip: 'rgba(233,237,237,.045)', line: '#e9eded', bb: '#c98ad6', tenkan: '#7fb7c9', kijun: '#e58fb1', spanA: '#8fbf7f', spanB: '#d98aa8', chikou: '#8f9bf2', fast: '#dfb34c', slow: '#b57ae0', obv: '#9fc6b0', mas: ['#dfb34c', '#e9eded', '#b57ae0', '#e58fb1', '#9aa7d8'] },
+  light: { bg: '#f7f7f8', grid: '#e9e9ed', axis: '#d5d5da', text: '#2b2d30', muted: '#5f6267', tag: '#0e0f10', tagText: '#ffffff', up: '#d02d38', down: '#2360d3', upA: 'rgba(208,45,56,.45)', downA: 'rgba(35,96,211,.45)', plate: 'rgba(247,247,248,.86)', ink: '#0e0f10', sel: '#0e0f10', selA: 'rgba(14,15,16,.1)', band: 'rgba(14,15,16,.06)', strip: 'rgba(14,15,16,.045)', line: '#0e0f10', bb: '#9c4fae', tenkan: '#2f7d94', kijun: '#b83a6b', spanA: '#4c8a3c', spanB: '#b3476f', chikou: '#5a66c9', fast: '#a9760f', slow: '#8e55bd', obv: '#3f7d5c', mas: ['#a9760f', '#0e0f10', '#8e55bd', '#b83a6b', '#5a66c9'] },
+}
