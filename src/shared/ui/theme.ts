@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react'
+import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
 
 export type ThemeMode = 'light' | 'dark' | 'system'
 
@@ -19,6 +19,16 @@ export function readMode(storage?: Pick<Storage, 'getItem'>): ThemeMode {
     return 'light'
   }
 }
+
+const watchClass = (onChange: () => void) => {
+  const observer = new MutationObserver(onChange)
+  observer.observe(document.documentElement, { attributeFilter: ['class'] })
+  return () => observer.disconnect()
+}
+
+/** 화면에 실제로 적용된 색. CSS 변수를 못 쓰는 캔버스에서 읽는다 */
+export const useIsDark = () =>
+  useSyncExternalStore(watchClass, () => document.documentElement.classList.contains('dark'))
 
 /** 색상 모드를 <html>에 적용한다. 앱에서 한 곳(App)만 부른다. */
 export function useTheme() {

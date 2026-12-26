@@ -1,0 +1,31 @@
+.stock-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.6rem;
+}
+
+.stock-header h1 {
+  font-size: 1.1rem;
+}
+
+.stock-header strong {
+  font-size: 1.4rem;
+  letter-spacing: -0.01em;
+  margin-left: 0.4rem;
+}
+
+.stock-header small {
+  font-size: 0.9rem;
+  font-weight: 500;
+  margin-left: 0.1rem;
+}
+
+.mock-tag {
+  align-self: center;
+  background: var(--well);
+  border-radius: 0.3rem;
+  color: var(--sub);
+  font-size: 0.75rem;
+  padding: 0.05rem 0.4rem;
+}

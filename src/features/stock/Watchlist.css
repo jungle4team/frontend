@@ -1,0 +1,57 @@
+.watchlist {
+  overflow: auto;
+  padding: 0.6rem 0.45rem 0.45rem;
+}
+
+.watchlist h2 {
+  font-size: 0.92rem;
+  padding: 0 0.4rem 0.4rem;
+}
+
+.watchlist p {
+  padding: 0 0.4rem;
+}
+
+.watchlist ul {
+  list-style: none;
+  padding: 0;
+}
+
+.watchlist button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 0.5rem;
+  padding: 0.35rem 0.4rem;
+  text-align: left;
+}
+
+.watchlist button:hover {
+  background: var(--hover);
+}
+
+.watchlist button[aria-current='true'] {
+  background: var(--well);
+}
+
+.watchlist .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.watchlist .price,
+.watchlist .rate {
+  text-align: right;
+}
+
+.watchlist .price {
+  font-size: 0.9rem;
+}
+
+.watchlist .code,
+.watchlist .rate {
+  font-size: 0.78rem;
+}

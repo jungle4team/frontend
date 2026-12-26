@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ComingSoon } from './pages/ComingSoon'
 import { goPage, TABS, usePage, type TabId } from './pages/routes'
 import { SettingsPage } from './pages/SettingsPage'
+import { StockPage } from './pages/StockPage'
 import { Segmented } from './shared/ui/Segmented'
 import { useTheme } from './shared/ui/theme'
 import { TopBar } from './shared/ui/TopBar'
@@ -40,6 +41,8 @@ export default function App() {
       <main>
         {page === 'settings' ? (
           <SettingsPage mode={mode} onModeChange={setMode} />
+        ) : page === 'stock' ? (
+          <StockPage />
         ) : (
           <ComingSoon title={TABS.find((tab) => tab.value === page)!.label} />
         )}
