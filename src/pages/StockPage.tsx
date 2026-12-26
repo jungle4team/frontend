@@ -9,6 +9,7 @@ import { Watchlist } from '../features/stock/Watchlist'
 import { Segmented } from '../shared/ui/Segmented'
 import { useIsDark } from '../shared/ui/theme'
 import './StockPage.css'
+import { rememberStockView, stockView, type StockView } from './stockView'
 
 const FRAMES = [
   { value: 'day', label: '일' },
@@ -16,17 +17,9 @@ const FRAMES = [
   { value: 'month', label: '월' },
 ] as const
 
-type View = { symbol: string; frame: (typeof FRAMES)[number]['value'] }
-
-// 설정이나 다른 탭에 갔다 와도 보던 종목과 봉 주기가 남는다
-let remembered: View = { symbol: STOCKS[0].symbol, frame: 'day' }
-
 export function StockPage() {
-  const [view, setView] = useState(remembered)
-  const change = (next: Partial<View>) => {
-    remembered = { ...view, ...next }
-    setView(remembered)
-  }
+  const [view, setView] = useState(stockView)
+  const change = (next: Partial<StockView>) => setView(rememberStockView(next))
   const dark = useIsDark()
 
   const items = useMemo<StockPrice[]>(

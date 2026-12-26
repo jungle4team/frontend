@@ -1,0 +1,8 @@
+/* 확인하는 화면이라 가운데에 좁게 둔다 */
+.account-page {
+  max-width: 72rem;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}

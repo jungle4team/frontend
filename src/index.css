@@ -127,3 +127,13 @@ button:disabled {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* 예시 값을 보여 주는 화면에 붙이는 표시 */
+.mock-tag {
+  align-self: center;
+  background: var(--well);
+  border-radius: 0.3rem;
+  color: var(--sub);
+  font-size: 0.75rem;
+  padding: 0.05rem 0.4rem;
+}

@@ -1,0 +1,185 @@
+.account-summary,
+.account-panel {
+  min-width: 0;
+  background: var(--panel);
+  border-radius: 0.55rem;
+}
+
+.account-summary {
+  overflow: hidden;
+}
+
+.account-summary dl {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+/* 칸 사이 선은 왼쪽과 위에 그려 가장자리에서는 잘려 나가게 한다 */
+.account-summary dl > div {
+  flex: 1 1 11rem;
+  display: grid;
+  align-content: start;
+  gap: 0.15rem;
+  padding: 0.8rem 1rem;
+  box-shadow: -1px 0 0 var(--line), 0 -1px 0 var(--line);
+}
+
+.account-summary dt {
+  color: var(--sub);
+  font-size: 0.85rem;
+}
+
+.account-summary dd {
+  font-size: 1.3rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.account-summary .total dd:first-of-type {
+  font-size: 1.7rem;
+}
+
+.account-summary dd + dd {
+  font-size: 0.8rem;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.account-panel {
+  padding: 0.8rem 1rem;
+  font-size: 0.9rem;
+}
+
+.account-panel header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  margin-bottom: 0.4rem;
+}
+
+.account-panel h2 {
+  font-size: 0.95rem;
+}
+
+.account-scroll {
+  overflow-x: auto;
+}
+
+.account-panel table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.account-panel th,
+.account-panel td {
+  padding: 0.5rem 0 0.5rem 1rem;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* 옆으로 밀어 봐도 첫 열은 남는다 */
+.account-panel tr > :first-child {
+  position: sticky;
+  left: 0;
+  padding-left: 0;
+  padding-right: 0.5rem;
+  background: var(--panel);
+  text-align: left;
+}
+
+.account-panel thead th {
+  color: var(--sub);
+  font-weight: 400;
+  padding-top: 0.2rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.account-panel thead button {
+  color: inherit;
+  font-weight: inherit;
+}
+
+.account-panel thead button span {
+  font-size: 0.72em;
+  margin-left: 0.3em;
+  opacity: 0.35;
+}
+
+.account-panel th[aria-sort$='ing'] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.account-panel th[aria-sort$='ing'] button span {
+  opacity: 1;
+}
+
+.account-panel tbody th {
+  font-weight: 500;
+}
+
+.account-link {
+  padding: 0;
+  font-weight: inherit;
+}
+
+.account-link:hover {
+  text-decoration: underline;
+}
+
+/* 비중 막대는 자릿수와 상관없이 같은 자리에 선다 */
+.weight {
+  display: inline-block;
+  width: 4.6rem;
+  height: 6px;
+  margin-right: 0.5rem;
+  border-radius: 2px;
+  background: var(--well);
+  vertical-align: 0.08em;
+}
+
+.weight span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--sub);
+}
+
+.weight-text {
+  display: inline-block;
+  min-width: 2.4rem;
+}
+
+/* 주문은 시각 다음에 종목이 온다. 남는 너비는 종목 칸이 갖는다 */
+.account-panel .account-orders tr > :nth-child(2) {
+  width: 100%;
+  text-align: left;
+}
+
+.account-orders .warn {
+  color: var(--warn);
+}
+
+.account-filters {
+  display: flex;
+  gap: 0.2rem;
+}
+
+.account-filters button {
+  padding: 0.15rem 0.6rem;
+  color: var(--sub);
+}
+
+.account-filters button[aria-pressed='true'] {
+  background: var(--float);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.account-empty {
+  padding: 1.6rem;
+  text-align: center;
+}

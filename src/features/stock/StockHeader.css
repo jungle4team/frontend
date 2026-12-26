@@ -20,12 +20,3 @@
   font-weight: 500;
   margin-left: 0.1rem;
 }
-
-.mock-tag {
-  align-self: center;
-  background: var(--well);
-  border-radius: 0.3rem;
-  color: var(--sub);
-  font-size: 0.75rem;
-  padding: 0.05rem 0.4rem;
-}

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AccountPage } from './pages/AccountPage'
 import { ComingSoon } from './pages/ComingSoon'
 import { goPage, TABS, usePage, type TabId } from './pages/routes'
 import { SettingsPage } from './pages/SettingsPage'
@@ -43,6 +44,8 @@ export default function App() {
           <SettingsPage mode={mode} onModeChange={setMode} />
         ) : page === 'stock' ? (
           <StockPage />
+        ) : page === 'account' ? (
+          <AccountPage />
         ) : (
           <ComingSoon title={TABS.find((tab) => tab.value === page)!.label} />
         )}
