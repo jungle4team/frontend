@@ -1,8 +1,119 @@
+/* 색: 청록(--ai)은 AI가 한 일에만, 빨강(--up)과 파랑(--dn)은 오르내림에만, 고른 것은 밝기로 나타낸다 */
+.light {
+  --ground: #ededf0;
+  --panel: #f7f7f8;
+  --well: #eaeaed;
+  --hover: #e1e1e5;
+  --ink: #0e0f10;
+  --sub: #5f6267;
+  --line: #dedee2;
+  --sel: #c3c4ca;
+  --float: #fff;
+  --up: #d02d38;
+  --dn: #2360d3;
+  --ai: #0b8c7e;
+  --warn: #a9760f;
+  color-scheme: light;
+}
+
+.dark {
+  --ground: #060808;
+  --panel: #101515;
+  --well: #1a2121;
+  --hover: #242d2d;
+  --ink: #e9eded;
+  --sub: #93a0a0;
+  --line: #1f2828;
+  --sel: #3d4847;
+  --float: #1f2828;
+  --up: #f4555e;
+  --dn: #5b95f9;
+  --ai: #17a596;
+  --warn: #dfb34c;
+  color-scheme: dark;
+}
+
+html {
+  font-size: clamp(15px, calc(0.35vw + 10px), 19px);
+  --move: 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+  --swap: 0.18s ease-out;
+  --tap: 0.12s ease-out;
+}
+
 * {
   box-sizing: border-box;
+  margin: 0;
 }
 
 body {
-  margin: 0;
-  font-family: system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  font-family: 'Wanted Sans Variable', 'Wanted Sans', 'Malgun Gothic', sans-serif;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  background: var(--ground);
+  color: var(--ink);
+  transition: background-color var(--swap);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  border-radius: 0.4rem;
+  transition: background-color var(--tap), color var(--tap), scale var(--tap);
+}
+
+button:not(:disabled):active {
+  scale: 0.97;
+}
+
+button:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.sub {
+  color: var(--sub);
+}
+
+.up {
+  color: var(--up);
+}
+
+.dn {
+  color: var(--dn);
+}
+
+.app {
+  height: 100dvh;
+  min-height: 32rem;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app > main {
+  overflow: auto;
+  padding: 0 0.6rem 0.6rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
 }
