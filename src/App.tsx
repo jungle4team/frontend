@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { LoginScreen } from './features/auth/LoginScreen'
+import { SignupFlow } from './features/auth/SignupFlow'
 import { AccountPage } from './pages/AccountPage'
 import { ComingSoon } from './pages/ComingSoon'
 import { goPage, TABS, usePage, type TabId } from './pages/routes'
@@ -13,7 +15,16 @@ export default function App() {
   const [mode, setMode] = useTheme()
   // 설정에서 돌아갈 탭
   const [lastTab, setLastTab] = useState<TabId>('stock')
-  if (page !== 'settings' && page !== lastTab) setLastTab(page)
+  const tab = TABS.find((item) => item.value === page)?.value
+  if (tab && tab !== lastTab) setLastTab(tab)
+
+  if (page === 'login' || page === 'signup') {
+    return (
+      <div className="app bare">
+        <main>{page === 'login' ? <LoginScreen /> : <SignupFlow onCancel={() => goPage('login')} onDone={() => goPage('stock')} />}</main>
+      </div>
+    )
+  }
 
   return (
     <div className="app">
