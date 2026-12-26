@@ -5,13 +5,20 @@ import type { OrderView, Terms } from './types'
 // 로그인이 붙으면 CSRF 토큰도 함께 보내야 한다
 const BASE = '/api/virtual-orders'
 
+// 접수를 확인하는 중(202 CHECKING)처럼 주문 모양이 아닌 응답은 결과를 모르는 것으로 본다
+async function readOrder(response: Response): Promise<ApiResult<OrderView>> {
+  const result = await readApiResponse<OrderView>(response)
+  if (result.ok && !(result.data?.state && result.data.terms)) return { ok: true, data: undefined }
+  return result
+}
+
 async function post(path: string, body?: unknown) {
   const response = await fetch(BASE + path, {
     method: 'POST',
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
     body: body ? JSON.stringify(body) : undefined,
   })
-  return readApiResponse<OrderView>(response)
+  return readOrder(response)
 }
 
 export const createDraft = (terms: Terms) => post('/drafts', terms)
@@ -19,7 +26,7 @@ export const createDraft = (terms: Terms) => post('/drafts', terms)
 /** 사용자가 확인 창에서 누른 뒤에만 부른다 */
 export const submitOrder = (id: string, terms: Terms) => post(`/${id}/submit`, { terms, confirmed: true })
 
-export const findOrder = async (id: string) => readApiResponse<OrderView>(await fetch(`${BASE}/${id}`))
+export const findOrder = async (id: string) => readOrder(await fetch(`${BASE}/${id}`))
 
 export const cancelOrder = (id: string) => post(`/${id}/cancel`)
 
@@ -34,7 +41,8 @@ const MESSAGES: Record<string, string> = {
 
 export function errorMessage(error: ApiError): string {
   if (error.status >= 500) return '주문 서버에 연결할 수 없어요.'
-  return MESSAGES[error.code] ?? '주문 서버가 요청을 처리하지 못했어요.'
+  // 409(지금은 할 수 없음)는 서버가 까닭을 message에 담아 준다
+  return MESSAGES[error.code] ?? ((error.status === 409 && error.message) || '주문 서버가 요청을 처리하지 못했어요.')
 }
 
 export type SubmitOutcome =
