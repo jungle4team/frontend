@@ -101,7 +101,7 @@ export function OrderPanel({ symbol, name, price, bestAsk, bestBid, initial }: P
   const notice = warning || (filled ? '초안을 담았어요. 확인하고 직접 넣어 주세요.' : '')
 
   return (
-    <section className="order-panel" aria-labelledby="order-title">
+    <section className="order-panel" aria-labelledby="order-title" data-agent="off-limits">
       <header>
         <h2 id="order-title">주문</h2>
         <span className="order-tag">가상 주문</span>

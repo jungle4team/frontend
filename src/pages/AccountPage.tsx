@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import '../features/account/account.css'
 import { AccountSummary } from '../features/account/AccountSummary'
 import { HoldingsTable } from '../features/account/HoldingsTable'
@@ -11,7 +11,7 @@ import { Portfolio } from '../features/analysis/Portfolio'
 import { Report } from '../features/analysis/Report'
 import { Segmented } from '../shared/ui/Segmented'
 import './AccountPage.css'
-import { ACCOUNT_TABS, accountTab, rememberAccountTab, type AccountTab } from './accountView'
+import { ACCOUNT_TABS, accountTab, rememberAccountTab, subscribeAccountTab, type AccountTab } from './accountView'
 import { goPage } from './routes'
 import { canShowStock, rememberStockView, setOrderFill } from './stockView'
 
@@ -40,15 +40,20 @@ function Balance() {
   )
 }
 
+const toTop = (inside: Element | null) => {
+  inside?.closest('.page')?.scrollTo({ top: 0 })
+}
+
 export function AccountPage() {
   const root = useRef<HTMLDivElement>(null)
-  const [tab, setTab] = useState(accountTab)
+  const tab = useSyncExternalStore(subscribeAccountTab, accountTab)
   const hint = ACCOUNT_TABS.find((item) => item.value === tab)?.hint
 
+  // 세부 탭이 바뀌면(눌러서든 대화창에서든) 맨 위부터 본다. 고른 탭을 다시 눌러도 위로 간다
+  useEffect(() => toTop(root.current), [tab])
   const choose = (next: AccountTab) => {
     rememberAccountTab(next)
-    setTab(next)
-    root.current?.closest('.page')?.scrollTo({ top: 0 })
+    toTop(root.current)
   }
 
   return (

@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { recordView } from '../features/analysis/log'
 import { CandleChart } from '../features/chart/CandleChart'
 import { DrawingMenu } from '../features/chart/DrawingMenu'
 import { aggregate } from '../features/chart/frames'
 import { IndicatorMenu } from '../features/chart/IndicatorMenu'
-import { loadSettings, saveSettings, tooFew, type ChartSettings } from '../features/chart/settings'
+import { loadSettings, saveSettings, subscribeSettings, tooFew } from '../features/chart/settings'
 import { useDrawing } from '../features/chart/useDrawing'
 import { OrderPanel } from '../features/order/OrderPanel'
 import { dailyBars, orderBook, quote } from '../features/stock/mock'
@@ -15,7 +15,7 @@ import { Watchlist } from '../features/stock/Watchlist'
 import { Segmented } from '../shared/ui/Segmented'
 import { useIsDark } from '../shared/ui/theme'
 import './StockPage.css'
-import { orderFill, rememberStockView, setOrderFill, stockView, type StockView } from './stockView'
+import { orderFill, rememberStockView, setOrderFill, stockView, subscribeStockView, type StockView } from './stockView'
 
 const FRAMES = [
   { value: 'day', label: '일' },
@@ -24,19 +24,14 @@ const FRAMES = [
 ] as const
 
 export function StockPage() {
-  const [view, setView] = useState(stockView)
-  // 담아 온 초안은 처음 연 종목에만 채운다. 다른 종목을 고르면 버린다
+  // 대화창에서 바꿔도 따라 그리도록 구독한다
+  const view = useSyncExternalStore(subscribeStockView, stockView)
+  // 담아 온 초안은 처음 연 종목에만 채운다. 누르든 대화창에서든 다른 종목으로 바뀌면 버린다
   const [fill, setFill] = useState(orderFill)
   useEffect(() => setOrderFill(undefined), [])
-  const change = (next: Partial<StockView>) => {
-    if (next.symbol && next.symbol !== view.symbol) setFill(undefined)
-    setView(rememberStockView(next))
-  }
-  const [chart, setChart] = useState(loadSettings)
-  const changeChart = (next: ChartSettings) => {
-    saveSettings(next)
-    setChart(next)
-  }
+  if (fill && fill.symbol !== view.symbol) setFill(undefined)
+  const change = (next: Partial<StockView>) => rememberStockView(next)
+  const chart = useSyncExternalStore(subscribeSettings, loadSettings)
   const dark = useIsDark()
   const drawing = useDrawing(view.symbol)
 
@@ -64,7 +59,7 @@ export function StockPage() {
           <StockHeader {...stock} />
           <div className="stock-tools">
             <Segmented label="봉 주기" options={FRAMES} value={view.frame} onChange={(frame) => change({ frame })} />
-            <IndicatorMenu settings={chart} onChange={changeChart} />
+            <IndicatorMenu settings={chart} onChange={saveSettings} />
             <DrawingMenu drawing={drawing} />
           </div>
           {missing.length > 0 && (
