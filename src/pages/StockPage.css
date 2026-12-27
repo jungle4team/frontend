@@ -39,6 +39,18 @@
   padding: 0.55rem 0.8rem;
 }
 
+.stock-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.stock-note {
+  flex-basis: 100%;
+  font-size: 0.8rem;
+}
+
 /* 좁은 화면에서는 차트를 위에 두고 아래로 쌓는다 */
 @media (max-width: 48rem) {
   .stock-page {

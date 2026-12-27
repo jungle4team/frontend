@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { CandleChart } from '../features/chart/CandleChart'
 import { aggregate } from '../features/chart/frames'
+import { IndicatorMenu } from '../features/chart/IndicatorMenu'
+import { loadSettings, saveSettings, tooFew, type ChartSettings } from '../features/chart/settings'
 import { dailyBars, orderBook, STOCKS } from '../features/stock/mock'
 import { OrderBookTable } from '../features/stock/OrderBookTable'
 import { StockHeader } from '../features/stock/StockHeader'
@@ -20,6 +22,11 @@ const FRAMES = [
 export function StockPage() {
   const [view, setView] = useState(stockView)
   const change = (next: Partial<StockView>) => setView(rememberStockView(next))
+  const [chart, setChart] = useState(loadSettings)
+  const changeChart = (next: ChartSettings) => {
+    saveSettings(next)
+    setChart(next)
+  }
   const dark = useIsDark()
 
   const items = useMemo<StockPrice[]>(
@@ -32,6 +39,7 @@ export function StockPage() {
 
   const stock = items.find((item) => item.symbol === view.symbol)!
   const frameLabel = FRAMES.find((frame) => frame.value === view.frame)!.label
+  const missing = tooFew(bars.length, chart)
 
   return (
     <div className="stock-page">
@@ -42,9 +50,25 @@ export function StockPage() {
       <section className="stock-main" aria-label={`${stock.name} 차트`}>
         <div className="stock-bar">
           <StockHeader {...stock} />
-          <Segmented label="봉 주기" options={FRAMES} value={view.frame} onChange={(frame) => change({ frame })} />
+          <div className="stock-tools">
+            <Segmented label="봉 주기" options={FRAMES} value={view.frame} onChange={(frame) => change({ frame })} />
+            <IndicatorMenu settings={chart} onChange={changeChart} />
+          </div>
+          {missing.length > 0 && (
+            <p className="stock-note sub" role="status">
+              봉이 {bars.length}개라 아직 못 그려요: {missing.join(', ')}
+            </p>
+          )}
         </div>
-        <CandleChart label={`${stock.name} ${frameLabel}봉 차트`} bars={bars} frame={view.frame} dark={dark} />
+        <CandleChart
+          label={`${stock.name} ${frameLabel}봉 차트`}
+          bars={bars}
+          frame={view.frame}
+          indicators={chart.on}
+          extras={chart.extras}
+          mas={chart.mas}
+          dark={dark}
+        />
       </section>
     </div>
   )
