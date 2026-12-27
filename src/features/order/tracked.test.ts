@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { canCancel, checkOf, currentOrders, isBlocking, removeOrder, restore, saveOrder, statusText, type Tracked } from './tracked'
 import type { OrderState, OrderView } from './types'
 
@@ -42,11 +42,38 @@ it('보내던 중에 창이 닫힌 주문은 모르는 주문으로 되살린다
   expect(restore(null)).toEqual([])
 })
 
-it('새 주문은 맨 위에, 같은 주문은 제자리에서 고치고 다섯 개까지 남긴다', () => {
-  for (const id of ['1', '2', '3', '4', '5', '6']) saveOrder(order('OPEN', 'ok', id))
-  saveOrder(order('CANCELED', 'ok', '4'))
-  expect(currentOrders().map((item) => item.view.id)).toEqual(['6', '5', '4', '3', '2'])
-  expect(currentOrders()[2].view.state).toBe('CANCELED')
-  removeOrder('4')
-  expect(currentOrders()).toHaveLength(4)
+const ids = () => currentOrders().map((item) => item.view.id)
+
+describe('주문 목록', () => {
+  beforeEach(() => {
+    for (const id of ids()) removeOrder(id)
+  })
+
+  it('새 주문은 맨 위에 두고 같은 주문은 제자리에서 고친다', () => {
+    saveOrder(order('OPEN', 'ok', '1'))
+    saveOrder(order('OPEN', 'ok', '2'))
+    saveOrder(order('CANCELED', 'ok', '1'))
+    expect(ids()).toEqual(['2', '1'])
+    expect(currentOrders()[1].view.state).toBe('CANCELED')
+    removeOrder('1')
+    expect(ids()).toEqual(['2'])
+  })
+
+  it('진행 중이거나 접수 여부를 모르는 주문은 남기고 끝난 주문만 다섯 건으로 줄인다', () => {
+    saveOrder(order('OPEN', 'ok', 'open'))
+    saveOrder(order('PARTIALLY_FILLED', 'ok', 'part'))
+    saveOrder({ ...order('OPEN'), view: view('OPEN', { id: 'canceling', cancelPending: true }) })
+    saveOrder(order('DRAFT', 'unknown', 'unknown'))
+    for (const id of ['1', '2', '3', '4', '5', '6']) saveOrder(order('FILLED', 'ok', id))
+    expect(ids()).toEqual(['6', '5', '4', '3', '2', 'unknown', 'canceling', 'part', 'open'])
+  })
+
+  it('상태를 고칠 때는 지우지 않고 다음 주문을 넣을 때 정리한다', () => {
+    saveOrder(order('OPEN', 'ok', 'old'))
+    for (const id of ['1', '2', '3', '4', '5']) saveOrder(order('FILLED', 'ok', id))
+    saveOrder(order('FILLED', 'ok', 'old'))
+    expect(ids()).toEqual(['5', '4', '3', '2', '1', 'old'])
+    saveOrder(order('DRAFT', 'sending', 'next'))
+    expect(ids()).toEqual(['next', '5', '4', '3', '2', '1'])
+  })
 })

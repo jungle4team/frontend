@@ -18,8 +18,11 @@ export function checkOf(view: OrderView, now: number): Check {
 /** 이런 주문이 있으면 새 주문을 막는다 */
 export const isBlocking = ({ check }: Tracked) => check === 'sending' || check === 'unknown' || check === 'missing'
 
-export const canCancel = ({ check, view }: Tracked) =>
-  check === 'ok' && !view.cancelPending && (view.state === 'OPEN' || view.state === 'PARTIALLY_FILLED')
+/** 아직 끝나지 않은 주문. 상태를 확인하거나 남은 수량을 취소할 수 있어야 한다 */
+export const isWorking = ({ check, view }: Tracked) =>
+  check === 'ok' && (view.cancelPending || view.state === 'OPEN' || view.state === 'PARTIALLY_FILLED')
+
+export const canCancel = (order: Tracked) => isWorking(order) && !order.view.cancelPending
 
 const REJECTED: Record<Rejection, string> = {
   INSUFFICIENT_CASH: '돈이 모자라요.',
@@ -84,10 +87,16 @@ function replace(next: Tracked[]) {
   listeners.forEach((listener) => listener())
 }
 
-/** 같은 주문이면 제자리에서 고치고, 새 주문이면 맨 위에 둔다 */
+/** 끝난 주문만 최근 KEEP건으로 줄인다. 진행 중이거나 접수 여부를 모르는 주문은 모두 남긴다 */
+function trim(list: Tracked[]) {
+  let finished = 0
+  return list.filter((item) => isWorking(item) || isBlocking(item) || ++finished <= KEEP)
+}
+
+/** 같은 주문이면 제자리에서 고치고, 새 주문이면 맨 위에 둔다. 확인한 결과가 바로 사라지지 않게 새 주문 때만 줄인다 */
 export function saveOrder(order: Tracked) {
   const known = orders.some((item) => item.view.id === order.view.id)
-  replace(known ? orders.map((item) => (item.view.id === order.view.id ? order : item)) : [order, ...orders].slice(0, KEEP))
+  replace(known ? orders.map((item) => (item.view.id === order.view.id ? order : item)) : trim([order, ...orders]))
 }
 
 export const removeOrder = (id: string) => replace(orders.filter((item) => item.view.id !== id))

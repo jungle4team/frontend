@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { formatNumber } from '../../shared/format'
 import { cancelOrder, errorMessage, findOrder } from './api'
 import { SIDE_LABEL } from './rules'
-import { canCancel, checkOf, removeOrder, saveOrder, statusText, useOrders, type Tracked } from './tracked'
+import { canCancel, checkOf, isWorking, removeOrder, saveOrder, statusText, useOrders, type Tracked } from './tracked'
 
 export function TrackedOrders() {
   const orders = useOrders()
@@ -19,14 +19,12 @@ export function TrackedOrders() {
   )
 }
 
-const OPEN_STATES = ['OPEN', 'PARTIALLY_FILLED']
-
 function TrackedOrder({ order }: { order: Tracked }) {
   const { name, view, check } = order
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
 
-  const working = check === 'ok' && (view.cancelPending || OPEN_STATES.includes(view.state))
+  const working = isWorking(order)
   const closable = check === 'missing' || check === 'notSent' || (check === 'ok' && !working)
 
   async function lookup() {
