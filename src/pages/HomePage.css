@@ -1,0 +1,110 @@
+.home-page {
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr) minmax(16rem, 21rem);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    'idx idx idx'
+    'mine rank side';
+  gap: 0.5rem;
+}
+
+.home-index {
+  grid-area: idx;
+  min-width: 0;
+}
+
+.home-left {
+  grid-area: mine;
+}
+
+.home-rank {
+  grid-area: rank;
+}
+
+.home-side {
+  grid-area: side;
+}
+
+.home-left,
+.home-rank,
+.home-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 0;
+}
+
+.home-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--panel);
+  border-radius: 0.55rem;
+  padding: 0.55rem 0.6rem;
+}
+
+.home-panel > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.2rem 0.4rem;
+}
+
+.home-panel h2 {
+  font-size: 0.95rem;
+}
+
+.home-panel > header > .sub {
+  font-size: 0.82rem;
+}
+
+.home-mine {
+  flex: 0 1 auto;
+  max-height: 62%;
+}
+
+.home-recent {
+  flex: 1 1 0;
+}
+
+.home-rank > section {
+  flex: 1;
+}
+
+.home-side > section:first-child {
+  flex: 1.25 1 0;
+}
+
+.home-side > section:last-child {
+  flex: 1 1 0;
+}
+
+/* 좁은 화면에서는 지표, 순위, 내 종목, 섹터와 소식 순으로 쌓는다 */
+@media (max-width: 74rem) {
+  .home-page {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas:
+      'idx'
+      'rank'
+      'mine'
+      'side';
+  }
+
+  .home-rank > section {
+    flex: none;
+    max-height: 70vh;
+  }
+
+  .home-mine,
+  .home-recent,
+  .home-side > section:first-child,
+  .home-side > section:last-child {
+    flex: none;
+    max-height: 24rem;
+  }
+}

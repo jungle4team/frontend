@@ -23,6 +23,7 @@ export function IndicatorMenu({ settings, onChange }: Props) {
 
   function onKeyDown(event: KeyboardEvent) {
     if (event.key !== 'Escape' || !box.current?.open) return
+    event.preventDefault() // 목록만 닫고 상세 창은 그대로 둔다
     box.current.open = false
     box.current.querySelector('summary')!.focus()
   }
