@@ -89,7 +89,7 @@ export function KisConnect({ csrfToken }: { csrfToken?: string }) {
       {showForm && (
         <form noValidate onSubmit={submit}>
           <p className="sub">
-            한국투자증권 KIS Developers에서 발급받은 값을 적어 주세요. 실계좌만 연결할 수 있고, 앱키와 앱시크릿은 이 브라우저에 저장하지 않아요.
+            한국투자증권 KIS Developers에서 발급받은 값을 적어 주세요. 실계좌만 연결할 수 있고, 앱키와 앱시크릿은 서버로만 보내요.
           </p>
           <fieldset disabled={link.kind === 'blocked'}>
             <Field label="앱키" {...field('appKey')} />
