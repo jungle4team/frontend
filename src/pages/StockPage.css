@@ -51,6 +51,18 @@
   padding: 0.55rem 0.8rem;
 }
 
+.stock-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.stock-note {
+  flex-basis: 100%;
+  font-size: 0.8rem;
+}
+
 /* 중간 화면에서는 주문서를 차트 아래에 둔다 */
 @media (max-width: 68rem) {
   .stock-page {
