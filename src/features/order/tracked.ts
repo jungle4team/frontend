@@ -1,0 +1,112 @@
+// 이번 창에서 낸 주문. 접수 여부를 모르는 주문은 종목이나 탭을 바꾸고 새로고침해도 남아야
+// 같은 주문을 또 내지 않는다
+import { useSyncExternalStore } from 'react'
+import { formatNumber } from '../../shared/format'
+import type { OrderView, Rejection } from './types'
+
+/** ok는 서버가 알려 준 상태 그대로, 나머지는 우리가 확인하지 못한 경우 */
+export type Check = 'ok' | 'sending' | 'unknown' | 'notSent' | 'missing'
+export type Tracked = { name: string; view: OrderView; check: Check }
+
+export function checkOf(view: OrderView, now: number): Check {
+  if (view.state === 'UNKNOWN' || view.state === 'SUBMITTING') return 'unknown'
+  // 조회했는데 초안 그대로면, 만료된 뒤에야 접수되지 않았다고 말할 수 있다
+  if (view.state === 'DRAFT') return now >= Date.parse(view.expiresAt) ? 'notSent' : 'unknown'
+  return 'ok'
+}
+
+/** 이런 주문이 있으면 새 주문을 막는다 */
+export const isBlocking = ({ check }: Tracked) => check === 'sending' || check === 'unknown' || check === 'missing'
+
+/** 아직 끝나지 않은 주문. 상태를 확인하거나 남은 수량을 취소할 수 있어야 한다 */
+export const isWorking = ({ check, view }: Tracked) =>
+  check === 'ok' && (view.cancelPending || view.state === 'OPEN' || view.state === 'PARTIALLY_FILLED')
+
+export const canCancel = (order: Tracked) => isWorking(order) && !order.view.cancelPending
+
+const REJECTED: Record<Rejection, string> = {
+  INSUFFICIENT_CASH: '돈이 모자라요.',
+  INSUFFICIENT_QUANTITY: '팔 수량이 모자라요.',
+  MARKET_CLOSED: '장이 열려 있지 않아요.',
+  INVALID_ORDER: '주문 내용을 확인해 주세요.',
+}
+
+export function statusText({ check, view }: Tracked): string {
+  if (check === 'sending') return '보내는 중이에요.'
+  if (check === 'unknown') return '접수됐는지 아직 몰라요. 다시 주문하지 말고 확인해 주세요.'
+  if (check === 'missing') return '서버에 기록이 없어요. 주문 내역을 확인한 뒤 닫아 주세요.'
+  if (check === 'notSent') return '접수되지 않았어요.'
+  if (view.cancelPending) return '취소를 확인하고 있어요.'
+  const filled = formatNumber(view.filledQuantity)
+  switch (view.state) {
+    case 'PARTIALLY_FILLED':
+      return `${filled}주 체결, ${formatNumber(view.remainingQuantity)}주 남았어요.`
+    case 'FILLED':
+      return '모두 체결됐어요.'
+    case 'CANCELED':
+      return view.filledQuantity > 0 ? `${filled}주 체결 뒤 취소됐어요.` : '취소됐어요.'
+    case 'REJECTED':
+      return `거절됐어요. ${view.rejection ? REJECTED[view.rejection] : ''}`.trim()
+    default:
+      return '접수됐어요. 체결을 기다려요.'
+  }
+}
+
+const KEY = 'jay.orders'
+const KEEP = 5
+
+/** 저장해 둔 글을 되살린다. 보내던 중에 창이 닫혔다면 접수 여부를 모르는 주문이다 */
+export function restore(saved: string | null): Tracked[] {
+  try {
+    const list: unknown = JSON.parse(saved ?? '[]')
+    if (!Array.isArray(list)) return []
+    return (list as Tracked[]).map((order) => (order.check === 'sending' ? { ...order, check: 'unknown' } : order))
+  } catch {
+    return []
+  }
+}
+
+function load(): Tracked[] {
+  try {
+    return restore(sessionStorage.getItem(KEY))
+  } catch {
+    return []
+  }
+}
+
+let orders = load()
+const listeners = new Set<() => void>()
+
+function replace(next: Tracked[]) {
+  orders = next
+  try {
+    sessionStorage.setItem(KEY, JSON.stringify(orders))
+  } catch {
+    // 저장하지 못해도 이번 화면에는 남는다
+  }
+  listeners.forEach((listener) => listener())
+}
+
+/** 끝난 주문만 최근 KEEP건으로 줄인다. 진행 중이거나 접수 여부를 모르는 주문은 모두 남긴다 */
+function trim(list: Tracked[]) {
+  let finished = 0
+  return list.filter((item) => isWorking(item) || isBlocking(item) || ++finished <= KEEP)
+}
+
+/** 같은 주문이면 제자리에서 고치고, 새 주문이면 맨 위에 둔다. 확인한 결과가 바로 사라지지 않게 새 주문 때만 줄인다 */
+export function saveOrder(order: Tracked) {
+  const known = orders.some((item) => item.view.id === order.view.id)
+  replace(known ? orders.map((item) => (item.view.id === order.view.id ? order : item)) : trim([order, ...orders]))
+}
+
+export const removeOrder = (id: string) => replace(orders.filter((item) => item.view.id !== id))
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+export const currentOrders = () => orders
+export const useOrders = () => useSyncExternalStore(subscribe, currentOrders)

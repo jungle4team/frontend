@@ -1,10 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { CandleChart } from '../features/chart/CandleChart'
 import { aggregate } from '../features/chart/frames'
-import { dailyBars, orderBook, STOCKS } from '../features/stock/mock'
+import { IndicatorMenu } from '../features/chart/IndicatorMenu'
+import { loadSettings, saveSettings, tooFew, type ChartSettings } from '../features/chart/settings'
+import { OrderPanel } from '../features/order/OrderPanel'
+import { dailyBars, orderBook, quote } from '../features/stock/mock'
 import { OrderBookTable } from '../features/stock/OrderBookTable'
 import { StockHeader } from '../features/stock/StockHeader'
-import type { StockPrice } from '../features/stock/types'
+import { recentList, remembered, useList, watchList } from '../features/stock/watch'
 import { Watchlist } from '../features/stock/Watchlist'
 import { Segmented } from '../shared/ui/Segmented'
 import { useIsDark } from '../shared/ui/theme'
@@ -20,18 +23,23 @@ const FRAMES = [
 export function StockPage() {
   const [view, setView] = useState(stockView)
   const change = (next: Partial<StockView>) => setView(rememberStockView(next))
+  const [chart, setChart] = useState(loadSettings)
+  const changeChart = (next: ChartSettings) => {
+    saveSettings(next)
+    setChart(next)
+  }
   const dark = useIsDark()
 
-  const items = useMemo<StockPrice[]>(
-    () => STOCKS.map((stock) => ({ ...stock, prevClose: dailyBars(stock.symbol).at(-2)!.close })),
-    [],
-  )
+  const watched = useList(watchList)
+  const items = useMemo(() => watched.map(quote), [watched])
+  useEffect(() => recentList.set(remembered(recentList.get(), view.symbol)), [view.symbol])
   const daily = useMemo(() => dailyBars(view.symbol), [view.symbol])
   const bars = useMemo(() => aggregate(daily, view.frame), [daily, view.frame])
   const book = useMemo(() => orderBook(view.symbol), [view.symbol])
 
-  const stock = items.find((item) => item.symbol === view.symbol)!
+  const stock = useMemo(() => quote(view.symbol), [view.symbol])
   const frameLabel = FRAMES.find((frame) => frame.value === view.frame)!.label
+  const missing = tooFew(bars.length, chart)
 
   return (
     <div className="stock-page">
@@ -42,10 +50,36 @@ export function StockPage() {
       <section className="stock-main" aria-label={`${stock.name} 차트`}>
         <div className="stock-bar">
           <StockHeader {...stock} />
-          <Segmented label="봉 주기" options={FRAMES} value={view.frame} onChange={(frame) => change({ frame })} />
+          <div className="stock-tools">
+            <Segmented label="봉 주기" options={FRAMES} value={view.frame} onChange={(frame) => change({ frame })} />
+            <IndicatorMenu settings={chart} onChange={changeChart} />
+          </div>
+          {missing.length > 0 && (
+            <p className="stock-note sub" role="status">
+              봉이 {bars.length}개라 아직 못 그려요: {missing.join(', ')}
+            </p>
+          )}
         </div>
-        <CandleChart label={`${stock.name} ${frameLabel}봉 차트`} bars={bars} frame={view.frame} dark={dark} />
+        <CandleChart
+          label={`${stock.name} ${frameLabel}봉 차트`}
+          bars={bars}
+          frame={view.frame}
+          indicators={chart.on}
+          extras={chart.extras}
+          mas={chart.mas}
+          dark={dark}
+        />
       </section>
+      <div className="stock-order">
+        <OrderPanel
+          key={stock.symbol}
+          symbol={stock.symbol}
+          name={stock.name}
+          price={stock.price}
+          bestAsk={book.asks[0].price}
+          bestBid={book.bids[0].price}
+        />
+      </div>
     </div>
   )
 }

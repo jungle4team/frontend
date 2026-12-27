@@ -1,0 +1,112 @@
+.indicators {
+  position: relative;
+}
+
+.indicators summary {
+  list-style: none;
+  cursor: pointer;
+  white-space: nowrap;
+  padding: 0.45rem 0.8rem;
+  border-radius: 0.55rem;
+  background: var(--well);
+  color: var(--sub);
+}
+
+.indicators summary::-webkit-details-marker {
+  display: none;
+}
+
+.indicators[open] summary,
+.indicators summary:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.indicators-menu {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  right: 0;
+  z-index: 5;
+  width: 15rem;
+  max-height: calc(100dvh - 9rem);
+  overflow: auto;
+  padding: 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  background: var(--float);
+  box-shadow: 0 0.8rem 2.4rem rgb(0 0 0 / 0.2);
+}
+
+.indicators-menu h3 {
+  color: var(--sub);
+  font-size: 0.8rem;
+  font-weight: 400;
+  margin: 0.5rem 0.55rem 0.1rem;
+}
+
+.indicators-menu label {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.28rem 0.55rem;
+  border-radius: 0.35rem;
+  cursor: pointer;
+}
+
+.indicators-menu label:hover {
+  background: var(--well);
+}
+
+.indicators-menu small {
+  margin-left: auto;
+  color: var(--sub);
+}
+
+.indicators-menu input[type='checkbox'] {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--ink);
+}
+
+.indicators-menu .indicators-periods {
+  padding-left: 2.1rem;
+  color: var(--sub);
+  font-size: 0.85rem;
+}
+
+.indicators-periods input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.15rem 0.45rem;
+  border: 0;
+  border-radius: 0.35rem;
+  background: var(--well);
+  color: var(--ink);
+}
+
+.indicators-off {
+  width: 100%;
+  margin-top: 0.3rem;
+  padding: 0.3rem 0.55rem;
+  text-align: left;
+}
+
+.indicators-off:hover {
+  background: var(--well);
+}
+
+/* 주문서가 아래로 내려가는 폭부터는 차트 칸 높이가 고정이라 그 안에 들어가게 낮춘다 */
+@media (max-width: 68rem) {
+  .indicators-menu {
+    max-height: 27rem;
+  }
+}
+
+/* 좁은 화면에서는 왼쪽에 맞추고 차트 칸 안에 들어가게 낮춘다 */
+@media (max-width: 48rem) {
+  .indicators-menu {
+    right: auto;
+    left: 0;
+    max-height: 19rem;
+  }
+}

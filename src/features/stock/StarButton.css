@@ -1,0 +1,14 @@
+.star {
+  flex: none;
+  width: 1.7rem;
+  height: 1.7rem;
+  color: var(--sub);
+}
+
+.star:hover {
+  background: var(--sel);
+}
+
+.star[aria-pressed='true'] {
+  color: var(--ink);
+}

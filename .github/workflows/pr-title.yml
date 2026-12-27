@@ -1,7 +1,9 @@
 name: PR title
 
 on:
-  pull_request_target:
+  # 공개 레포에서는 pull_request_target이 기본으로 막혀 있어 pull_request를 쓴다.
+  # 포크에서 온 PR은 읽기 권한이라 태그를 자동으로 붙이지 못한다.
+  pull_request:
     types: [opened, edited, reopened, ready_for_review]
 
 permissions:
