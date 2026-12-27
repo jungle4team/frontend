@@ -48,8 +48,8 @@ export function HomePage() {
   })
 
   // 관심과 보유 종목의 소식을 먼저 보여 주고, 없으면 새 소식
-  const mineSymbols = new Set([...watched, ...holdings.map((holding) => holding.symbol)])
-  const ownNews = NEWS.filter((news) => news.symbols.some((symbol) => mineSymbols.has(symbol)))
+  const mineSymbols = useMemo(() => [...new Set([...watched, ...holdings.map((holding) => holding.symbol)])], [watched, holdings])
+  const ownNews = NEWS.filter((news) => news.symbols.some((symbol) => mineSymbols.includes(symbol)))
 
   return (
     <div className="home-page">
@@ -79,7 +79,15 @@ export function HomePage() {
         </section>
       </div>
       <div className="home-rank">
-        <RankTable rows={rows} sector={sector} onClearSector={() => setSector(null)} watched={watched} onToggle={toggle} onOpen={open} />
+        <RankTable
+          rows={rows}
+          sector={sector}
+          onClearSector={() => setSector(null)}
+          watched={watched}
+          mine={mineSymbols}
+          onToggle={toggle}
+          onOpen={open}
+        />
       </div>
       <div className="home-side">
         <SectorList sectors={sectors} selected={sector} onSelect={(name) => setSector((now) => (now === name ? null : name))} />

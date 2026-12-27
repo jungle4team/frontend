@@ -1,7 +1,10 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { changeClass, formatNumber, formatRate, formatSigned } from '../../shared/format'
+import { Segmented } from '../../shared/ui/Segmented'
 import { Spark } from '../../shared/ui/Spark'
 import { StarButton } from '../stock/StarButton'
+import { ConditionBar, type Screen } from './ConditionBar'
+import { CONDITIONS, passes } from './conditions'
 import { filterRows, formatEok, LOW_FIRST, sortRows, type Market, type Row, type SortKey } from './rank'
 import './RankTable.css'
 
@@ -18,6 +21,18 @@ const COLUMNS: Column[] = [
   { key: 'high52Pct', label: '52주 최고 대비', show: (row) => `${formatSigned(row.high52Pct - 100, 1)}%` },
 ]
 
+/** 조건검색에서 그 조건을 넣었을 때만 보이는 칸 */
+const EXTRA: Column[] = [
+  { key: 'dividendPct', label: '배당수익률', show: (row) => `${row.dividendPct.toFixed(1)}%` },
+  {
+    key: 'foreignEok',
+    label: '외국인 순매수',
+    show: (row) => <span className={changeClass(row.foreignEok)}>{`${row.foreignEok > 0 ? '+' : row.foreignEok < 0 ? '−' : ''}${formatEok(Math.abs(row.foreignEok))}`}</span>,
+  },
+  { key: 'rsi', label: 'RSI', show: (row) => row.rsi?.toFixed(0) ?? '–' },
+  { key: 'ma20Pct', label: '20일선 대비', show: (row) => `${formatSigned(row.ma20Pct - 100, 1)}%` },
+]
+
 /** 지금 늘어놓은 기준을 말로. 큰 것부터, 작은 것부터 순서 */
 const SAY: Record<SortKey, [string, string]> = {
   name: ['이름 거꾸로', '이름순'],
@@ -29,7 +44,18 @@ const SAY: Record<SortKey, [string, string]> = {
   per: ['PER 높은 순', 'PER 낮은 순'],
   pbr: ['PBR 높은 순', 'PBR 낮은 순'],
   high52Pct: ['52주 최고에 가까운 순', '52주 최고에서 먼 순'],
+  dividendPct: ['배당 높은 순', '배당 낮은 순'],
+  foreignEok: ['외국인이 많이 산 순', '외국인이 많이 판 순'],
+  rsi: ['RSI 높은 순', 'RSI 낮은 순'],
+  ma20Pct: ['20일선보다 위인 순', '20일선보다 아래인 순'],
 }
+
+const MODES = [
+  { value: 'rank', label: '순위' },
+  { value: 'screen', label: '조건검색' },
+] as const
+
+const DEFAULT_SORT: { key: SortKey; descending: boolean } = { key: 'valueEok', descending: true }
 
 const MARKETS: { value: Market; label: string }[] = [
   { value: 'all', label: '전체' },
@@ -43,28 +69,50 @@ type Props = {
   sector: string | null
   onClearSector: () => void
   watched: string[]
+  /** 관심과 보유 종목. 조건검색에서 이 안에서만 볼 수 있다 */
+  mine: string[]
   onToggle: (symbol: string) => void
   onOpen: (symbol: string) => void
 }
 
-export function RankTable({ rows, sector, onClearSector, watched, onToggle, onOpen }: Props) {
-  const [sort, setSort] = useState<{ key: SortKey; descending: boolean }>({ key: 'valueEok', descending: true })
+export function RankTable({ rows, sector, onClearSector, watched, mine, onToggle, onOpen }: Props) {
+  const [mode, setMode] = useState<(typeof MODES)[number]['value']>('rank')
+  const [screen, setScreen] = useState<Screen>({ conditions: [], any: false, onlyMine: false })
+  const [picked, setSort] = useState(DEFAULT_SORT)
   const [market, setMarket] = useState<Market>('all')
   const [query, setQuery] = useState('')
-  const shown = useMemo(
-    () => sortRows(filterRows(rows, { market, sector, query }), sort.key, sort.descending),
-    [rows, market, sector, query, sort],
-  )
   const searching = query.trim() !== ''
+  const screening = mode === 'screen' && !searching
+
+  const columns = screening
+    ? [...COLUMNS, ...EXTRA.filter((column) => screen.conditions.some((c) => CONDITIONS[c.key].column === column.key))]
+    : COLUMNS
+  // 조건을 빼서 그 칸이 사라지면 처음 순서로 돌아간다
+  const sort = picked.key === 'name' || columns.some((column) => column.key === picked.key) ? picked : DEFAULT_SORT
+  // 조건에 쓴 칸은 표가 좁아도 감추지 않는다
+  const used = screening ? screen.conditions.map((c) => CONDITIONS[c.key].column) : []
+  const cellClass = (key: SortKey) => `c-${key}${(used as SortKey[]).includes(key) ? ' keep' : ''}`
+
+  const shown = useMemo(() => {
+    let list = filterRows(rows, { market, sector, query })
+    if (screening) {
+      if (screen.onlyMine) list = list.filter((row) => mine.includes(row.symbol))
+      list = list.filter((row) => passes(row, screen.conditions, screen.any))
+    }
+    return sortRows(list, sort.key, sort.descending)
+  }, [rows, market, sector, query, screening, screen, mine, sort.key, sort.descending])
 
   const sortBy = (key: SortKey) =>
-    setSort((now) => ({ key, descending: now.key === key ? !now.descending : !LOW_FIRST.has(key) }))
+    setSort({ key, descending: sort.key === key ? !sort.descending : !LOW_FIRST.has(key) })
   const ariaSort = (key: SortKey) => (sort.key !== key ? undefined : sort.descending ? 'descending' : 'ascending')
 
   return (
     <section className="home-panel rank" aria-labelledby="rank-title">
       <div className="rank-top">
-        <h2 id="rank-title">순위</h2>
+        <h2 id="rank-title" className="sr-only">
+          종목 순위와 조건검색
+        </h2>
+        <Segmented label="보기 고르기" options={MODES} value={mode} onChange={setMode} />
         <span className="sub">{searching ? '검색 결과' : SAY[sort.key][sort.descending ? 0 : 1]}</span>
         {sector && !searching && (
           <button type="button" className="rank-tag" aria-label={`${sector} 거르기 지우기`} onClick={onClearSector}>
@@ -87,6 +135,7 @@ export function RankTable({ rows, sector, onClearSector, watched, onToggle, onOp
           }}
         />
       </div>
+      {screening && <ConditionBar screen={screen} onChange={setScreen} />}
       <div className="rank-scroll">
         <table>
           <thead>
@@ -106,8 +155,8 @@ export function RankTable({ rows, sector, onClearSector, watched, onToggle, onOp
                   ))}
                 </span>
               </th>
-              {COLUMNS.map((column) => (
-                <th key={column.key} className={`c-${column.key}`} aria-sort={ariaSort(column.key)}>
+              {columns.map((column) => (
+                <th key={column.key} className={cellClass(column.key)} aria-sort={ariaSort(column.key)}>
                   <button type="button" className="sort" onClick={() => sortBy(column.key)}>
                     {column.label}
                   </button>
@@ -119,7 +168,7 @@ export function RankTable({ rows, sector, onClearSector, watched, onToggle, onOp
           <tbody>
             {shown.length === 0 && (
               <tr className="none">
-                <td colSpan={COLUMNS.length + 3}>{searching ? '찾는 종목이 없어요' : '맞는 종목이 없어요'}</td>
+                <td colSpan={columns.length + 3}>{searching ? '찾는 종목이 없어요' : '맞는 종목이 없어요'}</td>
               </tr>
             )}
             {shown.map((row, i) => (
@@ -140,8 +189,8 @@ export function RankTable({ rows, sector, onClearSector, watched, onToggle, onOp
                     </button>
                   </span>
                 </td>
-                {COLUMNS.map((column) => (
-                  <td key={column.key} className={`c-${column.key}`}>
+                {columns.map((column) => (
+                  <td key={column.key} className={cellClass(column.key)}>
                     {column.show(row)}
                   </td>
                 ))}
