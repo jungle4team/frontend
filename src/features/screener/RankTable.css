@@ -222,3 +222,8 @@
     width: 42%;
   }
 }
+
+.rank th.keep,
+.rank td.keep {
+  display: table-cell;
+}

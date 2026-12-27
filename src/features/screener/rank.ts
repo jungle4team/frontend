@@ -29,10 +29,10 @@ export type Row = Stock & {
 }
 
 export type Market = 'all' | Stock['market']
-export type SortKey = 'name' | 'price' | 'changePct' | 'valueEok' | 'volume' | 'capEok' | 'per' | 'pbr' | 'high52Pct'
+export type SortKey = 'name' | 'price' | 'changePct' | 'valueEok' | 'volume' | 'capEok' | 'per' | 'pbr' | 'high52Pct' | 'dividendPct' | 'foreignEok' | 'rsi' | 'ma20Pct'
 
 /** 처음 누르면 작은 것부터 보이는 칸 */
-export const LOW_FIRST = new Set<SortKey>(['name', 'per', 'pbr'])
+export const LOW_FIRST = new Set<SortKey>(['name', 'per', 'pbr', 'rsi'])
 
 export function allRows(): Row[] {
   return STOCKS.map(({ symbol, name, market, sector }) => {
