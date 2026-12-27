@@ -15,9 +15,18 @@ export function Segmented<T extends string>({ label, options, value, onChange, c
   const style = { '--n': options.length, '--i': Math.max(index, 0) } as CSSProperties
   const root = useRef<HTMLDivElement>(null)
 
-  // 좁은 화면에서 옆으로 밀려 있어도 고른 칸은 보이게
+  // 좁은 화면에서 옆으로 밀려 있어도 고른 칸은 보이게. scrollIntoView는 화면까지 위아래로 넘기므로 옆으로 미는 칸만 움직인다
   useEffect(() => {
-    root.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    const selected = root.current?.querySelector('[aria-pressed="true"]')
+    if (!selected) return
+    for (let box: HTMLElement | null = root.current; box; box = box.parentElement) {
+      if (box.scrollWidth <= box.clientWidth || !/auto|scroll/.test(getComputedStyle(box).overflowX)) continue
+      const outer = box.getBoundingClientRect()
+      const inner = selected.getBoundingClientRect()
+      if (inner.left < outer.left) box.scrollLeft += inner.left - outer.left
+      else if (inner.right > outer.right) box.scrollLeft += inner.right - outer.right
+      break
+    }
   }, [value])
 
   return (

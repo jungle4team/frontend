@@ -58,24 +58,46 @@ export interface ChartMarker { id: string; time: number; kind: EventKind; to?: n
 export interface FillMark { time: number; side: 'buy' | 'sell'; text: string; }
 
 // 사용자가 차트에 그리는 것. 픽셀이 아니라 (시각, 가격)으로 저장해서 확대·이동해도 제자리에 있음
-export type DrawTool = 'trend' | 'ray' | 'curve' | 'hline' | 'cross' | 'rect' | 'ellipse' | 'fib';
+export type DrawTool = 'trend' | 'ray' | 'ext' | 'arrow' | 'hline' | 'vline' | 'cross' | 'curve' | 'channel' | 'pitchfork' | 'reg' | 'fib' | 'fibext' | 'fibch' | 'fibfan' | 'rect' | 'ellipse' | 'brush' | 'text' | 'measure' | 'position' | 'avwap';
 export type DrawDash = 'solid' | 'dash' | 'dot';
 export interface DrawStyle { color: string; width: number; dash: DrawDash; }
 export interface Point { t: number; p: number; }
-export interface Drawing extends DrawStyle { id: string; tool: DrawTool; a: Point; b: Point; c?: Point; locked?: boolean; } // 수평선·십자선은 a만 씀. c는 곡선의 한가운데가 지나는 점
+// 한 번 누르는 도구는 a만 쓴다. c는 세 번째 점, pts는 브러시, text는 글
+export interface Drawing extends DrawStyle { id: string; tool: DrawTool; a: Point; b: Point; c?: Point; pts?: Point[]; text?: string; locked?: boolean; }
 
 export const DEFAULT_STYLE: DrawStyle = { color: '#212529', width: 2, dash: 'solid' }; // 지표 색과 겹치지 않는 먹색
-export const isOnePoint = (t: DrawTool) => t === 'hline' || t === 'cross';
+export const TEXT_SIZES = [12, 14, 17, 21]; // 글은 굵기 1~4를 글자 크기로 쓴다
 
-export const DRAW_TOOLS: { key: DrawTool; label: string; hint: string }[] = [
-  { key: 'trend', label: '추세선', hint: '시작점과 끝점을 차례로 누르세요' },
-  { key: 'ray', label: '반직선', hint: '시작점과 지나갈 점을 차례로 누르세요' },
-  { key: 'curve', label: '곡선', hint: '시작점과 끝점을 누르고, 휘어질 만큼 움직여 한 번 더 누르세요' },
-  { key: 'hline', label: '수평선', hint: '선을 그을 가격을 누르세요' },
-  { key: 'cross', label: '십자선', hint: '표시할 날짜와 가격을 누르세요' },
-  { key: 'rect', label: '사각형', hint: '두 모서리를 차례로 누르세요' },
-  { key: 'ellipse', label: '타원', hint: '두 모서리를 차례로 누르세요' },
-  { key: 'fib', label: '피보나치', hint: '움직임의 시작점과 끝점을 차례로 누르세요' },
+// 수평선처럼 한 번, 평행 채널처럼 세 번 눌러 만드는 도구. 나머지는 두 번 (브러시는 끌어서)
+const ONE: DrawTool[] = ['hline', 'vline', 'cross', 'text', 'avwap'];
+const THREE: DrawTool[] = ['curve', 'channel', 'pitchfork', 'fibch', 'fibext', 'position'];
+export const pointsOf = (tool: DrawTool) => (ONE.includes(tool) ? 1 : THREE.includes(tool) ? 3 : 2);
+
+export type DrawGroup = '선' | '채널' | '피보나치' | '모양과 글' | '재기';
+// short는 묶음 제목 아래에서 쓰는 짧은 이름
+export const DRAW_TOOLS: { group: DrawGroup; key: DrawTool; label: string; short?: string; hint: string }[] = [
+  { group: '선', key: 'trend', label: '추세선', hint: '시작점과 끝점을 차례로 누르세요' },
+  { group: '선', key: 'ray', label: '반직선', hint: '시작점과 지나갈 점을 차례로 누르세요' },
+  { group: '선', key: 'ext', label: '연장선', hint: '지나갈 두 점을 차례로 누르세요' },
+  { group: '선', key: 'arrow', label: '화살표', hint: '시작점과 가리킬 곳을 차례로 누르세요' },
+  { group: '선', key: 'hline', label: '수평선', hint: '선을 그을 가격을 누르세요' },
+  { group: '선', key: 'vline', label: '수직선', hint: '선을 그을 날짜를 누르세요' },
+  { group: '선', key: 'cross', label: '십자선', hint: '표시할 날짜와 가격을 누르세요' },
+  { group: '선', key: 'curve', label: '곡선', hint: '시작점과 끝점을 누르고, 휘어질 만큼 움직여 한 번 더 누르세요' },
+  { group: '채널', key: 'channel', label: '평행 채널', hint: '기준선의 두 점을 누르고, 폭만큼 떨어진 곳을 한 번 더 누르세요' },
+  { group: '채널', key: 'pitchfork', label: '피치포크', hint: '시작할 점을 누르고, 그다음 고점과 저점을 차례로 누르세요' },
+  { group: '채널', key: 'reg', label: '회귀 채널', hint: '평균선을 낼 구간의 처음과 끝을 차례로 누르세요' },
+  { group: '피보나치', key: 'fib', label: '피보나치 되돌림', short: '되돌림', hint: '움직임의 시작점과 끝점을 차례로 누르세요' },
+  { group: '피보나치', key: 'fibext', label: '피보나치 확장', short: '확장', hint: '움직임의 시작점과 끝점, 되돌림이 끝난 점을 차례로 누르세요' },
+  { group: '피보나치', key: 'fibch', label: '피보나치 채널', short: '채널', hint: '기준선의 두 점을 누르고, 폭만큼 떨어진 곳을 한 번 더 누르세요' },
+  { group: '피보나치', key: 'fibfan', label: '피보나치 팬', short: '속도저항 팬', hint: '움직임의 시작점과 끝점을 차례로 누르세요' },
+  { group: '모양과 글', key: 'rect', label: '사각형', hint: '두 모서리를 차례로 누르세요' },
+  { group: '모양과 글', key: 'ellipse', label: '타원', hint: '두 모서리를 차례로 누르세요' },
+  { group: '모양과 글', key: 'brush', label: '브러시', hint: '누른 채 끌어서 그리세요' },
+  { group: '모양과 글', key: 'text', label: '텍스트', hint: '글을 넣을 곳을 누르세요' },
+  { group: '재기', key: 'measure', label: '가격·기간 재기', hint: '재고 싶은 두 점을 차례로 누르세요' },
+  { group: '재기', key: 'position', label: '손익비', hint: '기준 가격, 목표 가격, 손절 가격을 차례로 누르세요' },
+  { group: '재기', key: 'avwap', label: '기준일 평균가', hint: '평균을 내기 시작할 봉을 누르세요' },
 ];
 
 export const DRAW_COLORS: { hex: string; name: string }[] = [
