@@ -46,7 +46,8 @@ export default function App() {
       />
       <main>
         {/* 상세 창이 떠 있는 동안 뒤 화면은 누르거나 초점이 가지 않는다 */}
-        <div className="page" inert={sheet}>
+        {/* 메뉴가 바뀌면 새로 만들어 맨 위에서 시작한다. 상세 창을 여닫을 때는 그대로라 보던 자리가 남는다 */}
+        <div key={under} className="page" inert={sheet}>
           {under === 'settings' ? (
             <SettingsPage mode={mode} onModeChange={setMode} />
           ) : under === 'home' ? (
