@@ -1,5 +1,5 @@
 import { changeClass, formatSigned } from '../../shared/format'
-import type { MarketIndex } from './mock'
+import type { MarketIndex } from './types'
 import './IndexStrip.css'
 
 /** 지수 이름으로 정한 늘 같은 모양의 하루 선. 끝은 오늘 등락률, 점선은 전날 값 */

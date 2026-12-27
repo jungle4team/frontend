@@ -1,0 +1,488 @@
+/* 브리핑의 칸. 제목 줄은 왼쪽에 제목, 오른쪽에 설명 */
+.br-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--panel);
+  border-radius: 0.55rem;
+  padding: 0.8rem 1.05rem;
+  font-size: 0.9rem;
+}
+
+.br-panel > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  margin-bottom: 0.45rem;
+}
+
+.br-panel h2 {
+  font-size: 0.95rem;
+}
+
+.br-panel h3 {
+  font-size: 0.9rem;
+}
+
+.br-panel ul {
+  list-style: none;
+  padding: 0;
+}
+
+.br-panel p {
+  word-break: keep-all;
+}
+
+.br-meta {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  font-size: 0.85rem;
+}
+
+/* AI가 지은 칸의 표시 */
+.br-ai {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 0.16rem;
+  background: var(--ai);
+  flex: none;
+}
+
+.br-toggles {
+  display: inline-flex;
+  gap: 0.1rem;
+}
+
+.br-toggles button {
+  padding: 0.08rem 0.45rem;
+  border-radius: 0.35rem;
+  color: var(--sub);
+  font-size: 0.85rem;
+}
+
+.br-toggles button:hover {
+  color: var(--ink);
+}
+
+.br-toggles button[aria-pressed='true'] {
+  background: var(--well);
+  color: var(--ink);
+}
+
+/* 지표: 칸 사이 선은 그림자로 긋고, 바깥쪽 선은 잘라낸다 */
+.br-index ul {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  margin-left: -0.9rem;
+  overflow: hidden;
+}
+
+.br-index li {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  padding: 0.35rem 0.4rem 0.35rem 0.9rem;
+  box-shadow: -1px 0 0 var(--line), 0 -1px 0 var(--line);
+}
+
+.br-index li span,
+.br-index b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.br-index b {
+  font-size: 1.2em;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+
+/* 순매수: 판 것은 왼쪽, 산 것은 오른쪽 */
+.br-flow-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.6rem;
+}
+
+.br-flow-columns h3 {
+  margin-bottom: 0.2rem;
+}
+
+.br-flow-columns li {
+  display: grid;
+  grid-template-columns: 3.2rem minmax(0, 1fr) minmax(0, 1fr) 4.8rem;
+  align-items: center;
+  padding: 0.22rem 0;
+}
+
+.br-flow-columns em {
+  display: flex;
+  align-items: center;
+  height: 1.3em;
+}
+
+.br-flow-columns em.sold {
+  justify-content: flex-end;
+  border-right: 1px solid var(--sel);
+}
+
+.br-flow-columns i {
+  height: 6px;
+  min-width: 2px;
+  border-radius: 0 2px 2px 0;
+  background: var(--up);
+}
+
+.br-flow-columns em.sold i {
+  border-radius: 2px 0 0 2px;
+  background: var(--dn);
+}
+
+.br-flow-columns b {
+  text-align: right;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.br-summary ul {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.br-summary li {
+  position: relative;
+  padding-left: 0.85rem;
+  word-break: keep-all;
+}
+
+.br-summary li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.62em;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--sel);
+}
+
+/* 이슈 카드 */
+.br-panel ul.br-issues {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  align-items: start;
+}
+
+.br-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
+  min-width: 0;
+  padding: 0.75rem 0.9rem 0.55rem;
+  border-radius: 0.55rem;
+  background: var(--well);
+}
+
+.br-card h3 {
+  font-size: 1.06rem;
+  letter-spacing: -0.01em;
+  word-break: keep-all;
+}
+
+.br-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.br-chips button {
+  padding: 0.08rem 0.6rem;
+  border-radius: 2rem;
+  background: var(--well);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.br-card .br-chips button {
+  background: var(--panel);
+}
+
+.br-chips button:hover {
+  background: var(--hover);
+}
+
+.br-chips b {
+  margin-left: 0.15rem;
+  font-weight: 500;
+}
+
+.br-mine {
+  padding: 0 0.4rem;
+  border: 1px solid var(--sel);
+  border-radius: 0.3rem;
+  color: var(--sub);
+  font-size: 0.76rem;
+  white-space: nowrap;
+}
+
+.br-link {
+  margin-left: -0.5rem;
+  padding: 0.15rem 0.5rem;
+  color: var(--sub);
+  font-size: 0.85rem;
+}
+
+.br-link:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.br-panel ul.br-sources {
+  align-self: stretch;
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.55rem 0 0.2rem;
+  border-top: 1px solid var(--sel);
+}
+
+.br-sources em {
+  margin-right: 0.45em;
+  font-style: normal;
+  font-size: 0.9em;
+}
+
+.br-sources p + p {
+  font-size: 0.9em;
+}
+
+.br-all {
+  align-self: center;
+  margin-top: 0.6rem;
+  padding: 0.3rem 0.9rem;
+  border-radius: 0.45rem;
+  background: var(--well);
+}
+
+.br-all:hover {
+  background: var(--hover);
+}
+
+/* 뉴스·공시 */
+.br-find {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.35rem;
+  padding: 0 0.6rem;
+  border-radius: 0.4rem;
+  background: var(--well);
+}
+
+.br-find svg {
+  width: 1em;
+  flex: none;
+  color: var(--sub);
+}
+
+.br-find input {
+  flex: 1;
+  min-width: 0;
+  height: 2.1em;
+  border: 0;
+  background: none;
+  outline: none;
+}
+
+.br-find:focus-within {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+.br-find input::placeholder {
+  color: var(--sub);
+}
+
+.br-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.8rem;
+  margin: 0.15rem 0 0.2rem;
+}
+
+.br-controls select,
+.br-controls input {
+  height: 1.9em;
+  padding: 0 0.45em;
+  border: 0;
+  border-radius: 0.4rem;
+  background: var(--well);
+}
+
+.br-dates {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.br-sort {
+  margin-left: auto;
+  padding: 0.1rem 0.5rem;
+}
+
+.br-sort:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.br-panel h3.br-day {
+  padding: 0.75rem 0 0.25rem;
+}
+
+.br-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 6rem;
+  align-items: center;
+  column-gap: 0.7rem;
+  border-top: 1px solid var(--line);
+}
+
+.br-item > button:first-child {
+  display: grid;
+  grid-template-columns: 3rem 2.2rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-left: -0.4rem;
+  padding: 0.42rem 0.4rem;
+  text-align: left;
+  word-break: keep-all;
+}
+
+.br-item > button:first-child:hover {
+  background: var(--hover);
+}
+
+.br-item > button:first-child:active {
+  scale: 1;
+}
+
+.br-item em {
+  font-style: normal;
+}
+
+.br-item em.filing {
+  font-weight: 600;
+}
+
+.br-item > .br-chips {
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+}
+
+.br-source {
+  text-align: right;
+  white-space: nowrap;
+  font-size: 0.82rem;
+}
+
+.br-text {
+  grid-column: 1 / -1;
+  padding: 0 0 0.55rem 5.7rem;
+}
+
+.br-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 1.6rem;
+  border: 1px dashed var(--sel);
+  border-radius: 0.6rem;
+  text-align: center;
+}
+
+.br-empty .br-link {
+  margin-left: 0;
+}
+
+/* 일정 */
+.br-event {
+  display: grid;
+  grid-template-columns: 2.8rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.35rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.br-event em {
+  border: 1px solid var(--sel);
+  border-radius: 0.3rem;
+  font-style: normal;
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.br-event button {
+  justify-self: start;
+  margin-left: -0.3rem;
+  padding: 0 0.3rem;
+  text-align: left;
+}
+
+.br-event button:hover {
+  background: var(--hover);
+}
+
+@media (max-width: 74rem) {
+  .br-index ul {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 56rem) {
+  .br-panel ul.br-issues {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 48rem) {
+  .br-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .br-item > button:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .br-item > .br-chips {
+    justify-content: flex-start;
+    padding: 0 0 0.35rem 5.3rem;
+  }
+
+  .br-source {
+    padding-bottom: 0.35rem;
+  }
+}
+
+@media (max-width: 36rem) {
+  .br-index ul {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .br-flow-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.8rem;
+  }
+
+  .br-text,
+  .br-item > .br-chips {
+    padding-left: 0;
+  }
+}
