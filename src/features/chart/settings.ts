@@ -1,4 +1,5 @@
 // 차트에 켠 지표. 브라우저에 남겨 다음에도 같은 모습으로 연다
+import { createStore } from '../../shared/store'
 import type { ExtraKey } from './extras'
 import type { IndicatorKey } from './types'
 
@@ -93,5 +94,16 @@ export function readSettings(saved: string | null): ChartSettings {
 
 const KEY = 'jay.chart'
 
-export const loadSettings = () => readSettings(typeof localStorage === 'undefined' ? null : localStorage.getItem(KEY))
-export const saveSettings = (settings: ChartSettings) => localStorage.setItem(KEY, JSON.stringify(settings))
+const current = createStore(() => readSettings(typeof localStorage === 'undefined' ? null : localStorage.getItem(KEY)))
+
+export const loadSettings = current.get
+export const subscribeSettings = current.subscribe
+
+export function saveSettings(settings: ChartSettings) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(settings))
+  } catch {
+    // 저장을 못 해도 이번 화면에서는 그대로 쓴다
+  }
+  current.set(settings)
+}

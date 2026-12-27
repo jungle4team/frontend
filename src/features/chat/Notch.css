@@ -1,0 +1,573 @@
+/* 위쪽 가운데에서 펼치는 AI 대화창. 화면과 반대 밝기로 두어 어디가 대화창인지 바로 보이게 한다 */
+.light .notch {
+  --nt: #17181a;
+  --nink: #fff;
+  --nsub: #b9bcc2;
+  --chip: #2c2f33;
+  --edge: #33363b;
+  --bubble: rgb(255 255 255 / 0.07);
+  --field: rgb(0 0 0 / 0.28);
+  --key: rgb(255 255 255 / 0.13);
+  --nup: #f4757c;
+  --ndn: #7aa9fb;
+  --nai: #17a596;
+}
+
+.dark .notch {
+  --nt: #eef2f1;
+  --nink: #0e1212;
+  --nsub: #56605f;
+  --chip: #d3dbda;
+  --edge: #c3cccb;
+  --bubble: rgb(14 18 18 / 0.07);
+  --field: rgb(14 18 18 / 0.08);
+  --key: rgb(14 18 18 / 0.1);
+  --nup: #d02d38;
+  --ndn: #2360d3;
+  --nai: #0b8c7e;
+}
+
+.notch {
+  --ear: 0.6rem;
+  --side: min(16rem, 34%);
+  --ease: cubic-bezier(0.35, 0.15, 0.2, 1);
+  position: fixed;
+  top: 0;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 50;
+  width: 11.4rem;
+  height: 2rem;
+  border-radius: 0 0 0.9rem 0.9rem;
+  background: var(--nt);
+  color: var(--nink);
+  font-size: 0.9rem;
+  transition:
+    width 0.25s var(--ease),
+    height 0.25s var(--ease),
+    border-radius 0.25s var(--ease),
+    box-shadow var(--swap);
+}
+
+/* 위 가장자리에 붙어 보이게 양옆을 둥글게 잇는다 */
+.notch::before,
+.notch::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: calc(var(--ear) + 2px);
+  height: var(--ear);
+}
+
+.notch::before {
+  right: calc(100% - 2px);
+  background: radial-gradient(circle at 0 100%, transparent calc(var(--ear) - 0.5px), var(--nt) calc(var(--ear) + 0.5px));
+}
+
+.notch::after {
+  left: calc(100% - 2px);
+  background: radial-gradient(circle at 100% 100%, transparent calc(var(--ear) - 0.5px), var(--nt) calc(var(--ear) + 0.5px));
+}
+
+.notch:is([data-s='peek'], [data-s='msg'], [data-s='open']) {
+  --ear: 1rem;
+  transition-duration: 0.3s, 0.3s, 0.3s, 0.18s;
+  box-shadow: 0 1rem 2.6rem rgb(0 0 0 / 0.32);
+}
+
+.notch[data-s='peek'] {
+  width: min(32rem, 100vw - 2rem);
+  height: 8.7rem;
+  border-radius: 0 0 1.4rem 1.4rem;
+}
+
+.notch[data-s='msg'] {
+  width: min(33rem, 100vw - 2rem);
+  height: 4.4rem;
+  border-radius: 0 0 1.4rem 1.4rem;
+}
+
+.notch[data-s='open'] {
+  --ear: 1.3rem;
+  width: min(60rem, 100vw - 2rem);
+  height: min(38rem, 100dvh - 4rem);
+  border-radius: 0 0 1.8rem 1.8rem;
+  box-shadow: 0 1.4rem 4rem rgb(0 0 0 / 0.45);
+}
+
+/* 지금 상태에 없는 칸은 inert라 눌리지도 읽히지도 않고, 흐려져 사라진다 */
+.notch > * {
+  position: absolute;
+  left: 0;
+  right: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.14s ease-out;
+}
+
+.notch > :not([inert]) {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 0.16s 0.1s ease-out;
+}
+
+.notch button {
+  color: inherit;
+}
+
+.notch button:hover {
+  background: var(--chip);
+}
+
+.notch :focus-visible {
+  outline-color: var(--nink);
+}
+
+.notch-bar {
+  top: 0;
+  height: 2rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0 0.9rem 0 1.1rem;
+}
+
+.notch:is([data-s='peek'], [data-s='open']) .notch-bar {
+  height: 2.7rem;
+}
+
+.wave {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  height: 1.1rem;
+}
+
+.wave b {
+  width: 3px;
+  height: 0.36rem;
+  border-radius: 2px;
+  background: var(--nai);
+}
+
+.wave b:nth-child(2) {
+  height: 0.8rem;
+}
+
+.wave b:nth-child(3) {
+  height: 0.55rem;
+}
+
+.wave b:nth-child(4) {
+  height: 0.3rem;
+}
+
+.notch .notch-title:hover {
+  background: none;
+}
+
+.notch .notch-title {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  padding: 0;
+  background: none;
+  font-weight: 500;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notch .notch-undo {
+  flex: none;
+  height: 1.3rem;
+  padding: 0 0.7rem;
+  border-radius: 0.5rem;
+  background: var(--chip);
+  font-size: 0.84rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* 접혀 있을 때는 숨기고, 마우스를 올려 펼쳤을 때만 보인다 */
+.notch[data-s=''] .notch-undo {
+  display: none;
+}
+
+.notch .notch-close {
+  padding: 0.25rem 0.6rem;
+  color: var(--nsub);
+  font-size: 0.86rem;
+}
+
+/* 접힌 채로 받은 답 띠 */
+.notch-msg {
+  top: 0;
+  height: 4.4rem;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0 1rem 0 1.3rem;
+}
+
+.notch .notch-answer {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  text-align: left;
+}
+
+.notch-answer b,
+.notch-answer small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notch-answer b {
+  font-size: 0.98rem;
+  font-weight: 600;
+}
+
+.notch-answer small {
+  color: var(--nsub);
+  font-size: 0.86rem;
+}
+
+.notch-msg span {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.notch .notch-msg span button {
+  padding: 0.35rem 0.8rem;
+  background: var(--chip);
+  font-size: 0.86rem;
+  white-space: nowrap;
+}
+
+/* 추천 말과 적는 칸 */
+.notch-foot {
+  bottom: 0;
+  padding: 0.2rem 0.9rem 0.9rem;
+}
+
+/* 살짝 펼쳤을 때는 한 줄에 다 들어가는 것만 보인다. 반쯤 잘린 단추가 남지 않게 다음 줄로 넘겨 숨긴다 */
+.notch-asks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  height: 1.72rem;
+  overflow: hidden;
+  margin-bottom: 0.55rem;
+  scrollbar-width: none;
+}
+
+.notch[data-s='open'] .notch-asks {
+  flex-wrap: nowrap;
+  height: auto;
+  overflow-x: auto;
+}
+
+.notch .notch-asks button {
+  flex: none;
+  padding: 0.16rem 0.75rem;
+  border: 1px solid var(--edge);
+  border-radius: 1rem;
+  color: var(--nsub);
+  font-size: 0.86rem;
+}
+
+.notch-foot form {
+  display: flex;
+  gap: 0.35rem;
+  padding: 0.25rem;
+  border-radius: 0.7rem;
+  background: var(--field);
+}
+
+.notch-foot form:focus-within {
+  box-shadow: 0 0 0 2px var(--nai);
+}
+
+.notch-foot input,
+.notch-foot input:focus-visible {
+  flex: 1;
+  min-width: 0;
+  height: 2.1rem;
+  padding: 0 0.7rem;
+  border: 0;
+  outline: none;
+  background: none;
+  font-size: 1rem;
+}
+
+.notch-foot input::placeholder,
+.notch-find::placeholder {
+  color: var(--nsub);
+  opacity: 1;
+}
+
+.notch .send,
+.notch .send:hover {
+  padding: 0 0.9rem;
+  background: var(--nai);
+  color: #fff;
+  font-size: 0.9rem;
+}
+
+/* 크게 펼쳤을 때: 왼쪽 지난 대화, 오른쪽 대화 */
+.notch > .notch-side {
+  top: 2.7rem;
+  right: auto;
+  bottom: 0;
+  width: var(--side);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.2rem 0.7rem 0.7rem 0.9rem;
+  border-right: 1px solid var(--edge);
+}
+
+.notch[data-s='open'] > .notch-body,
+.notch[data-s='open'] > .notch-foot {
+  left: var(--side);
+}
+
+.notch-body {
+  top: 2.7rem;
+  bottom: 6.1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.2rem 1.1rem 0.6rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+}
+
+.talk {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  min-height: 100%;
+}
+
+.bubble {
+  align-self: flex-start;
+  max-width: 84%;
+  padding: 0.6rem 0.9rem;
+  border-radius: 0.3rem 1rem 1rem;
+  background: var(--bubble);
+  word-break: keep-all;
+}
+
+.bubble p {
+  white-space: pre-line;
+}
+
+.bubble.me {
+  align-self: flex-end;
+  border-radius: 1rem 0.3rem 1rem 1rem;
+  background: var(--nink);
+  color: var(--nt);
+}
+
+.bubble small {
+  display: block;
+  margin-top: 0.35rem;
+  color: var(--nsub);
+  font-size: 0.86rem;
+}
+
+.bubble dl {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: start;
+  gap: 0.1rem 1.6rem;
+  margin-top: 0.4rem;
+}
+
+.bubble dl > div {
+  display: contents;
+}
+
+.bubble dl.long {
+  grid-template-columns: auto 1fr;
+  gap: 0.15rem 1rem;
+}
+
+.bubble dt {
+  color: var(--nsub);
+  white-space: nowrap;
+}
+
+.bubble dd {
+  text-align: right;
+}
+
+.bubble dl.long dd {
+  text-align: left;
+}
+
+.notch .up {
+  color: var(--nup);
+}
+
+.notch .dn {
+  color: var(--ndn);
+}
+
+.bubble-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.55rem;
+}
+
+.notch .bubble-acts button {
+  padding: 0.28rem 0.8rem;
+  background: var(--key);
+  font-size: 0.88rem;
+}
+
+.notch .notch-new {
+  flex: none;
+  height: 2.2rem;
+  padding: 0 0.9rem;
+  border-radius: 0.6rem;
+  background: var(--chip);
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.notch .notch-new:hover {
+  background: var(--edge);
+}
+
+.notch-find {
+  width: 100%;
+  height: 2.2rem;
+  padding: 0 0.9rem;
+  border: 0;
+  border-radius: 2rem;
+  outline: none;
+  background: var(--field);
+  font-size: 0.9rem;
+}
+
+.notch-find:focus {
+  box-shadow: 0 0 0 2px var(--nai);
+}
+
+.notch-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+}
+
+.past {
+  padding: 0;
+  list-style: none;
+}
+
+.past li {
+  position: relative;
+}
+
+.past .day,
+.past .none {
+  padding: 0.55rem 0.4rem 0.15rem;
+  color: var(--nsub);
+  font-size: 0.82rem;
+}
+
+.notch .past li > button:first-child {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  padding: 0.4rem 2rem 0.4rem 0.5rem;
+  border-radius: 0.55rem;
+  text-align: left;
+}
+
+.notch .past li > button[aria-current='true'] {
+  background: var(--chip);
+}
+
+.past b,
+.past span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.past b {
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+
+.past span {
+  color: var(--nsub);
+  font-size: 0.82rem;
+}
+
+.notch .past .x {
+  position: absolute;
+  top: 50%;
+  right: 0.25rem;
+  width: 1.7rem;
+  height: 1.7rem;
+  translate: 0 -50%;
+  border-radius: 0.4rem;
+  opacity: 0;
+}
+
+.notch .past li:hover .x,
+.notch .past .x:focus-visible {
+  opacity: 0.8;
+}
+
+.notch-use {
+  flex: none;
+  padding: 0 0.3rem;
+  color: var(--nsub);
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+/* 좁은 화면에서는 접힌 대화창이 위 메뉴를 덮으므로, 위 줄을 그 아래로 내린다 */
+@media (max-width: 880px) {
+  .app > .top {
+    padding-top: 2.35rem;
+  }
+}
+
+/* 아주 좁으면 지난 대화 목록을 위에, 대화를 아래에 쌓는다 */
+@media (max-width: 600px) {
+  .notch > .notch-side {
+    right: 0;
+    bottom: auto;
+    width: auto;
+    height: 38%;
+    padding-inline: 0.9rem;
+    border-right: 0;
+    border-bottom: 1px solid var(--edge);
+  }
+
+  .notch[data-s='open'] > .notch-body,
+  .notch[data-s='open'] > .notch-foot {
+    left: 0;
+  }
+
+  .notch[data-s='open'] > .notch-body {
+    top: calc(2.7rem + 38%);
+  }
+}
