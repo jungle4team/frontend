@@ -6,3 +6,25 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
 }
+
+.account-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.8rem;
+  font-size: 0.9rem;
+}
+
+.account-tabs .seg {
+  max-width: 100%;
+  overflow-x: auto;
+  background: var(--panel);
+}
+
+.account-tabs .seg > i {
+  background: var(--well);
+}
+
+.account-tabs button[aria-pressed='true'] {
+  font-weight: 600;
+}
