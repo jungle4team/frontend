@@ -1,0 +1,378 @@
+/* 포트폴리오 점검. 색은 AI 표시와 오르내림, 벗어남 표시에만 */
+.an-meta {
+  gap: 0.5rem;
+}
+
+.an-panel[id] {
+  scroll-margin-top: 0.6rem;
+}
+
+.an-warn {
+  margin-top: 0.5rem;
+  color: var(--warn);
+}
+
+.an-button.an-main,
+.an-button.an-main:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--ground);
+  font-weight: 600;
+}
+
+.an-button.an-main:hover:not(:disabled) {
+  opacity: 0.86;
+}
+
+/* 먼저 볼 것 */
+.an-first {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.an-first button {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.8rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--well);
+  word-break: keep-all;
+}
+
+.an-first button:hover {
+  background: var(--hover);
+}
+
+/* 진단 카드 */
+.an-total {
+  display: flex;
+  align-items: baseline;
+  gap: 0.7rem;
+  margin-bottom: 0.6rem;
+}
+
+.an-total b {
+  font-size: 1.7rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.an-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.an-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 0.55rem;
+  background: var(--well);
+}
+
+.an-panel .an-card h3 {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.an-card > b {
+  font-size: 1.55rem;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.35;
+}
+
+.an-card > small {
+  margin-bottom: 0.45rem;
+  word-break: keep-all;
+}
+
+.an-card .an-kv {
+  border-top: 1px solid var(--sel);
+  padding-top: 0.45rem;
+  font-size: 0.92em;
+}
+
+.an-card .an-kv dt,
+.an-card .an-kv dd {
+  word-break: keep-all;
+}
+
+.an-card .an-kv dd {
+  text-align: right;
+}
+
+.an-card.an-wide {
+  grid-column: 1 / -1;
+}
+
+.an-card.an-wide p {
+  margin-top: 0.2rem;
+}
+
+.an-card.an-wide p small {
+  margin-left: 0.4rem;
+}
+
+/* 구매 이유 점검: 왼쪽은 내가 적은 것, 오른쪽은 견준 결과 */
+.an-why > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  align-content: start;
+  gap: 0.5rem 1.8rem;
+  padding: 0.85rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.an-why {
+  margin-top: 0.5rem;
+}
+
+.an-head-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.an-head-line .an-name {
+  font-size: 1.04rem;
+}
+
+.an-quote {
+  margin: 0.2rem 0 0.25rem;
+}
+
+.an-said {
+  font-size: 0.88em;
+  margin-bottom: 0.5rem;
+}
+
+.an-evidence {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  width: 100%;
+  text-align: left;
+  margin-top: 0.35rem;
+  padding: 0.3rem 0.55rem;
+  border-radius: 0.4rem;
+  background: var(--well);
+}
+
+.an-evidence:hover {
+  background: var(--hover);
+}
+
+.an-evidence em {
+  flex: none;
+  font-style: normal;
+  font-size: 0.78rem;
+}
+
+.an-evidence small {
+  flex: none;
+  margin-left: auto;
+  font-size: 0.78rem;
+}
+
+.an-body {
+  padding: 0.35rem 0.55rem 0;
+  font-size: 0.92em;
+}
+
+.an-miss {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.1rem;
+  padding: 0.7rem 0 0.2rem;
+  border-top: 1px solid var(--line);
+}
+
+.an-edit {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+
+.an-edit textarea {
+  width: 100%;
+  padding: 0.6em 0.8em;
+  border: 0;
+  border-radius: 0.6rem;
+  background: var(--well);
+  resize: none;
+}
+
+.an-edit-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.an-edit-end small {
+  margin-left: 0.4rem;
+}
+
+/* 업종 표의 종목 이름 칸은 왼쪽에 두고 접는다 */
+.an-table .an-names {
+  padding-left: 0.8rem;
+  text-align: left;
+  white-space: normal;
+  word-break: keep-all;
+}
+
+.an-table .an-total-row > * {
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+}
+
+/* 상관관계: 진할수록 같이 움직인다 */
+.an-matrix {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 2px;
+  font-size: 0.78rem;
+}
+
+.an-matrix th {
+  color: var(--sub);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.an-matrix tbody th {
+  padding-right: 0.35rem;
+  text-align: right;
+}
+
+.an-matrix thead th + th {
+  padding: 0.2rem 0;
+  text-align: right;
+  vertical-align: bottom;
+  writing-mode: vertical-rl;
+}
+
+.an-matrix td {
+  min-width: 2rem;
+  padding: 0.22rem 0.05rem;
+  border-radius: 3px;
+  text-align: center;
+  background: color-mix(in srgb, var(--ink) calc(var(--v) * 40%), var(--well));
+}
+
+.an-matrix td[data-tone='self'] {
+  color: var(--sub);
+  background: var(--well);
+}
+
+.an-matrix td[data-tone='high'] {
+  font-weight: 600;
+}
+
+/* 내 기준 */
+.an-rules li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 4rem;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.an-rules li:first-child {
+  border-top: 0;
+}
+
+.an-rules li > div {
+  display: grid;
+}
+
+.an-rules label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+
+.an-rules input {
+  width: 3.6rem;
+  height: 1.9rem;
+  padding: 0 0.55rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: var(--well);
+  text-align: right;
+}
+
+.an-rules .an-badge {
+  justify-self: end;
+  margin: 0;
+}
+
+/* 비중 조정 */
+.an-split.an-even {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+}
+
+.an-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.an-step button {
+  width: 1.6rem;
+  height: 1.6rem;
+  line-height: 1;
+  border-radius: 0.35rem;
+  background: var(--well);
+}
+
+.an-step button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.an-step b {
+  min-width: 3.2rem;
+  text-align: center;
+  font-weight: 500;
+}
+
+.an-add {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+
+.an-add select {
+  width: 10.5rem;
+  height: 2rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--well);
+}
+
+@media (max-width: 56rem) {
+  .an-why > li,
+  .an-split.an-even {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .an-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 35rem) {
+  .an-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

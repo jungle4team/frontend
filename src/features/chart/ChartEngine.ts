@@ -1,9 +1,11 @@
 import type { Bar, ChartMarker, ChartType, Drawing, DrawStyle, DrawTool, EventKind, ExtraLine, ExtraPane, FillMark, IndicatorKey, Level, PaneKey, Point } from './types';
-import { DEFAULT_STYLE, PANE_KEYS, isOnePoint } from './types';
+import { DEFAULT_STYLE, PANE_KEYS, pointsOf } from './types';
 import * as I from './indicators';
 import type { Series } from './indicators';
 import { tickSize } from '../../shared/format';
 import { fmtBar, fmtTick, slotOf, timeOf, type Frame } from './frames';
+import { axisOf, hits, shapeOf, type LineStyle, type Surface, type XY } from './shapes';
+import type { Pen } from './drawings';
 
 const C = {
   bg: '#ffffff',
@@ -35,13 +37,13 @@ const C = {
   obv: '#0ca678',
 };
 export type Theme = Partial<typeof C> & { font?: string };
+export type DrawHandlers = Partial<Pick<ChartEngine, 'onDrawings' | 'onTool' | 'onPick' | 'onUndo' | 'onText'>>;
 const MA = [
   { n: 5, color: '#f08c00' },
   { n: 20, color: '#0ca678' },
   { n: 60, color: '#7048e8' },
 ];
 const KIND_COLOR: Record<EventKind, string> = { 공시: '#5f3dc4', 뉴스: '#0b7285', 수급: '#e8590c', 실적: '#2b8a3e' };
-const FIB = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 const AXIS_W = 76; // 오른쪽 가격축 너비
 const TIME_H = 26; // 아래 시간축 높이
 const PAD = 8; // 창 위아래 여백
@@ -57,6 +59,12 @@ export function setTheme(t: Theme) {
 // 그림의 먹색은 어두운 화면에서 밝은 색으로 보임. 저장값은 그대로
 const tint = (color: string) => (color === DEFAULT_STYLE.color ? C.ink : color);
 const onColor = (bg: string) => (bg === C.tag || bg === C.ink ? C.tagText : '#fff');
+const newId = () => `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+const trace = (ctx: CanvasRenderingContext2D, pts: XY[], closed?: boolean) => {
+  ctx.beginPath();
+  pts.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
+  if (closed) ctx.closePath();
+};
 
 type X = (i: number) => number;
 type PKey = 'main' | PaneKey | `x:${string}`; // x:는 밖에서 얹은 보조 창
@@ -96,14 +104,6 @@ export function niceTicks(min: number, max: number, count: number): number[] {
   const out: number[] = [];
   for (let v = Math.ceil(min / step) * step; v <= max; v += step) out.push(v);
   return out;
-}
-
-interface XY { x: number; y: number; }
-// 점 (x, y)와 선분 a-b 사이의 거리
-function segGap(x: number, y: number, a: XY, b: XY) {
-  const len2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2 || 1;
-  const u = Math.min(1, Math.max(0, ((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / len2));
-  return Math.hypot(x - a.x - u * (b.x - a.x), y - a.y - u * (b.y - a.y));
 }
 
 export interface View { spacing: number; pad: number; }
@@ -187,6 +187,13 @@ export class ChartEngine {
   onTool?: (tool: DrawTool | null) => void; // 다 그렸거나 취소해서 도구가 풀렸을 때
   onPick?: (id: string | null, x: number, y: number) => void; // 그림을 선택하거나 해제했을 때 (x, y는 도구 막대를 띄울 자리)
   onUndo?: () => void; // Ctrl+Z
+  onText?: (d: Drawing, at: XY, fresh: boolean) => void; // 글을 넣거나 고칠 때 (그림, 글 자리, 새 글인지)
+  textWidth = 2; // 새 글의 크기 (굵기 1~4)
+  private stroke: Point[] | null = null; // 브러시로 긋는 중인 점들
+  private strokeAt = { x: 0, y: 0 };
+  hidden = false; // 그림 숨기기
+  keep = false; // 다 그려도 도구를 놓지 않고 이어서 그리기
+  editing: string | null = null; // 글을 고치는 중인 그림은 캔버스에 안 그림
   // 다른 화면에 넣을 때 바꾸는 것들
   price: (v: number) => string = fmtPrice; // 가격 글자 (달러 등)
   tick: (v: number) => number = tickSize; // 호가 단위
@@ -214,6 +221,7 @@ export class ChartEngine {
     this.cv.addEventListener('pointermove', this.onMove);
     this.cv.addEventListener('pointerup', this.onUp);
     this.cv.addEventListener('pointerleave', this.onLeave);
+    this.cv.addEventListener('dblclick', this.onDouble);
     this.cv.addEventListener('wheel', this.onWheel, { passive: false });
     this.ro.observe(el);
   }
@@ -403,7 +411,7 @@ export class ChartEngine {
   setTool(tool: DrawTool | null) {
     if (tool === this.tool) return;
     this.tool = tool;
-    this.pending = this.pendingEnd = null;
+    this.pending = this.pendingEnd = this.stroke = null;
     if (tool) {
       this.pick(null);
       this.focusCanvas();
@@ -413,6 +421,32 @@ export class ChartEngine {
 
   unpick() {
     this.pick(null);
+  }
+
+  // 그리기에서 일어난 일을 받을 곳. 비워 부르면 연결을 끊음
+  listen(h: DrawHandlers = {}) {
+    this.onDrawings = h.onDrawings;
+    this.onTool = h.onTool;
+    this.onPick = h.onPick;
+    this.onUndo = h.onUndo;
+    this.onText = h.onText;
+  }
+
+  // 새로 그릴 때의 설정과 숨기기
+  setPen(pen: Pen) {
+    this.style = pen.style;
+    this.textWidth = pen.textWidth;
+    this.magnet = pen.magnet;
+    this.keep = pen.keep;
+    this.hidden = pen.hidden;
+    if (pen.hidden) this.pick(null);
+    this.request();
+  }
+
+  // 글을 고치는 동안 그 그림은 캔버스에서 뺌
+  setEditing(id: string | null) {
+    this.editing = id;
+    this.request();
   }
 
   focusCanvas() {
@@ -441,6 +475,15 @@ export class ChartEngine {
     if (this.onRange && !this.tool && e.offsetX < this.W - AXIS_W && e.offsetY > this.H - TIME_H) {
       this.sweep = this.barAt(e.offsetX);
       this.pick(null);
+      return;
+    }
+    if (this.tool === 'brush') {
+      const q = this.finePoint(e.offsetX, e.offsetY);
+      if (q) {
+        this.stroke = [q];
+        this.strokeAt = { x: e.offsetX, y: e.offsetY };
+        this.request();
+      }
       return;
     }
     if (this.tool) {
@@ -477,6 +520,13 @@ export class ChartEngine {
   }
   private onMove = (e: PointerEvent) => {
     this.mouse = { x: e.offsetX, y: e.offsetY };
+    if (this.stroke && this.down && this.stroke.length < 500 && Math.hypot(e.offsetX - this.strokeAt.x, e.offsetY - this.strokeAt.y) >= 3) {
+      const q = this.finePoint(e.offsetX, e.offsetY);
+      if (q) {
+        this.stroke.push(q);
+        this.strokeAt = { x: e.offsetX, y: e.offsetY };
+      }
+    }
     if (this.maybe && this.down && Math.abs(e.offsetX - this.down.x) > 4) {
       this.maybe = false;
       this.sweep = this.barAt(this.down.x);
@@ -503,6 +553,10 @@ export class ChartEngine {
     if (this.sweep !== null) {
       this.sweepTo(e.offsetX, true);
       this.sweep = null;
+    } else if (this.tool === 'brush') {
+      const pts = this.stroke;
+      this.stroke = null;
+      if (pts && pts.length > 1) this.finish({ id: newId(), tool: 'brush', a: pts[0], b: pts[pts.length - 1], pts, ...this.style });
     } else if (this.tool) {
       this.finishPoint(e.offsetX, e.offsetY, still);
     } else if (this.move) {
@@ -537,12 +591,16 @@ export class ChartEngine {
       this.onUndo?.();
     } else if (e.key === 'Escape') {
       // 여기서 취소할 것이 있으면 상세 창은 닫지 않는다
-      if (this.pending || this.tool || this.picked) e.preventDefault();
-      if (this.pending) this.pending = this.pendingEnd = null;
+      if (this.pending || this.stroke || this.tool || this.picked) e.preventDefault();
+      if (this.pending || this.stroke) this.pending = this.pendingEnd = this.stroke = null;
       else if (this.tool) this.endTool();
       else this.pick(null);
       this.request();
     }
+  };
+  private onDouble = (e: MouseEvent) => {
+    const d = this.tool ? null : this.drawingAt(e.offsetX, e.offsetY)?.d;
+    if (d?.tool === 'text' && !d.locked) this.editText(d);
   };
   private onLeave = () => {
     if (this.drag) return;
@@ -579,17 +637,16 @@ export class ChartEngine {
     const d = this.drawings.find((v) => v.id === id);
     if (d && this.panes[0]) {
       // 도구 막대가 그림을 덮지 않게 그림의 오른쪽 아래에
-      const a = this.toXY(d.a);
-      const b = isOnePoint(d.tool) ? a : this.toXY(d.b);
-      const x = Math.min(Math.max(a.x, b.x) - 20, this.W - AXIS_W - 246);
-      const y = Math.max(a.y, b.y, d.c ? this.toXY(d.c).y : 0) + 16;
+      const { pts } = this.shape(d);
+      const x = Math.min(Math.max(...pts.map((q) => q.x)) - 20, this.W - AXIS_W - 250);
+      const y = Math.max(...pts.map((q) => q.y)) + 16;
       this.onPick?.(id, Math.max(8, x), Math.max(8, Math.min(y, this.H - TIME_H - 50)));
     } else this.onPick?.(null, 0, 0);
     this.request();
   }
   private endTool() {
     this.tool = null;
-    this.pending = this.pendingEnd = null;
+    this.pending = this.pendingEnd = this.stroke = null;
     this.onTool?.(null);
   }
   private commit(list: Drawing[]) {
@@ -648,21 +705,45 @@ export class ChartEngine {
     }
     return { t: this.timeAt(i), p: price };
   }
+  private xOf(i: number) {
+    return this.W - AXIS_W - (this.bars.length - 1 + this.rightPad - i + 0.5) * this.spacing;
+  }
   private toXY(pt: Point) {
+    return { x: this.xOf(this.idxAt(pt.t)), y: this.y(this.panes[0], pt.p) };
+  }
+  // 봉 사이의 자리까지 담는 번호와 시각. 브러시처럼 손으로 그은 선에 씀
+  private idxFine(t: number) {
+    const i = this.idxAt(t);
+    const a = this.timeAt(i);
+    const b = this.timeAt(i + 1);
+    return b > a ? i + Math.min(0.999, Math.max(0, (t - a) / (b - a))) : i;
+  }
+  private timeFine(f: number) {
+    const i = Math.floor(f);
+    const a = this.timeAt(i);
+    return a + (this.timeAt(i + 1) - a) * (f - i);
+  }
+  private toXYFine(pt: Point) {
+    return { x: this.xOf(this.idxFine(pt.t)), y: this.y(this.panes[0], pt.p) };
+  }
+  private finePoint(px: number, py: number): Point | null {
+    const p = this.panes[0];
     const right = this.W - AXIS_W;
-    return { x: right - (this.bars.length - 1 + this.rightPad - this.idxAt(pt.t) + 0.5) * this.spacing, y: this.y(this.panes[0], pt.p) };
+    if (!p || px > right || px < 0 || py < p.top || py > p.top + p.h) return null;
+    const f = this.bars.length - 1 + this.rightPad + 0.5 - (right - px) / this.spacing;
+    return { t: this.timeFine(f), p: p.max - ((py - p.top - PAD) / (p.h - PAD * 2)) * (p.max - p.min) };
   }
 
   private finishPoint(px: number, py: number, still: boolean) {
     const a = this.pending;
     const b = this.pointAt(px, py);
     if (!a || !b) return; // 차트 밖에서 누르거나 뗀 경우: 무시하고 계속 기다림
-    const same = a.t === b.t && a.p === b.p;
-    const one = isOnePoint(this.tool!);
-    if (!one && (same || (still && this.firstClick()))) return;
+    const tool = this.tool!;
+    const n = pointsOf(tool);
+    if (n > 1 && !this.pendingEnd && ((a.t === b.t && a.p === b.p) || (still && this.firstClick()))) return;
     let end = b;
     let c: Point | undefined;
-    if (this.tool === 'curve') {
+    if (n === 3) {
       if (!this.pendingEnd) {
         this.pendingEnd = b;
         return;
@@ -671,7 +752,20 @@ export class ChartEngine {
       if (b.t === end.t && b.p === end.p) return; // 끝점을 두 번 누른 경우
       c = b;
     }
-    const d: Drawing = { id: `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, tool: this.tool!, a: one ? b : a, b: end, ...(c && { c }), ...this.style };
+    this.finish({ id: newId(), tool, a: n === 1 ? b : a, b: n === 1 ? b : end, ...(c && { c }), ...this.style, ...(tool === 'text' && { width: this.textWidth }) });
+  }
+  private finish(d: Drawing) {
+    // 글은 적은 뒤에 그림이 됨
+    if (d.tool === 'text') {
+      this.endTool();
+      this.onText?.(d, this.toXY(d.a), true);
+      return;
+    }
+    if (this.keep) {
+      this.pending = this.pendingEnd = null;
+      this.commit([...this.drawings, d]);
+      return;
+    }
     this.endTool();
     this.commit([...this.drawings, d]);
     this.pick(d.id);
@@ -686,73 +780,67 @@ export class ChartEngine {
     const m = this.move!;
     const to = this.pointAt(px, py);
     if (!to) return;
-    const di = this.idxAt(to.t) - this.idxAt(m.from.t);
-    const dp = to.p - m.from.p;
-    const shift = (q: Point): Point => ({ t: di ? this.timeAt(this.idxAt(q.t) + di) : q.t, p: q.p + dp });
-    const next: Drawing = m.part === 'all' ? { ...m.orig, a: shift(m.orig.a), b: shift(m.orig.b), ...(m.orig.c && { c: shift(m.orig.c) }) } : { ...m.orig, [m.part]: to };
+    const next: Drawing = m.part === 'all' ? this.shifted(m.orig, this.idxAt(to.t) - this.idxAt(m.from.t), to.p - m.from.p) : { ...m.orig, [m.part]: to };
     this.drawings = this.drawings.map((d) => (d.id === m.id ? next : d));
+  }
+  // 그림 전체를 봉 di칸, 가격 dp만큼 옮긴 것
+  private shifted(d: Drawing, di: number, dp: number): Drawing {
+    const move = (q: Point): Point => ({ t: di ? this.timeAt(this.idxAt(q.t) + di) : q.t, p: q.p + dp });
+    const fine = (q: Point): Point => ({ t: di ? this.timeFine(this.idxFine(q.t) + di) : q.t, p: q.p + dp });
+    return { ...d, a: move(d.a), b: move(d.b), ...(d.c && { c: move(d.c) }), ...(d.pts && { pts: d.pts.map(fine) }) };
+  }
+  // 복제한 그림이 원래 것과 겹치지 않게 조금 옮긴 사본
+  copyOf(d: Drawing): Drawing {
+    const p = this.panes[0];
+    const dp = -(18 / Math.max(1, p.h - PAD * 2)) * (p.max - p.min);
+    return { ...this.shifted(d, Math.max(1, Math.round(18 / this.spacing)), dp), id: newId(), locked: false };
+  }
+  select(id: string | null) {
+    this.pick(id);
+  }
+  // 글 고치기 창을 띄운다
+  editText(d: Drawing) {
+    this.pick(null);
+    this.onText?.(d, this.toXY(d.a), false);
   }
 
   // 그 자리에 있는 그림. 나중에 그린 것(위에 있는 것)부터 찾음
   private drawingAt(x: number, y: number): { d: Drawing; part: 'a' | 'b' | 'c' | 'all' } | null {
     const p = this.panes[0];
     const right = this.W - AXIS_W;
-    if (!p || x > right || y > p.top + p.h) return null;
+    if (this.hidden || !p || x > right || y > p.top + p.h) return null;
     for (let k = this.drawings.length - 1; k >= 0; k--) {
       const d = this.drawings[k];
-      const a = this.toXY(d.a);
-      const b = this.toXY(d.b);
-      if (isOnePoint(d.tool)) {
-        if (Math.abs(y - a.y) <= 5 || (d.tool === 'cross' && Math.abs(x - a.x) <= 5)) return { d, part: 'all' };
-        continue;
-      }
+      const s = this.shape(d);
       if (d.id === this.picked) {
-        if (Math.hypot(x - a.x, y - a.y) <= 8) return { d, part: 'a' };
-        if (Math.hypot(x - b.x, y - b.y) <= 8) return { d, part: 'b' };
-        const c = d.c && this.toXY(d.c);
-        if (c && Math.hypot(x - c.x, y - c.y) <= 8) return { d, part: 'c' };
+        const h = s.handles.find((v) => v.part !== 'all' && Math.hypot(x - v.x, y - v.y) <= 8);
+        if (h) return { d, part: h.part };
       }
-      const x1 = Math.min(a.x, b.x);
-      const x2 = Math.max(a.x, b.x);
-      if (d.tool === 'ellipse') {
-        const rx = (x2 - x1) / 2 || 1;
-        const ry = Math.abs(a.y - b.y) / 2 || 1;
-        const r = Math.hypot((x - (a.x + b.x) / 2) / rx, (y - (a.y + b.y) / 2) / ry);
-        if (Math.abs(r - 1) * Math.min(rx, ry) <= 6) return { d, part: 'all' };
-      } else if (d.tool === 'trend' || d.tool === 'ray') {
-        if (d.tool === 'ray') Object.assign(b, this.rayEnd(a, b));
-        if (segGap(x, y, a, b) <= 6) return { d, part: 'all' };
-      } else if (d.tool === 'curve') {
-        // 짧은 선분으로 쪼개서 가장 가까운 거리를 잼
-        const q = this.bend(a, b, d.c);
-        const at = (u: number) => ({ x: (1 - u) ** 2 * a.x + 2 * u * (1 - u) * q.x + u * u * b.x, y: (1 - u) ** 2 * a.y + 2 * u * (1 - u) * q.y + u * u * b.y });
-        for (let i = 0; i < 32; i++) if (segGap(x, y, at(i / 32), at((i + 1) / 32)) <= 6) return { d, part: 'all' };
-      } else if (d.tool === 'fib') {
-        if (x >= x1 && FIB.some((f) => Math.abs(y - (b.y + (a.y - b.y) * f)) <= 5)) return { d, part: 'all' };
-      } else {
-        // 상자는 테두리만 잡힘. 안쪽을 끌면 차트가 움직여야 하므로
-        const y1 = Math.min(a.y, b.y);
-        const y2 = Math.max(a.y, b.y);
-        const inX = x >= x1 - 5 && x <= x2 + 5;
-        const inY = y >= y1 - 5 && y <= y2 + 5;
-        if (inX && inY && (Math.min(Math.abs(x - x1), Math.abs(x - x2)) <= 5 || Math.min(Math.abs(y - y1), Math.abs(y - y2)) <= 5)) return { d, part: 'all' };
-      }
+      if (hits(s, x, y)) return { d, part: 'all' };
     }
     return null;
   }
 
-  // 곡선의 한가운데가 c를 지나게 하는 조절점. c가 없으면 직선이 됨
-  private bend(a: XY, b: XY, c?: Point): XY {
-    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    if (!c) return mid;
-    const m = this.toXY(c);
-    return { x: 2 * m.x - mid.x, y: 2 * m.y - mid.y };
+  // 모양 계산에 빌려 주는 것. 가격 창이 있을 때만 부른다
+  private surface(): Surface {
+    const main = this.panes[0];
+    return {
+      bars: this.bars,
+      frame: this.frame,
+      spacing: this.spacing,
+      ctx: this.ctx,
+      mainHeight: main.h,
+      price: this.price,
+      y: (v) => this.y(main, v),
+      xOf: (i) => this.xOf(i),
+      idxAt: (t) => this.idxAt(t),
+      toXY: (q) => this.toXY(q),
+      toXYFine: (q) => this.toXYFine(q),
+      dateOf: (t) => this.dateOf(t),
+    };
   }
-
-  // 반직선의 화면 밖 끝점
-  private rayEnd(a: XY, b: XY): XY {
-    const k = 5000 / (Math.hypot(b.x - a.x, b.y - a.y) || 1);
-    return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
+  private shape(d: Drawing, on = false, draft = false) {
+    return shapeOf(this.surface(), d, { right: this.W - AXIS_W, bottom: this.H - TIME_H, on, draft, up: C.up, down: C.down, font: FONT, family: FONT.replace(/^[\d.]+px\s+/, '') });
   }
 
   // 배경을 깔아 봉과 겹쳐도 읽히는 글자
@@ -766,142 +854,147 @@ export class ChartEngine {
     ctx.fillText(text, x, y);
   }
 
-  private drawDrawing(d: Drawing, right: number, draft: boolean) {
+  private drawDrawing(d: Drawing, draft: boolean) {
+    if (d.id && d.id === this.editing) return;
     const { ctx } = this;
-    const a = this.toXY(d.a);
-    const b = this.toXY(d.b);
-    const on = d.id === this.picked;
-    const seg = (x1: number, y1: number, x2: number, y2: number) => {
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
+    const on = !draft && d.id === this.picked;
+    const s = this.shape(d, on, draft);
+    const color = tint(d.color);
+    const dashOf = (w: number) => (d.dash === 'dash' ? [w * 4, w * 3] : d.dash === 'dot' ? [w, w * 2] : []);
+    const stroke = (o: LineStyle = {}) => {
+      const w = o.width ?? d.width;
+      ctx.strokeStyle = o.color ?? color;
+      ctx.lineWidth = w;
+      ctx.setLineDash(o.dash ?? dashOf(w));
       ctx.stroke();
     };
-    const pct = `${d.b.p >= d.a.p ? '+' : ''}${((d.b.p / d.a.p - 1) * 100).toFixed(2)}%`;
-    const span = `${Math.abs(this.idxAt(d.b.t) - this.idxAt(d.a.t))}봉`;
-    const { width, dash } = d;
-    const color = tint(d.color);
-    const x1 = Math.min(a.x, b.x);
     ctx.save();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
-    ctx.setLineDash(dash === 'dash' ? [width * 4, width * 3] : dash === 'dot' ? [width, width * 2] : []);
     if (draft) ctx.globalAlpha = 0.6;
-    const fill = (path: () => void, alpha: number) => {
+    for (const f of s.fills) {
       ctx.save();
-      ctx.globalAlpha *= alpha;
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      path();
+      ctx.globalAlpha *= f.alpha;
+      ctx.fillStyle = f.color ?? color;
+      trace(ctx, f.pts, true);
       ctx.fill();
       ctx.restore();
-    };
-    if (d.tool === 'hline') {
-      seg(0, a.y, right, a.y);
-    } else if (d.tool === 'cross') {
-      seg(0, a.y, right, a.y);
-      seg(a.x, 0, a.x, this.panes[0].h);
-    } else if (d.tool === 'trend' || d.tool === 'ray') {
-      const e = d.tool === 'ray' ? this.rayEnd(a, b) : b;
-      seg(a.x, a.y, e.x, e.y);
-      if (on || draft) {
-        // 봉을 덮지 않게, 오르는 선은 끝점 왼쪽 위에 내리는 선은 오른쪽 위에
-        const text = `${pct} · ${span}`;
-        const upward = (b.y < a.y) === (b.x > a.x);
-        this.note(text, upward ? Math.max(4, b.x - ctx.measureText(text).width - 10) : b.x + 10, b.y - 12, color);
-      }
-    } else if (d.tool === 'curve') {
-      const q = this.bend(a, b, d.c);
+    }
+    for (const [a, b, o] of s.lines) {
+      trace(ctx, [a, b]);
+      stroke(o);
+    }
+    for (const q of s.paths) {
+      trace(ctx, q.pts, q.closed);
+      stroke(q.style);
+    }
+    for (const h of s.arrows) {
+      ctx.fillStyle = h.color ?? color;
+      trace(ctx, h.pts, true);
+      ctx.fill();
+    }
+    ctx.setLineDash([]);
+    for (const t of s.texts) {
+      ctx.fillStyle = C.plate;
       ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.quadraticCurveTo(q.x, q.y, b.x, b.y);
-      ctx.stroke();
-    } else if (d.tool === 'rect') {
-      fill(() => ctx.rect(a.x, a.y, b.x - a.x, b.y - a.y), 0.1);
-      ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
-      this.note(`${pct} · ${span}`, x1 + 6, Math.min(a.y, b.y) + 12, color);
-    } else if (d.tool === 'ellipse') {
-      const oval = () => ctx.ellipse((a.x + b.x) / 2, (a.y + b.y) / 2, Math.abs(b.x - a.x) / 2, Math.abs(b.y - a.y) / 2, 0, 0, Math.PI * 2);
-      fill(oval, 0.1);
-      ctx.beginPath();
-      oval();
-      ctx.stroke();
-    } else {
-      const lv = (f: number) => b.y + (a.y - b.y) * f; // 0%는 끝점, 100%는 시작점
-      fill(() => ctx.rect(x1, lv(0.382), right - x1, lv(0.618) - lv(0.382)), 0.07);
-      FIB.forEach((f) => seg(x1, lv(f), right, lv(f)));
-      let above = -99;
-      FIB.forEach((f) => {
-        if (Math.abs(lv(f) - above) < 12) return; // 높이가 좁아 글자가 겹치면 건너뜀
-        above = lv(f);
-        const text = `${(f * 100).toFixed(1)}%  ${this.price(d.b.p + (d.a.p - d.b.p) * f)}`;
-        const left = x1 - ctx.measureText(text).width - 10; // 봉을 가리지 않게 시작점 왼쪽에. 자리가 없으면 안쪽에
-        this.note(text, left >= 4 ? left : Math.max(4, x1 + 8), lv(f), color);
-      });
-      ctx.lineWidth = 1;
-      ctx.setLineDash([3, 3]);
-      seg(a.x, a.y, b.x, b.y);
+      ctx.roundRect(t.x, t.y, t.w, t.h, 4);
+      ctx.fill();
+      ctx.font = `${t.size}px ${FONT.replace(/^[\d.]+px\s+/, '')}`;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = color;
+      t.rows.forEach((r, i) => ctx.fillText(r, t.x + 6, t.y + 3 + t.size * 1.4 * (i + 0.5)));
+    }
+    ctx.font = FONT;
+    const right = this.W - AXIS_W;
+    for (const l of s.labels) {
+      const w = ctx.measureText(l.text).width;
+      const lx = l.align === 'center' ? l.x - w / 2 : l.x;
+      this.note(l.text, lx < right ? Math.min(lx, right - w - 4) : lx, l.y, l.color ?? color); // 가격축에 잘리지 않게
     }
     if (on) {
-      ctx.setLineDash([]);
       ctx.lineWidth = 2;
       ctx.strokeStyle = C.sel;
       ctx.fillStyle = C.bg;
-      for (const h of d.tool === 'hline' ? [{ x: right / 2, y: a.y }] : d.tool === 'cross' ? [a] : d.c ? [a, b, this.toXY(d.c)] : [a, b]) {
+      for (const h of s.handles) {
         ctx.beginPath();
         ctx.arc(h.x, h.y, 5, 0, Math.PI * 2);
         ctx.fill();
+        ctx.stroke();
+      }
+      ctx.lineWidth = 1;
+      for (const t of s.texts) {
+        ctx.beginPath();
+        ctx.roundRect(t.x - 2, t.y - 2, t.w + 4, t.h + 4, 5);
         ctx.stroke();
       }
     }
     ctx.restore();
   }
 
-  // 축에 표시: 수평선·십자선의 가격은 항상, 선택한 그림은 양 끝의 가격과 날짜를 띠와 함께
+  // 축에 표시: 수평선·십자선·평균가의 값과 수직선의 날짜는 항상, 선택한 그림은 양 끝의 가격과 날짜를 띠와 함께
   private drawAxisTags(p: Pane, x: X, right: number) {
+    if (this.hidden || !this.drawings.length) return;
     const { ctx, H } = this;
+    const surface = this.surface();
     const priceTag = (v: number, bg: string) => {
       const ty = this.y(p, v);
       if (ty > p.top && ty < p.top + p.h) this.tag(right, ty, this.price(v), bg);
     };
-    for (const d of this.drawings) if (isOnePoint(d.tool) && d.id !== this.picked) priceTag(d.a.p, tint(d.color));
+    const dateTag = (t: number, bg: string) => {
+      const ex = x(this.idxAt(t));
+      if (ex < 0 || ex > right) return;
+      const text = this.dateOf(this.timeAt(this.idxAt(t)));
+      const w = ctx.measureText(text).width + 12;
+      ctx.fillStyle = bg;
+      ctx.fillRect(ex - w / 2, H - TIME_H + 1, w, TIME_H);
+      ctx.fillStyle = onColor(bg);
+      ctx.textAlign = 'center';
+      ctx.fillText(text, ex, H - TIME_H / 2);
+    };
+    for (const d of this.drawings) {
+      if (d.id === this.picked) continue;
+      if (d.tool === 'hline' || d.tool === 'cross' || d.tool === 'avwap') axisOf(surface, d).prices.forEach((v) => priceTag(v, tint(d.color)));
+      if (d.tool === 'vline') dateTag(d.a.t, tint(d.color));
+    }
     const d = this.drawings.find((v) => v.id === this.picked);
     if (!d) return;
-    const ends = isOnePoint(d.tool) ? [d.a] : [d.a, d.b];
-    const prices = d.c ? [...ends, d.c] : ends; // 곡선은 휘어진 곳의 가격도
-    const ys = prices.map((e) => Math.min(p.top + p.h, Math.max(p.top, this.y(p, e.p))));
-    const xs = ends.map((e) => Math.min(right, Math.max(0, x(this.idxAt(e.t)))));
+    const { prices, dates } = axisOf(surface, d);
     ctx.fillStyle = C.selA;
-    ctx.fillRect(right + 1, Math.min(...ys), AXIS_W, Math.max(...ys) - Math.min(...ys));
-    if (d.tool !== 'hline') ctx.fillRect(Math.min(...xs), H - TIME_H + 1, Math.max(...xs) - Math.min(...xs), TIME_H);
-    prices.forEach((e) => priceTag(e.p, C.sel));
-    if (d.tool === 'hline') return;
-    ctx.textAlign = 'center';
-    for (const e of ends) {
-      const ex = x(this.idxAt(e.t));
-      if (ex < 0 || ex > right) continue;
-      const text = this.dateOf(this.timeAt(this.idxAt(e.t)));
-      const w = ctx.measureText(text).width + 12;
-      ctx.fillStyle = C.sel;
-      ctx.fillRect(ex - w / 2, H - TIME_H + 1, w, TIME_H);
-      ctx.fillStyle = onColor(C.sel);
-      ctx.fillText(text, ex, H - TIME_H / 2);
+    if (prices.length > 1) {
+      const ys = prices.map((v) => Math.min(p.top + p.h, Math.max(p.top, this.y(p, v))));
+      ctx.fillRect(right + 1, Math.min(...ys), AXIS_W, Math.max(...ys) - Math.min(...ys));
     }
+    if (dates.length > 1) {
+      const xs = dates.map((t) => Math.min(right, Math.max(0, x(this.idxAt(t)))));
+      ctx.fillRect(Math.min(...xs), H - TIME_H + 1, Math.max(...xs) - Math.min(...xs), TIME_H);
+    }
+    prices.forEach((v) => priceTag(v, C.sel));
+    dates.forEach((t) => dateTag(t, C.sel));
   }
 
   // 아직 완성되지 않은 그림 (첫 점 ~ 마우스 위치)
   private draft(): Drawing | null {
+    if (!this.tool) return null;
+    if (this.stroke) return { id: '', tool: 'brush', a: this.stroke[0], b: this.stroke[this.stroke.length - 1], pts: this.stroke, ...this.style };
     const m = this.mouse;
-    if (!this.tool || !m) return null;
+    if (!m || this.tool === 'brush' || this.tool === 'text') return null;
     const b = this.pointAt(m.x, m.y);
     if (!b) return null;
-    if (isOnePoint(this.tool)) return { id: '', tool: this.tool, a: b, b, ...this.style };
+    if (pointsOf(this.tool) === 1) return { id: '', tool: this.tool, a: b, b, ...this.style };
     const end = this.pendingEnd;
     if (this.pending && end) {
       const c = b.t === end.t && b.p === end.p ? undefined : b;
       return { id: '', tool: this.tool, a: this.pending, b: end, c, ...this.style };
     }
     return this.pending && { id: '', tool: this.tool, a: this.pending, b, ...this.style };
+  }
+  // 날짜 줄 위의 모든 창을 지나는 그림 (수직선)
+  private across(right: number, fn: () => void) {
+    const { ctx } = this;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, right, this.H - TIME_H);
+    ctx.clip();
+    fn();
+    ctx.restore();
   }
 
   // ---------- 렌더링 ----------
@@ -1010,6 +1103,8 @@ export class ChartEngine {
     this.panes.forEach((p) => this.drawAxis(p, right));
     if (from <= 0 && right / this.spacing < this.bars.length + 60) this.onEdge?.();
 
+    const draft = this.draft();
+    const shown = this.hidden ? [] : this.drawings;
     this.clip(main, right, () => {
       if (this.on.has('ichimoku')) this.fillBetween(main, c.ichi!.spanA, c.ichi!.spanB, x, from - 1, end, (i) => (c.ichi!.spanA[i]! >= c.ichi!.spanB[i]! ? 'rgba(47,158,68,0.14)' : 'rgba(214,51,108,0.14)'));
       if (this.on.has('bb')) this.fillBetween(main, c.bb!.up, c.bb!.dn, x, from - 1, to + 1, () => 'rgba(174,62,201,0.07)');
@@ -1021,12 +1116,15 @@ export class ChartEngine {
       this.drawLevels(main, x, right);
       this.drawFills(main, x, from, to);
       this.hline(main, this.bars[last].close, this.lastColor(), [2, 3]);
-      this.drawings.forEach((d) => this.drawDrawing(d, right, false));
-      const draft = this.draft();
-      if (draft) this.drawDrawing(draft, right, true);
+      shown.forEach((d) => d.tool !== 'vline' && this.drawDrawing(d, false));
+      if (draft && draft.tool !== 'vline') this.drawDrawing(draft, true);
       if (named) this.drawMarkers(main, x, from, to, sel); // 이름표는 지표와 그림에 가려지지 않게 맨 위에
     });
     this.panes.slice(1).forEach((p) => this.clip(p, right, () => this.drawSub(p, c, x, from, to)));
+    this.across(right, () => {
+      shown.forEach((d) => d.tool === 'vline' && this.drawDrawing(d, false));
+      if (draft?.tool === 'vline') this.drawDrawing(draft, true);
+    });
 
     // 창 구분선, 가격축 경계
     ctx.strokeStyle = C.axis;
@@ -1432,12 +1530,8 @@ export class ChartEngine {
   // 축에 꼬리표가 붙는 자리. 그 밑에 깔릴 숫자는 쓰지 않음
   private tagged(p: Pane): number[] {
     if (p.key !== 'main') return [];
-    const d = this.drawings.find((v) => v.id === this.picked);
-    const at = [
-      ...this.levels.filter((l) => l.tag).map((l) => l.price),
-      ...this.drawings.filter((v) => isOnePoint(v.tool)).map((v) => v.a.p),
-      ...(d ? [d.a.p, d.b.p, ...(d.c ? [d.c.p] : [])] : []),
-    ].map((v) => this.y(p, v));
+    const own = this.hidden || !this.drawings.length ? [] : this.drawings.filter((v) => v.id === this.picked || v.tool === 'hline' || v.tool === 'cross' || v.tool === 'avwap').flatMap((v) => axisOf(this.surface(), v).prices);
+    const at = [...this.levels.filter((l) => l.tag).map((l) => l.price), ...own].map((v) => this.y(p, v));
     return [...at, Math.min(p.h - 9, Math.max(9, this.y(p, this.bars[this.bars.length - 1].close)))];
   }
 
