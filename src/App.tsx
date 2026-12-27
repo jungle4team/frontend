@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { AccountPage } from './pages/AccountPage'
+import { BriefingPage } from './pages/BriefingPage'
 import { ComingSoon } from './pages/ComingSoon'
 import { HomePage } from './pages/HomePage'
 import { goPage, TABS, usePage, type TabId } from './pages/routes'
@@ -52,6 +53,8 @@ export default function App() {
             <HomePage />
           ) : under === 'account' ? (
             <AccountPage />
+          ) : under === 'briefing' ? (
+            <BriefingPage />
           ) : (
             <ComingSoon title={TABS.find((tab) => tab.value === under)!.label} />
           )}

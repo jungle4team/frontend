@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { News } from './mock'
+import type { News } from './types'
 import './NewsList.css'
 
 type Props = {
@@ -29,7 +29,7 @@ export function NewsList({ title, items, nameOf, onOpenStock, onAll }: Props) {
               <em className="sub">{item.kind}</em>
               {item.title}
               <small className="sub">
-                {item.time}, {item.source}
+                {item.date.slice(5).replace('-', '.')} {item.time}, {item.source}
               </small>
             </button>
             {open === item.id && (
