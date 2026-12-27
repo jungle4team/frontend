@@ -86,3 +86,9 @@
     padding: 0.3rem 0.55rem;
   }
 }
+
+.server-state {
+  color: var(--warn);
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
