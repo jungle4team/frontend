@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { recordView } from '../features/analysis/log'
 import { CandleChart } from '../features/chart/CandleChart'
 import { DrawingMenu } from '../features/chart/DrawingMenu'
 import { aggregate } from '../features/chart/frames'
 import { IndicatorMenu } from '../features/chart/IndicatorMenu'
-import { loadSettings, saveSettings, tooFew, type ChartSettings } from '../features/chart/settings'
+import { loadSettings, saveSettings, subscribeSettings, tooFew } from '../features/chart/settings'
 import { useDrawing } from '../features/chart/useDrawing'
 import { OrderPanel } from '../features/order/OrderPanel'
 import { dailyBars, orderBook, quote } from '../features/stock/mock'
@@ -15,7 +15,7 @@ import { Watchlist } from '../features/stock/Watchlist'
 import { Segmented } from '../shared/ui/Segmented'
 import { useIsDark } from '../shared/ui/theme'
 import './StockPage.css'
-import { rememberStockView, stockView, type StockView } from './stockView'
+import { rememberStockView, stockView, subscribeStockView, type StockView } from './stockView'
 
 const FRAMES = [
   { value: 'day', label: '일' },
@@ -24,13 +24,10 @@ const FRAMES = [
 ] as const
 
 export function StockPage() {
-  const [view, setView] = useState(stockView)
-  const change = (next: Partial<StockView>) => setView(rememberStockView(next))
-  const [chart, setChart] = useState(loadSettings)
-  const changeChart = (next: ChartSettings) => {
-    saveSettings(next)
-    setChart(next)
-  }
+  // 대화창에서 바꿔도 따라 그리도록 구독한다
+  const view = useSyncExternalStore(subscribeStockView, stockView)
+  const change = (next: Partial<StockView>) => rememberStockView(next)
+  const chart = useSyncExternalStore(subscribeSettings, loadSettings)
   const dark = useIsDark()
   const drawing = useDrawing(view.symbol)
 
@@ -58,7 +55,7 @@ export function StockPage() {
           <StockHeader {...stock} />
           <div className="stock-tools">
             <Segmented label="봉 주기" options={FRAMES} value={view.frame} onChange={(frame) => change({ frame })} />
-            <IndicatorMenu settings={chart} onChange={changeChart} />
+            <IndicatorMenu settings={chart} onChange={saveSettings} />
             <DrawingMenu drawing={drawing} />
           </div>
           {missing.length > 0 && (
