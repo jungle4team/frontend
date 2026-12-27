@@ -1,13 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { CandleChart } from '../features/chart/CandleChart'
 import { aggregate } from '../features/chart/frames'
 import { IndicatorMenu } from '../features/chart/IndicatorMenu'
 import { loadSettings, saveSettings, tooFew, type ChartSettings } from '../features/chart/settings'
 import { OrderPanel } from '../features/order/OrderPanel'
-import { dailyBars, orderBook, STOCKS } from '../features/stock/mock'
+import { dailyBars, orderBook, quote } from '../features/stock/mock'
 import { OrderBookTable } from '../features/stock/OrderBookTable'
 import { StockHeader } from '../features/stock/StockHeader'
-import type { StockPrice } from '../features/stock/types'
+import { recentList, remembered, useList, watchList } from '../features/stock/watch'
 import { Watchlist } from '../features/stock/Watchlist'
 import { Segmented } from '../shared/ui/Segmented'
 import { useIsDark } from '../shared/ui/theme'
@@ -30,15 +30,14 @@ export function StockPage() {
   }
   const dark = useIsDark()
 
-  const items = useMemo<StockPrice[]>(
-    () => STOCKS.map((stock) => ({ ...stock, prevClose: dailyBars(stock.symbol).at(-2)!.close })),
-    [],
-  )
+  const watched = useList(watchList)
+  const items = useMemo(() => watched.map(quote), [watched])
+  useEffect(() => recentList.set(remembered(recentList.get(), view.symbol)), [view.symbol])
   const daily = useMemo(() => dailyBars(view.symbol), [view.symbol])
   const bars = useMemo(() => aggregate(daily, view.frame), [daily, view.frame])
   const book = useMemo(() => orderBook(view.symbol), [view.symbol])
 
-  const stock = items.find((item) => item.symbol === view.symbol)!
+  const stock = useMemo(() => quote(view.symbol), [view.symbol])
   const frameLabel = FRAMES.find((frame) => frame.value === view.frame)!.label
   const missing = tooFew(bars.length, chart)
 

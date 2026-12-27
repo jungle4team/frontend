@@ -1,0 +1,65 @@
+.sheet-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+}
+
+.sheet-scrim {
+  position: absolute;
+  inset: 0 0.6rem 0.6rem;
+  border-radius: 0.55rem;
+  background: rgb(12 14 18 / 0.36);
+}
+
+.dark .sheet-scrim {
+  background: rgb(0 0 0 / 0.62);
+}
+
+.sheet {
+  position: absolute;
+  inset: 0.9rem 3.6rem 1.3rem;
+  overflow: auto;
+  padding: 0.5rem;
+  border-radius: 0.55rem;
+  background: var(--ground);
+  box-shadow: 0 22px 70px rgb(0 0 0 / 0.3);
+}
+
+.sheet:focus {
+  outline: none;
+}
+
+.sheet-close {
+  position: absolute;
+  top: 0.9rem;
+  right: 1rem;
+  width: 2.15rem;
+  height: 2.15rem;
+  border-radius: 50%;
+  background: var(--float);
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+/* 좁은 화면에서는 창이 화면을 다 쓰고, 닫기는 위에 둔다 */
+@media (max-width: 68rem) {
+  .sheet-scrim {
+    display: none;
+  }
+
+  .sheet {
+    inset: 2.8rem 0 0;
+    padding: 0 0.6rem 0.6rem;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .sheet-layer {
+    background: var(--ground);
+  }
+
+  .sheet-close {
+    top: 0.2rem;
+    right: 0.6rem;
+  }
+}

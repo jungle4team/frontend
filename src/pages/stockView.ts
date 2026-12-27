@@ -1,5 +1,5 @@
-// 주식현황에서 보던 종목과 봉 주기. 설정이나 다른 탭에 갔다 와도 남고,
-// 다른 탭에서 종목을 골라 주식현황을 열 때도 여기에 적는다
+// 상세 창에서 보던 종목과 봉 주기. 창을 닫았다 열어도 남고,
+// 홈이나 내 계좌에서 종목을 골라 창을 열 때도 여기에 적는다
 import { STOCKS } from '../features/stock/mock'
 
 export type StockView = { symbol: string; frame: 'day' | 'week' | 'month' }
