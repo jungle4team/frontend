@@ -1,0 +1,135 @@
+/* 행동 로그 */
+.an-panel.an-style h2 {
+  font-size: 1.45rem;
+  letter-spacing: -0.03em;
+}
+
+.an-style p + p {
+  margin-top: 0.35rem;
+}
+
+.an-lead {
+  margin-bottom: 0.55rem;
+  font-size: 1.04rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.an-rank.an-short li {
+  grid-template-columns: 6.5rem minmax(0, 1fr) 3.4rem;
+}
+
+.an-kv + .an-kv,
+.an-pair + .an-kv,
+.an-rank + .an-caution + .an-kv,
+.an-table + .an-kv {
+  margin-top: 0.6rem;
+}
+
+/* 손절 기준 */
+.an-stop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.9rem;
+  margin-top: 0.6rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--line);
+}
+
+.an-stop label {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
+
+.an-stop input {
+  width: 3rem;
+  height: 1.9rem;
+  padding: 0 0.45rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: var(--well);
+  text-align: right;
+}
+
+.an-checks th:nth-child(n + 4),
+.an-checks td:nth-child(n + 4) {
+  text-align: center;
+}
+
+.an-yes {
+  font-weight: 700;
+}
+
+/* 기록 원본 */
+.an-panel ul.an-entries {
+  margin-top: 0.55rem;
+}
+
+.an-entries li {
+  display: grid;
+  grid-template-columns: 7.2rem 4.4rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.6rem;
+  padding: 0.32rem 0;
+  border-top: 1px solid var(--line);
+  word-break: keep-all;
+}
+
+.an-entries em {
+  justify-self: start;
+  font-weight: 400;
+}
+
+.an-more {
+  display: block;
+  margin: 0.55rem auto 0;
+}
+
+/* 기록 관리 */
+.an-toggles {
+  margin: 0.55rem 0 0.75rem;
+}
+
+.an-toggles label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.45rem 0;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.an-toggles input {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--ink);
+}
+
+.an-clear[data-ask] {
+  color: var(--warn);
+  box-shadow: inset 0 0 0 1px var(--warn);
+}
+
+.an-tail {
+  padding: 0.2rem 0.2rem 0;
+  font-size: 0.86rem;
+}
+
+@media (max-width: 35rem) {
+  .an-entries li {
+    grid-template-columns: 5.6rem minmax(0, 1fr);
+  }
+
+  .an-entries em {
+    display: none;
+  }
+
+  .an-panel .an-table {
+    font-size: 0.92em;
+  }
+}

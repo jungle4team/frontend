@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { recordView } from '../features/analysis/log'
 import { CandleChart } from '../features/chart/CandleChart'
 import { DrawingMenu } from '../features/chart/DrawingMenu'
 import { aggregate } from '../features/chart/frames'
@@ -36,6 +37,8 @@ export function StockPage() {
   const watched = useList(watchList)
   const items = useMemo(() => watched.map(quote), [watched])
   useEffect(() => recentList.set(remembered(recentList.get(), view.symbol)), [view.symbol])
+  // 내 계좌의 행동 로그가 쓰는 조회 기록
+  useEffect(() => recordView(view.symbol), [view.symbol])
   const daily = useMemo(() => dailyBars(view.symbol), [view.symbol])
   const bars = useMemo(() => aggregate(daily, view.frame), [daily, view.frame])
   const book = useMemo(() => orderBook(view.symbol), [view.symbol])
