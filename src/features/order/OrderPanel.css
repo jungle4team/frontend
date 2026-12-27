@@ -1,0 +1,235 @@
+.order-panel {
+  min-height: 0;
+  overflow: auto;
+  padding: 0.6rem 0.7rem 0.7rem;
+}
+
+.order-panel header {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+}
+
+.order-panel h2 {
+  font-size: 0.92rem;
+}
+
+.order-tag {
+  background: var(--well);
+  border-radius: 0.3rem;
+  color: var(--sub);
+  font-size: 0.75rem;
+  padding: 0.05rem 0.4rem;
+}
+
+.order-panel form {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.quotes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+}
+
+.quotes button {
+  display: grid;
+  background: var(--well);
+  padding: 0.4rem 0.6rem;
+}
+
+.quotes span {
+  font-size: 0.78rem;
+  color: var(--sub);
+  text-align: left;
+}
+
+.quotes strong {
+  font-size: 1.1rem;
+  text-align: right;
+}
+
+.quotes .sell strong {
+  color: var(--dn);
+}
+
+.quotes .buy strong {
+  color: var(--up);
+}
+
+.quotes .sell[aria-pressed='true'] {
+  background: var(--float);
+  box-shadow: inset 0 0 0 1.5px var(--dn);
+}
+
+.quotes .buy[aria-pressed='true'] {
+  background: var(--float);
+  box-shadow: inset 0 0 0 1.5px var(--up);
+}
+
+.field {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr);
+  align-items: center;
+  font-size: 0.88rem;
+}
+
+.stepper {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr) 2rem;
+  background: var(--well);
+  border-radius: 0.5rem;
+}
+
+.stepper button {
+  height: 2rem;
+  color: var(--sub);
+}
+
+.stepper input {
+  min-width: 0;
+  border: 0;
+  background: none;
+  text-align: right;
+  font-weight: 600;
+  padding: 0 0.3rem;
+}
+
+.percents {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.3rem;
+}
+
+.percents button {
+  background: var(--well);
+  font-size: 0.8rem;
+  padding: 0.2rem 0;
+}
+
+.percents button:hover,
+.stepper button:hover {
+  background: var(--hover);
+}
+
+.order-summary {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.86rem;
+}
+
+.order-summary div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.order-summary dt {
+  color: var(--sub);
+}
+
+.order-summary dd {
+  font-weight: 600;
+  text-align: right;
+}
+
+.order-notice {
+  min-height: 1.2rem;
+  font-size: 0.82rem;
+  color: var(--warn);
+}
+
+.order-button {
+  padding: 0.6rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.order-button.buy {
+  background: var(--up);
+}
+
+.order-button.sell {
+  background: var(--dn);
+}
+
+.order-ai {
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.tracked {
+  margin-top: 0.8rem;
+  border-top: 1px solid var(--line);
+  padding-top: 0.6rem;
+}
+
+.tracked h3 {
+  font-size: 0.85rem;
+  margin-bottom: 0.35rem;
+}
+
+.tracked ul {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.tracked li {
+  background: var(--well);
+  border-radius: 0.5rem;
+  padding: 0.45rem 0.6rem;
+  font-size: 0.82rem;
+}
+
+.tracked-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.3rem;
+}
+
+.tracked-actions button {
+  background: var(--panel);
+  padding: 0.15rem 0.55rem;
+  margin-top: 0.25rem;
+}
+
+/* 전역에서 margin을 0으로 두어서, 가운데에 오게 다시 잡는다 */
+.confirm-order {
+  margin: auto;
+  width: min(21rem, calc(100vw - 2rem));
+  border: 0;
+  border-radius: 0.7rem;
+  padding: 1.1rem;
+  background: var(--float);
+  color: var(--ink);
+}
+
+.confirm-order::backdrop {
+  background: rgb(0 0 0 / 0.4);
+}
+
+.confirm-order h2 {
+  font-size: 1.05rem;
+  margin-bottom: 0.7rem;
+}
+
+.confirm-order > p {
+  font-size: 0.8rem;
+  margin-top: 0.5rem;
+}
+
+.confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+  margin-top: 0.8rem;
+}
+
+.confirm-actions button:first-child {
+  background: var(--well);
+  padding: 0.6rem;
+}

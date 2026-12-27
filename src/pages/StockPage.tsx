@@ -3,6 +3,7 @@ import { CandleChart } from '../features/chart/CandleChart'
 import { aggregate } from '../features/chart/frames'
 import { IndicatorMenu } from '../features/chart/IndicatorMenu'
 import { loadSettings, saveSettings, tooFew, type ChartSettings } from '../features/chart/settings'
+import { OrderPanel } from '../features/order/OrderPanel'
 import { dailyBars, orderBook, STOCKS } from '../features/stock/mock'
 import { OrderBookTable } from '../features/stock/OrderBookTable'
 import { StockHeader } from '../features/stock/StockHeader'
@@ -70,6 +71,16 @@ export function StockPage() {
           dark={dark}
         />
       </section>
+      <div className="stock-order">
+        <OrderPanel
+          key={stock.symbol}
+          symbol={stock.symbol}
+          name={stock.name}
+          price={stock.price}
+          bestAsk={book.asks[0].price}
+          bestBid={book.bids[0].price}
+        />
+      </div>
     </div>
   )
 }
