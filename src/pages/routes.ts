@@ -1,21 +1,21 @@
 import { useSyncExternalStore } from 'react'
 
 export const TABS = [
-  { value: 'briefing', label: '브리핑' },
-  { value: 'stock', label: '주식현황' },
+  { value: 'home', label: '홈' },
   { value: 'account', label: '내 계좌' },
-  { value: 'analysis', label: '내 분석' },
+  { value: 'briefing', label: '브리핑' },
   { value: 'my', label: '내 탭' },
 ] as const
 
 export type TabId = (typeof TABS)[number]['value']
-export type PageId = TabId | 'settings'
+/** stock은 탭이 아니라 보던 화면 위에 뜨는 종목 상세 창 */
+export type PageId = TabId | 'stock' | 'settings'
 
 // 라우터 라이브러리는 아직 정하지 않아 주소의 # 뒤만 읽는다
 export function pageFromHash(hash: string): PageId {
   const id = hash.replace(/^#/, '')
-  if (id === 'settings') return id
-  return TABS.find((tab) => tab.value === id)?.value ?? 'stock'
+  if (id === 'stock' || id === 'settings') return id
+  return TABS.find((tab) => tab.value === id)?.value ?? 'home'
 }
 
 const subscribe = (onChange: () => void) => {

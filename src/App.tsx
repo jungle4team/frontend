@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { AccountPage } from './pages/AccountPage'
 import { ComingSoon } from './pages/ComingSoon'
+import { HomePage } from './pages/HomePage'
 import { goPage, TABS, usePage, type TabId } from './pages/routes'
 import { SettingsPage } from './pages/SettingsPage'
 import { StockPage } from './pages/StockPage'
+import { StockSheet } from './pages/StockSheet'
 import { Segmented } from './shared/ui/Segmented'
 import { useTheme } from './shared/ui/theme'
 import { TopBar } from './shared/ui/TopBar'
@@ -11,21 +13,23 @@ import { TopBar } from './shared/ui/TopBar'
 export default function App() {
   const page = usePage()
   const [mode, setMode] = useTheme()
-  // 설정에서 돌아갈 탭
-  const [lastTab, setLastTab] = useState<TabId>('stock')
-  if (page !== 'settings' && page !== lastTab) setLastTab(page)
+  // 설정에서 돌아갈 탭이자, 상세 창 뒤에 남는 화면
+  const [lastTab, setLastTab] = useState<TabId>('home')
+  if (page !== 'settings' && page !== 'stock' && page !== lastTab) setLastTab(page)
+  const sheet = page === 'stock'
+  const under = sheet ? lastTab : page
 
   return (
     <div className="app">
       <TopBar
         left={
-          page === 'settings' ? (
+          under === 'settings' ? (
             <button type="button" className="pl" onClick={() => goPage(lastTab)}>
               ‹ 돌아가기
             </button>
           ) : (
             <nav aria-label="메뉴">
-              <Segmented label="메뉴" className="menu" options={TABS} value={page} onChange={goPage} />
+              <Segmented label="메뉴" className="menu" options={TABS} value={under} onChange={goPage} />
             </nav>
           )
         }
@@ -40,14 +44,22 @@ export default function App() {
         }
       />
       <main>
-        {page === 'settings' ? (
-          <SettingsPage mode={mode} onModeChange={setMode} />
-        ) : page === 'stock' ? (
-          <StockPage />
-        ) : page === 'account' ? (
-          <AccountPage />
-        ) : (
-          <ComingSoon title={TABS.find((tab) => tab.value === page)!.label} />
+        {/* 상세 창이 떠 있는 동안 뒤 화면은 누르거나 초점이 가지 않는다 */}
+        <div className="page" inert={sheet}>
+          {under === 'settings' ? (
+            <SettingsPage mode={mode} onModeChange={setMode} />
+          ) : under === 'home' ? (
+            <HomePage />
+          ) : under === 'account' ? (
+            <AccountPage />
+          ) : (
+            <ComingSoon title={TABS.find((tab) => tab.value === under)!.label} />
+          )}
+        </div>
+        {sheet && (
+          <StockSheet onClose={() => goPage(lastTab)}>
+            <StockPage />
+          </StockSheet>
         )}
       </main>
     </div>

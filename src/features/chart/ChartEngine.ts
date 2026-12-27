@@ -536,6 +536,8 @@ export class ChartEngine {
       e.preventDefault();
       this.onUndo?.();
     } else if (e.key === 'Escape') {
+      // 여기서 취소할 것이 있으면 상세 창은 닫지 않는다
+      if (this.pending || this.tool || this.picked) e.preventDefault();
       if (this.pending) this.pending = this.pendingEnd = null;
       else if (this.tool) this.endTool();
       else this.pick(null);
