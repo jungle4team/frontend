@@ -9,13 +9,14 @@ export const TABS = [
 ] as const
 
 export type TabId = (typeof TABS)[number]['value']
-export type PageId = TabId | 'settings'
+// 탭이 아닌 화면
+const PAGES = ['settings', 'mypage'] as const
+export type PageId = TabId | (typeof PAGES)[number]
 
 // 라우터 라이브러리는 아직 정하지 않아 주소의 # 뒤만 읽는다
 export function pageFromHash(hash: string): PageId {
   const id = hash.replace(/^#/, '')
-  if (id === 'settings') return id
-  return TABS.find((tab) => tab.value === id)?.value ?? 'stock'
+  return PAGES.find((page) => page === id) ?? TABS.find((tab) => tab.value === id)?.value ?? 'stock'
 }
 
 const subscribe = (onChange: () => void) => {
