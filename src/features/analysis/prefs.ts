@@ -1,53 +1,32 @@
-// 고른 리포트 종류와 알림 신청. 서버에 저장하게 되기 전까지는 브라우저에 둔다
-import { useSyncExternalStore } from 'react'
+// 분석 탭에서 고른 것: 리포트 종류와 알림, 내 기준 비중
 import type { Kind } from './history'
+import { asRecord, createStore } from './store'
 
 export type Prefs = { kind: Kind; alerts: Partial<Record<Kind, boolean>> }
+/** 내 기준(%). 벗어나도 주문은 막지 않고 표시만 한다 */
+export type Limits = { weight: number; sector: number; cash: number }
 
-const KEY = 'jay.analysis'
+export const DEFAULT_LIMITS: Limits = { weight: 30, sector: 40, cash: 20 }
 const KINDS: Kind[] = ['week', 'month', 'quarter', 'year']
 
-// 저장한 값이 깨졌거나 저장소를 못 쓰면 처음 값으로 시작한다
-export function parsePrefs(text: string | null): Prefs {
-  try {
-    const value = JSON.parse(text ?? 'null') as Partial<Prefs> | null
-    const alerts = value?.alerts
-    return {
-      kind: KINDS.includes(value?.kind as Kind) ? (value!.kind as Kind) : 'week',
-      alerts: alerts && typeof alerts === 'object' ? alerts : {},
-    }
-  } catch {
-    return { kind: 'week', alerts: {} }
-  }
+export function parsePrefs(saved: unknown): Prefs {
+  const { kind, alerts } = asRecord(saved)
+  return { kind: KINDS.includes(kind as Kind) ? (kind as Kind) : 'week', alerts: asRecord(alerts) as Prefs['alerts'] }
 }
 
-const read = () => {
-  try {
-    return localStorage.getItem(KEY)
-  } catch {
-    return null
+export function parseLimits(saved: unknown): Limits {
+  const value = asRecord(saved)
+  const pick = (key: keyof Limits) => {
+    const number = value[key]
+    return typeof number === 'number' && number >= 0 && number <= 100 ? number : DEFAULT_LIMITS[key]
   }
+  return { weight: pick('weight'), sector: pick('sector'), cash: pick('cash') }
 }
 
-let value: Prefs | undefined
-const listeners = new Set<() => void>()
-const get = () => (value ??= parsePrefs(read()))
+const prefs = createStore('jay.analysis', parsePrefs)
+const limits = createStore('jay.limits', parseLimits)
 
-export function setPrefs(next: Partial<Prefs>) {
-  value = { ...get(), ...next }
-  try {
-    localStorage.setItem(KEY, JSON.stringify(value))
-  } catch {
-    // 저장을 못 해도 이번 화면에서는 그대로 쓴다
-  }
-  listeners.forEach((listener) => listener())
-}
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
-
-export const usePrefs = () => useSyncExternalStore(subscribe, get)
+export const usePrefs = prefs.use
+export const setPrefs = (next: Partial<Prefs>) => prefs.set({ ...prefs.get(), ...next })
+export const useLimits = limits.use
+export const setLimit = (key: keyof Limits, value: number) => limits.set({ ...limits.get(), [key]: value })

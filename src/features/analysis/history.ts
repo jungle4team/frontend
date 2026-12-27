@@ -2,7 +2,8 @@
 // 오늘 체결은 계좌의 주문을 그대로 쓰고, 그보다 앞선 기간은 예시로 지어낸다
 import type { Holding, TodayOrder } from '../account/types'
 import { dailyBars, STOCKS } from '../stock/mock'
-import { DIVIDEND_YIELD, HOLIDAYS, PAST_UNIVERSE, RECENT_DIVIDENDS } from './mock'
+import { COMPANIES } from './company'
+import { HOLIDAYS, PAST_UNIVERSE, RECENT_DIVIDENDS } from './mock'
 
 const DAY = 86_400_000
 /** 일봉 수. 연간 리포트가 두 해는 나오게 */
@@ -65,8 +66,8 @@ const closeAt = (symbol: string, index: number) => {
   return list[Math.max(0, Math.min(list.length - 1, index))]
 }
 
-// 열 때마다 같은 값이 나오는 난수
-function seeded(seed: string) {
+/** 열 때마다 같은 값이 나오는 난수 */
+export function seeded(seed: string) {
   let state = 7
   for (const letter of seed) state = (state * 31 + letter.charCodeAt(0)) | 0
   return () => {
@@ -142,7 +143,7 @@ function incomesOf(book: Book, days: number[], fills: Fill[]): Income[] {
   for (const [ago, , quantity, perShare] of RECENT_DIVIDENDS)
     out.push({ day: days[days.length - 1 - ago], amount: Math.floor(quantity * perShare * (1 - 0.154)), kind: 'dividend' })
   for (const holding of book.holdings) {
-    const yearly = (DIVIDEND_YIELD[holding.symbol] ?? 1) / 100
+    const yearly = (COMPANIES[holding.symbol]?.dividend ?? 1) / 100
     if (!yearly) continue
     for (let year = new Date(first).getUTCFullYear(); year <= new Date(today).getUTCFullYear(); year++)
       for (const month of [1, 4, 7, 10]) {

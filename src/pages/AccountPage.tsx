@@ -4,12 +4,18 @@ import { AccountSummary } from '../features/account/AccountSummary'
 import { HoldingsTable } from '../features/account/HoldingsTable'
 import { balance, todayOrders } from '../features/account/mock'
 import { TodayOrders } from '../features/account/TodayOrders'
+import { Portfolio } from '../features/analysis/Portfolio'
 import { Report } from '../features/analysis/Report'
 import { Segmented } from '../shared/ui/Segmented'
 import './AccountPage.css'
 import { ACCOUNT_TABS, accountTab, rememberAccountTab, type AccountTab } from './accountView'
 import { goPage } from './routes'
 import { canShowStock, rememberStockView } from './stockView'
+
+function openStock(symbol: string) {
+  rememberStockView({ symbol })
+  goPage('stock')
+}
 
 function Balance() {
   const account = useMemo(() => balance(), [])
@@ -18,14 +24,7 @@ function Balance() {
   return (
     <>
       <AccountSummary balance={account} />
-      <HoldingsTable
-        holdings={account.holdings}
-        canOpen={canShowStock}
-        onOpen={(symbol) => {
-          rememberStockView({ symbol })
-          goPage('stock')
-        }}
-      />
+      <HoldingsTable holdings={account.holdings} canOpen={canShowStock} onOpen={openStock} />
       <TodayOrders orders={orders} />
     </>
   )
@@ -49,7 +48,7 @@ export function AccountPage() {
         <Segmented label="내 계좌 세부 메뉴" options={ACCOUNT_TABS} value={tab} onChange={choose} />
         {hint && <span className="sub">{hint}</span>}
       </div>
-      {tab === 'report' ? <Report /> : <Balance />}
+      {tab === 'report' ? <Report /> : tab === 'portfolio' ? <Portfolio onOpenStock={openStock} /> : <Balance />}
     </div>
   )
 }
