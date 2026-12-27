@@ -15,7 +15,7 @@ import { Watchlist } from '../features/stock/Watchlist'
 import { Segmented } from '../shared/ui/Segmented'
 import { useIsDark } from '../shared/ui/theme'
 import './StockPage.css'
-import { rememberStockView, stockView, type StockView } from './stockView'
+import { orderFill, rememberStockView, setOrderFill, stockView, type StockView } from './stockView'
 
 const FRAMES = [
   { value: 'day', label: '일' },
@@ -25,7 +25,13 @@ const FRAMES = [
 
 export function StockPage() {
   const [view, setView] = useState(stockView)
-  const change = (next: Partial<StockView>) => setView(rememberStockView(next))
+  // 담아 온 초안은 처음 연 종목에만 채운다. 다른 종목을 고르면 버린다
+  const [fill, setFill] = useState(orderFill)
+  useEffect(() => setOrderFill(undefined), [])
+  const change = (next: Partial<StockView>) => {
+    if (next.symbol && next.symbol !== view.symbol) setFill(undefined)
+    setView(rememberStockView(next))
+  }
   const [chart, setChart] = useState(loadSettings)
   const changeChart = (next: ChartSettings) => {
     saveSettings(next)
@@ -86,6 +92,7 @@ export function StockPage() {
           price={stock.price}
           bestAsk={book.asks[0].price}
           bestBid={book.bids[0].price}
+          initial={fill?.symbol === stock.symbol ? fill : undefined}
         />
       </div>
     </div>

@@ -15,18 +15,22 @@ type Props = {
   price: number
   bestAsk: number
   bestBid: number
+  /** 사람이 주문 초안의 '주문 칸에 담기'를 눌러 열었을 때의 처음 값 */
+  initial?: { side: Side; quantity: number }
 }
 
 const PERCENTS = [10, 25, 50, 100]
 
 /**
  * 지정가 주문서. 사용자가 확인 창에서 눌러야만 보낸다.
- * 밖(대화창, 음성)에서 값을 바꾸거나 보내는 길을 두지 않는다. 종목이 바뀌면 key로 새로 만든다
+ * 밖(대화창, 음성)에서 값을 바꾸거나 보내는 길을 두지 않는다. 종목이 바뀌면 key로 새로 만든다.
+ * initial은 새로 만들 때의 처음 값일 뿐이고, 만든 뒤에는 밖에서 바꿀 수 없다
  */
-export function OrderPanel({ symbol, name, price, bestAsk, bestBid }: Props) {
-  const [side, setSide] = useState<Side>('BUY')
+export function OrderPanel({ symbol, name, price, bestAsk, bestBid, initial }: Props) {
+  const [side, setSide] = useState<Side>(initial?.side ?? 'BUY')
   const [limit, setLimit] = useState(price)
-  const [quantity, setQuantity] = useState(1)
+  const [quantity, setQuantity] = useState(initial?.quantity ?? 1)
+  const [filled, setFilled] = useState(initial !== undefined)
   const [draft, setDraft] = useState<OrderView | null>(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -52,6 +56,7 @@ export function OrderPanel({ symbol, name, price, bestAsk, bestBid }: Props) {
     if (next.limit !== undefined) setLimit(next.limit)
     if (next.quantity !== undefined) setQuantity(next.quantity)
     setMessage('')
+    setFilled(false)
   }
 
   // 1단계: 서버에 초안을 만들고 확인 창을 띄운다. 아직 주문은 나가지 않는다
@@ -92,7 +97,8 @@ export function OrderPanel({ symbol, name, price, bestAsk, bestBid }: Props) {
     setBusy(false)
   }
 
-  const notice = message || (blocked && !busy ? '접수 여부를 모르는 주문부터 확인해 주세요.' : problem)
+  const warning = message || (blocked && !busy ? '접수 여부를 모르는 주문부터 확인해 주세요.' : problem)
+  const notice = warning || (filled ? '초안을 담았어요. 확인하고 직접 넣어 주세요.' : '')
 
   return (
     <section className="order-panel" aria-labelledby="order-title">
@@ -172,7 +178,7 @@ export function OrderPanel({ symbol, name, price, bestAsk, bestBid }: Props) {
           </div>
         </dl>
 
-        <p className="order-notice" role="status">
+        <p className="order-notice" data-tone={warning ? undefined : 'info'} role="status">
           {notice}
         </p>
         <button ref={orderButton} type="submit" className={`order-button ${side === 'BUY' ? 'buy' : 'sell'}`} disabled={busy || blocked || !!problem}>

@@ -1,9 +1,10 @@
-// 내 기준 점검과 비중 조정. 여기서는 계산만 하고 주문은 만들지 않는다
+// 내 기준 점검과 비중 조정. 주문은 보내지 않고, 원하면 바꾼 수량을 주문 초안으로만 남긴다
 import { useState, type KeyboardEvent } from 'react'
 import { quote } from '../stock/mock'
 import { share, won } from './format'
 import { EXTRA_SYMBOLS } from './mock'
 import { Panel } from './Panel'
+import { addPlans } from './plans'
 import { setLimit, type Limits } from './prefs'
 import { checkRules, groupBySector, measure, sectorOf, type Basis, type Position } from './risk'
 
@@ -69,6 +70,7 @@ function metrics(rows: Position[], cash: number, limits: Limits): [string, strin
 export function Rebalance({ basis, limits }: { basis: Basis; limits: Limits }) {
   const [delta, setDelta] = useState<Record<string, number>>({})
   const [extra, setExtra] = useState<string[]>([])
+  const [made, setMade] = useState(0)
   const held = new Map(basis.rows.map((row) => [row.symbol, row]))
   const symbols = [...held.keys(), ...extra]
   const stock = (symbol: string) => {
@@ -85,8 +87,19 @@ export function Rebalance({ basis, limits }: { basis: Basis; limits: Limits }) {
   const total = cash + after.reduce((sum, row) => sum + row.value, 0) || 1
   const before = metrics(basis.rows, basis.cash, limits)
   const next = metrics(after, cash, limits)
-  const changed = symbols.some((symbol) => delta[symbol])
-  const move = (symbol: string, by: number) => setDelta({ ...delta, [symbol]: (delta[symbol] ?? 0) + by })
+  const changed = symbols.filter((symbol) => delta[symbol]).length
+  const move = (symbol: string, by: number) => {
+    setDelta({ ...delta, [symbol]: (delta[symbol] ?? 0) + by })
+    setMade(0)
+  }
+  const reset = () => {
+    setDelta({})
+    setExtra([])
+  }
+  const makePlans = () => {
+    setMade(addPlans(symbols.map((symbol) => ({ symbol, delta: delta[symbol] ?? 0, price: stock(symbol).price }))))
+    reset()
+  }
 
   return (
     <Panel title="비중 조정해 보기" meta="수량을 바꿔도 주문은 나가지 않아요" offLimits>
@@ -170,19 +183,19 @@ export function Rebalance({ basis, limits }: { basis: Basis; limits: Limits }) {
             ))}
           </select>
         </label>
-        <button
-          type="button"
-          className="an-button"
-          disabled={!changed && !extra.length}
-          onClick={() => {
-            setDelta({})
-            setExtra([])
-          }}
-        >
+        <button type="button" className="an-button" disabled={!changed && !extra.length} onClick={reset}>
           되돌리기
         </button>
+        <button type="button" className="an-button an-main" disabled={!changed || cash < 0} onClick={makePlans}>
+          주문 초안 {changed ? `${changed}건 ` : ''}만들기
+        </button>
       </div>
-      <p className="sub an-caution">현재가로 계산하고 수수료와 세금은 뺐어요.</p>
+      {made > 0 && (
+        <p className="an-made" role="status">
+          주문 초안 {made}건을 만들었어요. 잔고·주문에서 확인하고 직접 넣어 주세요.
+        </p>
+      )}
+      <p className="sub an-caution">현재가로 계산하고 수수료와 세금은 뺐어요. 초안은 주문이 아니에요.</p>
     </Panel>
   )
 }

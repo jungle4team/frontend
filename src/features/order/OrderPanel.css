@@ -141,6 +141,10 @@
   color: var(--warn);
 }
 
+.order-notice[data-tone='info'] {
+  color: var(--ink);
+}
+
 .order-button {
   padding: 0.6rem;
   font-weight: 700;

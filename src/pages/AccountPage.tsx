@@ -5,17 +5,25 @@ import { HoldingsTable } from '../features/account/HoldingsTable'
 import { balance, todayOrders } from '../features/account/mock'
 import { TodayOrders } from '../features/account/TodayOrders'
 import { ActionLog } from '../features/analysis/ActionLog'
+import { PlanList } from '../features/analysis/PlanList'
+import type { Plan } from '../features/analysis/plans'
 import { Portfolio } from '../features/analysis/Portfolio'
 import { Report } from '../features/analysis/Report'
 import { Segmented } from '../shared/ui/Segmented'
 import './AccountPage.css'
 import { ACCOUNT_TABS, accountTab, rememberAccountTab, type AccountTab } from './accountView'
 import { goPage } from './routes'
-import { canShowStock, rememberStockView } from './stockView'
+import { canShowStock, rememberStockView, setOrderFill } from './stockView'
 
 function openStock(symbol: string) {
   rememberStockView({ symbol })
   goPage('stock')
+}
+
+// 종목 상세를 열고 주문 칸에 처음 값만 채운다. 주문은 거기서 사람이 확인하고 넣는다
+function fillFromPlan({ symbol, side, quantity }: Plan) {
+  setOrderFill({ symbol, side, quantity })
+  openStock(symbol)
 }
 
 function Balance() {
@@ -25,6 +33,7 @@ function Balance() {
   return (
     <>
       <AccountSummary balance={account} />
+      <PlanList onUse={fillFromPlan} />
       <HoldingsTable holdings={account.holdings} canOpen={canShowStock} onOpen={openStock} />
       <TodayOrders orders={orders} />
     </>
