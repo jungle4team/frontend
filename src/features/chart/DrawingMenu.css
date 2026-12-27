@@ -1,0 +1,117 @@
+.draw-menu {
+  position: relative;
+}
+
+.draw-menu summary {
+  list-style: none;
+  cursor: pointer;
+  white-space: nowrap;
+  padding: 0.45rem 0.8rem;
+  border-radius: 0.55rem;
+  background: var(--well);
+  color: var(--sub);
+}
+
+.draw-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.draw-menu[open] summary,
+.draw-menu.picked summary,
+.draw-menu summary:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.draw-list {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  right: 0;
+  z-index: 9;
+  width: min(29rem, calc(100vw - 2rem));
+  overflow: auto;
+  padding: 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  background: var(--float);
+  box-shadow: 0 0.8rem 2.4rem rgb(0 0 0 / 0.2);
+}
+
+.draw-list h3 {
+  color: var(--sub);
+  font-size: 0.8rem;
+  font-weight: 400;
+  margin: 0.5rem 0.55rem 0.1rem;
+}
+
+.draw-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.6rem, 1fr));
+}
+
+.draw-grid button,
+.draw-options label,
+.draw-options button {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: 100%;
+  padding: 0.3rem 0.55rem;
+  border-radius: 0.35rem;
+  cursor: pointer;
+  text-align: left;
+}
+
+.draw-grid button:hover,
+.draw-options label:hover,
+.draw-options button:not(:disabled):hover {
+  background: var(--well);
+}
+
+.draw-grid button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--panel);
+}
+
+.draw-grid svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.draw-options {
+  margin-top: 0.3rem;
+  padding-top: 0.3rem;
+  border-top: 1px solid var(--line);
+}
+
+.draw-options input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--ink);
+}
+
+.draw-options small {
+  margin-left: auto;
+  color: var(--sub);
+}
+
+.draw-undo {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  padding: 0 0.6rem;
+  border-radius: 0.55rem;
+  background: var(--well);
+  color: var(--sub);
+}
+
+.draw-undo:not(:disabled):hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.draw-undo svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}

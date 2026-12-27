@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CandleChart } from '../features/chart/CandleChart'
+import { DrawingMenu } from '../features/chart/DrawingMenu'
 import { aggregate } from '../features/chart/frames'
 import { IndicatorMenu } from '../features/chart/IndicatorMenu'
 import { loadSettings, saveSettings, tooFew, type ChartSettings } from '../features/chart/settings'
+import { useDrawing } from '../features/chart/useDrawing'
 import { OrderPanel } from '../features/order/OrderPanel'
 import { dailyBars, orderBook, quote } from '../features/stock/mock'
 import { OrderBookTable } from '../features/stock/OrderBookTable'
@@ -29,6 +31,7 @@ export function StockPage() {
     setChart(next)
   }
   const dark = useIsDark()
+  const drawing = useDrawing(view.symbol)
 
   const watched = useList(watchList)
   const items = useMemo(() => watched.map(quote), [watched])
@@ -53,6 +56,7 @@ export function StockPage() {
           <div className="stock-tools">
             <Segmented label="봉 주기" options={FRAMES} value={view.frame} onChange={(frame) => change({ frame })} />
             <IndicatorMenu settings={chart} onChange={changeChart} />
+            <DrawingMenu drawing={drawing} />
           </div>
           {missing.length > 0 && (
             <p className="stock-note sub" role="status">
@@ -68,6 +72,7 @@ export function StockPage() {
           extras={chart.extras}
           mas={chart.mas}
           dark={dark}
+          drawing={drawing}
         />
       </section>
       <div className="stock-order">
