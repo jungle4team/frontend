@@ -40,7 +40,7 @@ it('연결 목록으로 화면 상태를 고른다', () => {
 it('오류 코드마다 할 일을 알려 주고 모르는 것은 서버 문구를 쓴다', () => {
   const text = (status: number, code: string) => kisErrorText({ status, code, message: '서버 문구' })
   expect(text(403, 'KIS_AUTH_FAILED')).toContain('앱키')
-  expect(text(403, 'CSRF_INVALID')).toContain('다시 로그인')
+  expect(text(403, 'CSRF_INVALID')).toContain('다시 눌러')
   expect(text(504, 'GATEWAY_TIMEOUT')).toContain('잠시 뒤')
   expect(text(400, 'VALIDATION_FAILED')).toBe('서버 문구')
 })
@@ -56,6 +56,20 @@ it('연결 요청에는 값을 본문으로만 보내고 CSRF 토큰을 머리�
   expect(url).toBe('/api/accounts')
   expect(init?.headers).toEqual({ 'Content-Type': 'application/json', 'X-CSRF-TOKEN': 'token' })
   expect(JSON.parse(String(init?.body))).toEqual(read.value)
+})
+
+it('CSRF 토큰이 없으면 앱키를 보내지 않는다', async () => {
+  const fetch = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  const read = readForm(form)
+  if (!read.ok) throw new Error('예시 값이 잘못됐어요')
+
+  for (const token of [undefined, '']) {
+    const result = await connectAccount(read.value, token)
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(kisErrorText(result.error)).toContain('로그인한 뒤')
+  }
+  expect(fetch).not.toHaveBeenCalled()
 })
 
 it('서버에 닿지 못해도 던지지 않는다', async () => {

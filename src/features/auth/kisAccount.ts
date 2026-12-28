@@ -47,7 +47,7 @@ export function readForm(form: KisForm): { ok: true; value: KisCredentials } | {
 export function kisErrorText({ status, code, message }: ApiError): string {
   if (status === 401) return '로그인한 뒤에 연결할 수 있어요.'
   if (code === 'CONSENT_REQUIRED') return '필수 약관에 동의한 뒤에 연결할 수 있어요.'
-  if (code === 'CSRF_INVALID') return '로그인 정보가 바뀌었어요. 다시 로그인해 주세요.'
+  if (code === 'CSRF_INVALID') return '로그인 정보가 바뀌었어요. 다시 눌러 주세요.'
   if (code === 'KIS_AUTH_FAILED') return '한국투자증권이 이 정보를 받지 않았어요. 앱키, 앱시크릿, 계좌번호를 확인해 주세요.'
   // status 0은 서버에 닿지 못한 때
   if (status === 0 || status >= 500) return '지금은 연결하지 못했어요. 잠시 뒤에 다시 해 주세요.'
@@ -81,10 +81,14 @@ async function call<T>(init: RequestInit): Promise<ApiResult<T>> {
 
 export const listAccounts = (signal?: AbortSignal) => call<BrokerAccount[]>({ signal })
 
-/** csrfToken은 로그인 응답에서 받는다 */
-export const connectAccount = (credentials: KisCredentials, csrfToken?: string) =>
-  call<BrokerAccount>({
+const NO_TOKEN = { ok: false, error: { status: 401, code: 'NO_CSRF_TOKEN', message: '로그인 정보가 없어요.' } } as const
+
+/** csrfToken은 로그인 응답에서 받는다. 없으면 서버가 403으로 막으므로 앱키를 아예 보내지 않는다 */
+export async function connectAccount(credentials: KisCredentials, csrfToken?: string): Promise<ApiResult<BrokerAccount>> {
+  if (!csrfToken) return NO_TOKEN
+  return call<BrokerAccount>({
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(csrfToken && { 'X-CSRF-TOKEN': csrfToken }) },
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
     body: JSON.stringify(credentials),
   })
+}

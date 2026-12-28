@@ -1,8 +1,9 @@
 import { useEffect, useId, useState, type InputHTMLAttributes, type SubmitEvent } from 'react'
 import { connectAccount, EMPTY_FORM, kisErrorText, linkState, listAccounts, readForm, type KisErrors, type KisForm, type LinkState } from './kisAccount'
 import './KisConnect.css'
+import { refreshSession } from './session'
 
-/** csrfToken은 로그인 응답에서 받아 넘긴다. 로그인 연동 전에는 없다 */
+/** csrfToken은 로그인 응답에서 받아 넘긴다. 서버에 로그인 상태를 묻지 못했으면 없다 */
 export function KisConnect({ csrfToken }: { csrfToken?: string }) {
   const [link, setLink] = useState<LinkState>({ kind: 'loading' })
   const [checks, setChecks] = useState(0)
@@ -25,6 +26,14 @@ export function KisConnect({ csrfToken }: { csrfToken?: string }) {
     setChecks((count) => count + 1)
   }
 
+  // 그만둘 때 적던 키와 오류가 남지 않게 지운다
+  const toggleEditing = () => {
+    setForm(EMPTY_FORM)
+    setErrors({})
+    setMessage('')
+    setEditing(!editing)
+  }
+
   const submit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (pending) return
@@ -39,7 +48,11 @@ export function KisConnect({ csrfToken }: { csrfToken?: string }) {
     setPending(true)
     const result = await connectAccount(read.value, csrfToken)
     setPending(false)
-    if (!result.ok) return setMessage(kisErrorText(result.error))
+    if (!result.ok) {
+      // 토큰이 바뀌었으면 새로 받는다. 계정이 바뀐 것이면 이 화면이 새로 만들어진다
+      if (result.error.code === 'CSRF_INVALID') void refreshSession()
+      return setMessage(kisErrorText(result.error))
+    }
     // 적은 값은 연결되면 바로 지운다
     setForm(EMPTY_FORM)
     setEditing(false)
@@ -72,7 +85,14 @@ export function KisConnect({ csrfToken }: { csrfToken?: string }) {
       {link.kind === 'unknown' && (
         <p role="status">
           연결 상태를 확인하지 못했어요.{' '}
-          <button type="button" className="kis-sub" onClick={check}>
+          <button
+            type="button"
+            className="kis-sub"
+            onClick={() => {
+              void refreshSession()
+              check()
+            }}
+          >
             다시 확인
           </button>
         </p>
@@ -80,7 +100,7 @@ export function KisConnect({ csrfToken }: { csrfToken?: string }) {
       {link.kind === 'linked' && (
         <>
           <p>KIS 실계좌가 연결돼 있어요.</p>
-          <button type="button" className="kis-sub" aria-expanded={editing} onClick={() => setEditing(!editing)}>
+          <button type="button" className="kis-sub" aria-expanded={editing} onClick={toggleEditing}>
             {editing ? '그만두기' : '키 다시 등록'}
           </button>
         </>
@@ -91,7 +111,12 @@ export function KisConnect({ csrfToken }: { csrfToken?: string }) {
           <p className="sub">
             한국투자증권 KIS Developers에서 발급받은 값을 적어 주세요. 실계좌만 연결할 수 있고, 앱키와 앱시크릿은 서버로만 보내요.
           </p>
-          <fieldset disabled={link.kind === 'blocked'}>
+          {!csrfToken && link.kind !== 'blocked' && (
+            <p className="sub" role="status">
+              로그인 상태를 확인해야 연결할 수 있어요.
+            </p>
+          )}
+          <fieldset disabled={link.kind === 'blocked' || !csrfToken}>
             <Field label="앱키" {...field('appKey')} />
             <Field label="앱시크릿" type="password" autoComplete="new-password" {...field('appSecret')} />
             <Field label="계좌번호" inputMode="numeric" placeholder="00000000-00" {...field('account')} />
