@@ -163,6 +163,21 @@ describe('MarketFeed', () => {
     expect(t.sockets[0].sent.at(-1)).toEqual({ type: 'history', before: '12:30' })
   })
 
+  it('지난 분봉의 답이 끝내 안 오면 불러오는 중에 멈추지 않고 다시 청할 수 있게 한다', () => {
+    const t = setup()
+    const candle = (start: string) => ({ start, open: 1, high: 1, low: 1, close: 1, volume: 1, state: 'CONFIRMED' })
+    t.feed.start()
+    t.push('connected')
+    t.push('subscribed', {}, 'KRX')
+    t.push('history', { candles: [candle('12:29:00')] }, 'KRX')
+    t.feed.loadOlder()
+    t.push('error', { code: 'HISTORY_BUSY' }, 'KRX')
+    t.timers.at(-1)!.run()
+    expect(t.feed.snapshot()).toMatchObject({ historyFailed: true, older: 'idle' })
+    t.feed.retryHistory()
+    expect(t.sockets[0].sent.at(-1)).toEqual({ type: 'history', before: '12:29' })
+  })
+
   it('앞의 분봉은 첫 묶음이 온 뒤에 한 번씩 청하고, 앞이 더 없으면 그만둔다', () => {
     const t = setup()
     const candle = (start: string) => ({ start, open: 1, high: 1, low: 1, close: 1, volume: 1, state: 'CONFIRMED' })

@@ -29,10 +29,16 @@ export type MinuteFrame = (typeof MINUTE_FRAMES)[number]['value']
 /** KRX는 정규장만, 대체거래소와 통합은 프리·애프터마켓까지 */
 export const sessionOf = (venue: Venue) => (venue === 'KRX' ? REGULAR : EXTENDED)
 
-/** 당일 1분봉을 고른 주기로 묶는다 */
+/** 당일 1분봉을 고른 주기로 묶는다. 장 밖의 봉은 첫 칸이나 마지막 칸에 섞이므로 먼저 뺀다 */
 export const minuteBars = (tradingDay: string, candles: Candle[], frame: MinuteFrame, venue: Venue): Bar[] => {
-  const bars = toBars(tradingDay, candles)
-  return frame === '1m' ? bars : aggregate(bars, frame, sessionOf(venue))
+  const session = sessionOf(venue)
+  // 마감 시각의 봉(KRX 15:30 동시호가)까지가 그 장이다
+  const inside = candles.filter(({ start }) => {
+    const at = Number(start.slice(0, 2)) * 60 + Number(start.slice(3, 5)) - session.open
+    return at >= 0 && at <= session.minutes
+  })
+  const bars = toBars(tradingDay, inside)
+  return frame === '1m' ? bars : aggregate(bars, frame, session)
 }
 
 /** 전일 종가는 오지 않아서 등락률로 거꾸로 센다. 색을 정할 때만 쓴다 */

@@ -24,6 +24,8 @@ const OPEN = 1
 // 다시 붙어 볼 만한 끊김: 서버 교체, 비정상 끊김, 서버 재시작, 느린 연결. 1008(로그인·동의)은 다시 붙지 않는다
 const RETRY_CODES = [1001, 1006, 1012, 1013]
 const MAX_RETRIES = 3
+// 지난 분봉의 답을 기다리는 시간
+const HISTORY_WAIT = 15_000
 
 const same = (a: Selection, b: Selection) => a.symbol === b.symbol && a.venue === b.venue
 
@@ -37,6 +39,7 @@ export class MarketFeed {
   private asked: Selection | null = null
   private retries = 0
   private timer: unknown
+  private historyTimer: unknown
 
   private io: Io
 
@@ -61,6 +64,7 @@ export class MarketFeed {
 
   stop() {
     this.io.cancel(this.timer)
+    this.io.cancel(this.historyTimer)
     this.drop()
   }
 
@@ -103,6 +107,13 @@ export class MarketFeed {
 
   private askHistory() {
     this.send({ type: 'history', before: this.state.candles[0]?.start.slice(0, 5) ?? '23:59' })
+    // 바쁘다는 답만 오고 앞의 답이 끝내 안 오면 '불러오는 중'에 멈춘다. 그때는 다시 청할 수 있게 알린다
+    this.io.cancel(this.historyTimer)
+    const { revision } = this.state
+    this.historyTimer = this.io.later(() => {
+      if (this.state.revision !== revision || this.state.older !== 'loading') return
+      this.publish({ ...this.state, historyFailed: true, older: 'idle' })
+    }, HISTORY_WAIT)
   }
 
   private connect() {
