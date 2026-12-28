@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { agreeAll, allState, EMPTY_DRAFT, hasRequired, isProfileReady, readDraft } from './signup'
+import { agreeAll, allState, EMPTY_DRAFT, hasRequired, isProfileReady, readDraft, signupBody } from './signup'
 
 it('필수 약관에 모두 동의해야 다음으로 갈 수 있다', () => {
   expect(hasRequired({ svc: true })).toBe(false)
@@ -22,4 +22,15 @@ it('하던 단계부터 잇되, 필수 동의 없이는 약관부터다', () => 
   expect(readDraft(profile)).toMatchObject({ step: 'profile', nickname: '제이', interests: [] })
   expect(readDraft(JSON.stringify({ step: 'profile', agreed: { svc: true } })).step).toBe('terms')
   expect([readDraft(null), readDraft('{')]).toEqual([EMPTY_DRAFT, EMPTY_DRAFT])
+})
+
+it('가입 본문은 동의를 true/false로만 보내고, 닉네임 공백과 모르는 관심 분야를 뺀다', () => {
+  const draft = { ...EMPTY_DRAFT, agreed: { svc: true, risk: true }, nickname: ' 제이 ', style: '스윙', interests: ['금융', 'AI', '없는 분야', 'AI'] }
+  expect(signupBody(draft)).toEqual({
+    termsVersion: 'local-v1',
+    agreed: { svc: true, risk: true, views: false, acts: false, asks: false },
+    nickname: '제이',
+    style: '스윙',
+    interests: ['AI', '금융'],
+  })
 })

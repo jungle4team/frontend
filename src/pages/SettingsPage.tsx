@@ -1,3 +1,4 @@
+import { ProfileSection } from '../features/auth/ProfileSection'
 import { Segmented } from '../shared/ui/Segmented'
 import type { ThemeMode } from '../shared/ui/theme'
 import './SettingsPage.css'
@@ -12,6 +13,7 @@ export function SettingsPage({ mode, onModeChange }: { mode: ThemeMode; onModeCh
   return (
     <div className="settings">
       <h1>설정</h1>
+      <ProfileSection />
       <section>
         <h2>색상 모드</h2>
         <Segmented label="색상 모드" options={MODES} value={mode} onChange={onModeChange} />

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import './auth.css'
+import { signUp } from './session'
 import {
   agreeAll,
   allState,
-  clearDraft,
   hasRequired,
   INTERESTS,
   isProfileReady,
@@ -16,38 +16,54 @@ import {
 } from './signup'
 
 type Props = {
-  onCancel: () => void
-  onDone: () => void
+  userId?: number
+  /** 첫 단계의 이전. 나가지 못했으면 화면에 보일 말을 돌려준다 */
+  onCancel: () => Promise<string | void>
 }
 
 /** 약관 → 프로필. 처음 로그인한 사람이 거치는 두 단계 */
-export function SignupFlow({ onCancel, onDone }: Props) {
-  const [draft, setDraft] = useState(loadDraft)
+export function SignupFlow({ userId, onCancel }: Props) {
+  const [draft, setDraft] = useState(() => loadDraft(userId))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   const change = (next: Partial<SignupDraft>) => setDraft((current) => ({ ...current, ...next }))
   const terms = draft.step === 'terms'
 
-  useEffect(() => saveDraft(draft), [draft])
+  useEffect(() => saveDraft(draft, userId), [draft, userId])
+
+  // 서버의 답을 기다리는 동안 다시 누르지 못하게 한다. 저장이 되면 App이 이 화면을 치운다
+  async function send(request: () => Promise<string | void>) {
+    setBusy(true)
+    setError('')
+    setError((await request()) || '')
+    setBusy(false)
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault()
+    if (busy) return
     if (terms) {
       if (hasRequired(draft.agreed)) change({ step: 'profile' })
     } else if (isProfileReady(draft)) {
-      clearDraft()
-      onDone()
+      void send(() => signUp(draft))
     }
   }
 
   return (
     <form className="signup" onSubmit={submit}>
       <div className="signup-head">
-        <button type="button" onClick={() => (terms ? onCancel() : change({ step: 'terms' }))}>
+        <button type="button" disabled={busy} onClick={() => (terms ? void send(onCancel) : change({ step: 'terms' }))}>
           이전
         </button>
         <span className="sub">가입 {terms ? 1 : 2} / 2</span>
       </div>
       {terms ? <Terms draft={draft} change={change} /> : <Profile draft={draft} change={change} />}
-      <button type="submit" className="signup-next" disabled={terms ? !hasRequired(draft.agreed) : !isProfileReady(draft)}>
+      {error && (
+        <p className="auth-error" role="alert">
+          {error}
+        </p>
+      )}
+      <button type="submit" className="signup-next" disabled={busy || (terms ? !hasRequired(draft.agreed) : !isProfileReady(draft))}>
         {terms ? '다음' : '가입 완료'}
       </button>
     </form>

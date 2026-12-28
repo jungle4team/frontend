@@ -242,3 +242,43 @@
   color: var(--ground);
   font-weight: 600;
 }
+
+.auth-error {
+  width: 100%;
+  color: var(--warn);
+  font-size: 0.85rem;
+}
+
+/* 로그인 상태를 묻는 동안. 답이 바로 오면 보이지 않는다 */
+.auth-wait {
+  height: 100%;
+  display: grid;
+  place-content: center;
+  animation: auth-wait 0s 0.4s both;
+}
+
+@keyframes auth-wait {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 설정 화면의 프로필 */
+.profile button {
+  padding: 0.3rem 0.8rem;
+  background: var(--well);
+}
+
+.profile dl {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: 0.4rem 1rem;
+}
+
+.profile dd {
+  overflow-wrap: anywhere;
+}

@@ -1,4 +1,4 @@
-// 가입 단계의 값. 약관과 프로필을 저장하는 백엔드 주소가 아직 없어 이 창에만 둔다.
+// 가입 단계의 값. 저장을 누르기 전까지는 이 창에만 둔다.
 // 하다가 새로 열면 하던 단계부터 이어 간다
 
 export const TERMS = [
@@ -57,8 +57,22 @@ export function readDraft(saved: string | null): SignupDraft {
   }
 }
 
-const KEY = 'jay.signup'
+// 백엔드가 받는 약관 판. 지금은 로컬 시험용 요약 약관이다(backend#26)
+const TERMS_VERSION = 'local-v1'
 
-export const loadDraft = () => readDraft(typeof sessionStorage === 'undefined' ? null : sessionStorage.getItem(KEY))
-export const saveDraft = (draft: SignupDraft) => sessionStorage.setItem(KEY, JSON.stringify(draft))
-export const clearDraft = () => sessionStorage.removeItem(KEY)
+/** POST /api/auth/signup 본문. 동의는 true/false만 보내고, 고르지 않은 것은 false다 */
+export const signupBody = ({ agreed, nickname, style, interests }: SignupDraft) => ({
+  termsVersion: TERMS_VERSION,
+  agreed: Object.fromEntries(TERMS.map(({ key }) => [key, agreed[key] === true])),
+  nickname: nickname.trim(),
+  style,
+  interests: INTERESTS.filter((interest) => interests.includes(interest)),
+})
+
+// 회원마다 따로 둔다. 같은 창에서 다른 계정으로 들어와도 앞 사람이 고른 동의가 보이지 않는다
+const keyFor = (userId?: number) => (userId === undefined ? 'jay.signup' : `jay.signup.${userId}`)
+
+export const loadDraft = (userId?: number) =>
+  readDraft(typeof sessionStorage === 'undefined' ? null : sessionStorage.getItem(keyFor(userId)))
+export const saveDraft = (draft: SignupDraft, userId?: number) => sessionStorage.setItem(keyFor(userId), JSON.stringify(draft))
+export const clearDraft = (userId?: number) => sessionStorage.removeItem(keyFor(userId))

@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { LoginScreen } from './features/auth/LoginScreen'
+import { logOut, refreshSession, useSession } from './features/auth/session'
 import { SignupFlow } from './features/auth/SignupFlow'
 import { Notch } from './features/chat/Notch'
 import { AccountPage } from './pages/AccountPage'
@@ -16,8 +17,12 @@ import { useTheme } from './shared/ui/theme'
 import { TopBar } from './shared/ui/TopBar'
 
 export default function App() {
-  const page = usePage()
+  const address = usePage()
+  const session = useSession()
   const [mode, setMode] = useTheme()
+  const gate = address === 'login' || address === 'signup'
+  // 로그인·가입 주소를 뺀 화면. 가입을 마친 사람이 그 주소로 오면 홈이다
+  const page = gate ? 'home' : address
   // 설정에서 돌아갈 탭이자, 상세 창 뒤에 남는 화면
   const [lastTab, setLastTab] = useState<TabId>('home')
   const tab = TABS.find((item) => item.value === page)?.value
@@ -25,12 +30,38 @@ export default function App() {
   const sheet = page === 'stock'
   const under = sheet ? lastTab : page
 
-  if (page === 'login' || page === 'signup') {
+  // 새로 열 때마다 서버에 로그인 상태를 묻는다
+  useEffect(() => {
+    void refreshSession()
+  }, [])
+  useEffect(() => {
+    if (gate && session.status === 'member') location.replace('#home')
+  }, [gate, session.status])
+
+  // 로그인·가입 화면은 주소가 아니라 서버가 알려 준 상태로 정한다. 서버가 답하지 않으면(offline) 주소대로 연다
+  const entry =
+    session.status === 'guest' ? 'login' : session.status === 'pending' ? 'signup' : session.status === 'offline' && gate ? address : null
+
+  // 가입 첫 화면의 이전. 로그인한 상태라면 로그아웃해야 로그인 화면으로 돌아간다
+  async function leaveSignup() {
+    if (session.status === 'pending') return logOut()
+    goPage('login')
+  }
+
+  if (session.status === 'checking' || entry) {
     return (
       <div className="app bare">
         <main>
           <div className="page">
-            {page === 'login' ? <LoginScreen /> : <SignupFlow onCancel={() => goPage('login')} onDone={() => goPage('home')} />}
+            {entry === 'login' ? (
+              <LoginScreen />
+            ) : entry === 'signup' ? (
+              <SignupFlow userId={session.status === 'pending' ? session.me.userId : undefined} onCancel={leaveSignup} />
+            ) : (
+              <p className="auth-wait sub" role="status">
+                확인하고 있어요
+              </p>
+            )}
           </div>
         </main>
       </div>
