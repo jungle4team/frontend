@@ -178,6 +178,35 @@ describe('MarketFeed', () => {
     expect(t.sockets[0].sent.at(-1)).toEqual({ type: 'history', before: '12:29' })
   })
 
+  const retried = () => {
+    const t = setup()
+    t.feed.start()
+    t.push('connected')
+    t.push('subscribed', {}, 'KRX')
+    t.push('error', { code: 'HISTORY_UNAVAILABLE' }, 'KRX')
+    t.feed.retryHistory()
+    return t
+  }
+
+  it('첫 이력이 실패한 뒤 다시 청한 것도 답이 없으면 다시 청할 수 있게 한다', () => {
+    const t = retried()
+    t.push('error', { code: 'HISTORY_BUSY' }, 'KRX')
+    t.timers.at(-1)!.run()
+    expect(t.feed.snapshot()).toMatchObject({ historyFailed: true, older: 'wait' })
+  })
+
+  it('답이 왔거나 종목을 바꾼 뒤에는 앞서 건 기다림이 표시를 바꾸지 않는다', () => {
+    const answered = retried()
+    answered.push('history', { candles: [] }, 'KRX')
+    answered.timers.at(-1)!.run()
+    expect(answered.feed.snapshot().historyFailed).toBe(false)
+
+    const moved = retried()
+    moved.feed.select({ symbol: '000660', venue: 'KRX' })
+    moved.timers.at(-1)!.run()
+    expect(moved.feed.snapshot().historyFailed).toBe(false)
+  })
+
   it('앞의 분봉은 첫 묶음이 온 뒤에 한 번씩 청하고, 앞이 더 없으면 그만둔다', () => {
     const t = setup()
     const candle = (start: string) => ({ start, open: 1, high: 1, low: 1, close: 1, volume: 1, state: 'CONFIRMED' })

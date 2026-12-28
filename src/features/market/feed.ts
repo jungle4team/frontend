@@ -40,6 +40,8 @@ export class MarketFeed {
   private retries = 0
   private timer: unknown
   private historyTimer: unknown
+  /** 지난 분봉을 청하거나 구독이 바뀔 때마다 올린다. 앞서 건 기다림은 버린다 */
+  private historyAsk = 0
 
   private io: Io
 
@@ -79,6 +81,7 @@ export class MarketFeed {
 
   select(want: Selection) {
     if (same(want, this.state.want)) return
+    this.historyAsk++
     this.publish(selectState(this.state, want))
     if (this.state.link === 'open' && !this.asked) this.ask()
   }
@@ -86,6 +89,7 @@ export class MarketFeed {
   /** 거절된 구독을 사람이 다시 청한다 */
   resubscribe() {
     if (this.state.link !== 'open' || this.asked) return
+    this.historyAsk++
     this.publish(selectState(this.state, this.state.want))
     this.ask()
   }
@@ -109,14 +113,17 @@ export class MarketFeed {
     this.send({ type: 'history', before: this.state.candles[0]?.start.slice(0, 5) ?? '23:59' })
     // 바쁘다는 답만 오고 앞의 답이 끝내 안 오면 '불러오는 중'에 멈춘다. 그때는 다시 청할 수 있게 알린다
     this.io.cancel(this.historyTimer)
-    const { revision } = this.state
+    const ask = ++this.historyAsk
     this.historyTimer = this.io.later(() => {
-      if (this.state.revision !== revision || this.state.older !== 'loading') return
-      this.publish({ ...this.state, historyFailed: true, older: 'idle' })
+      const { older, historyFailed } = this.state
+      // 답이 왔으면 older가 idle이나 done이다. 처음 이력을 다시 청한 'wait'도 아직 답이 없는 것이다
+      if (ask !== this.historyAsk || historyFailed || (older !== 'loading' && older !== 'wait')) return
+      this.publish({ ...this.state, historyFailed: true, older: older === 'loading' ? 'idle' : older })
     }, HISTORY_WAIT)
   }
 
   private connect() {
+    this.historyAsk++
     const socket = this.io.open()
     this.socket = socket
     this.asked = null
