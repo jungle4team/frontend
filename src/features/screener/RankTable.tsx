@@ -74,9 +74,11 @@ type Props = {
   mine: string[]
   onToggle: (symbol: string) => void
   onOpen: (symbol: string) => void
+  /** 찾기 칸 왼쪽에 놓는 것 */
+  tools?: ReactNode
 }
 
-export function RankTable({ rows, sector, onClearSector, watched, mine, onToggle, onOpen }: Props) {
+export function RankTable({ rows, sector, onClearSector, watched, mine, onToggle, onOpen, tools }: Props) {
   const [mode, setMode] = useState<(typeof MODES)[number]['value']>('rank')
   const [screen, setScreen] = useState<Screen>({ conditions: [], any: false, onlyMine: false })
   const [picked, setSort] = useState(DEFAULT_SORT)
@@ -123,21 +125,24 @@ export function RankTable({ rows, sector, onClearSector, watched, mine, onToggle
           </button>
         )}
         <span className="sub">{shown.length + others.length}종목</span>
-        <input
-          type="search"
-          value={query}
-          maxLength={100}
-          placeholder="종목 이름이나 코드"
-          aria-label="종목 찾기"
-          autoComplete="off"
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== 'Enter' || event.nativeEvent.isComposing || !shown[0]) return
-            event.preventDefault()
-            event.currentTarget.blur() // 커서를 빼야 Esc 한 번에 상세 창이 닫힌다
-            onOpen(shown[0].symbol)
-          }}
-        />
+        <div className="rank-end">
+          {tools}
+          <input
+            type="search"
+            value={query}
+            maxLength={100}
+            placeholder="종목 이름이나 코드"
+            aria-label="종목 찾기"
+            autoComplete="off"
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing || !shown[0]) return
+              event.preventDefault()
+              event.currentTarget.blur() // 커서를 빼야 Esc 한 번에 상세 창이 닫힌다
+              onOpen(shown[0].symbol)
+            }}
+          />
+        </div>
       </div>
       {screening && <ConditionBar screen={screen} onChange={setScreen} />}
       <div className="rank-scroll">

@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from 'react'
 import { createStore } from '../../shared/store'
 import { STOCKS } from '../stock/mock'
-import { GX, isBlockType, type Item } from './layout'
+import { follows, GX, isBlockType, type Item } from './layout'
 
 export type Tab = {
   id: number
@@ -11,7 +11,13 @@ export type Tab = {
   /** 탭을 열 때 띄울 종목. 없으면 마지막에 보던 종목 */
   start?: string
 }
-export type Tabs = { list: Tab[]; current: number; next: number }
+export type Tabs = {
+  list: Tab[]
+  current: number
+  next: number
+  /** 홈에서 종목을 누르면 열 탭. 없으면 상세 창 */
+  home?: number
+}
 
 export const MAX_TABS = 8
 export const NAME_LENGTH = 14
@@ -41,7 +47,8 @@ export function parseTabs(text: string | null): Tabs {
       .slice(0, MAX_TABS)
       .map((tab) => ({ id: tab.id, name: tab.name.slice(0, NAME_LENGTH), items: tab.items.map(readItem).filter((item) => item !== null), ...(known(tab.start) && { start: tab.start }) }))
     const current = list.some((tab) => tab.id === value.current) ? value.current! : (list[0]?.id ?? 0)
-    return { list, current, next: Math.max(value.next ?? 1, ...list.map((tab) => tab.id + 1)) }
+    const home = list.find((tab) => tab.id === value.home)?.id
+    return { list, current, next: Math.max(value.next ?? 1, ...list.map((tab) => tab.id + 1)), ...(home !== undefined && { home }) }
   } catch {
     return EMPTY
   }
@@ -64,7 +71,8 @@ export function removeTab(tabs: Tabs, id: number): Tabs {
   const at = tabs.list.findIndex((tab) => tab.id === id)
   if (at < 0) return tabs
   const list = tabs.list.filter((tab) => tab.id !== id)
-  return { ...tabs, list, current: tabs.current === id ? (list[Math.max(0, at - 1)]?.id ?? 0) : tabs.current }
+  const current = tabs.current === id ? (list[Math.max(0, at - 1)]?.id ?? 0) : tabs.current
+  return { ...tabs, list, current, home: tabs.home === id ? undefined : tabs.home }
 }
 
 export const changeTab = (tabs: Tabs, id: number, change: Partial<Omit<Tab, 'id'>>): Tabs => ({
@@ -126,6 +134,19 @@ export function stepItems(id: number, redo: boolean) {
   if (!tab || !items) return
   ;(redo ? record.past : record.next).push(tab.items)
   setTabs(changeTab(tabs, id, { items }))
+}
+
+/** 홈에서 열 탭. 따라갈 블록이 없어졌으면 상세 창으로 돌아간다 */
+export const homeTab = (tabs: Tabs) => tabs.list.find((tab) => tab.id === tabs.home && tab.items.some(follows))
+
+// 홈에서 누른 종목으로 여는 때에는 탭의 시작 종목보다 누른 종목이 먼저다
+let picked = false
+export const openPicked = () => {
+  picked = true
+}
+export const openedPicked = () => picked
+export const clearPicked = () => {
+  picked = false
 }
 
 export const useTabs = () => useSyncExternalStore(store.subscribe, store.get)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { blockInfo, GX, GY, nextId, overlaps, pack, PRESETS, presetItems, rowsOf, spot, type Item, type PresetId } from './layout'
-import { addTab, canStep, commitItems, freeName, getTabs, MAX_TABS, NAME_LENGTH, parseTabs, removeTab, renameTab, setTabs, stepItems, type Tabs } from './tabs'
+import { addTab, canStep, commitItems, freeName, getTabs, homeTab, MAX_TABS, NAME_LENGTH, parseTabs, removeTab, renameTab, setTabs, stepItems, type Tabs } from './tabs'
 
 const item = (id: string, x: number, y: number, w: number, h: number): Item => ({ id, type: 'chart', x, y, w, h })
 
@@ -99,4 +99,15 @@ describe('내 탭 편집', () => {
     const [read] = parseTabs(JSON.stringify(saved)).list
     expect([read.start, read.items[0].symbol]).toEqual(['000660', undefined])
   })
+})
+
+it('홈에서 열 탭은 종목을 따라가는 블록이 있어야 하고, 지우면 상세 창으로 돌아간다', () => {
+  const start: Tabs = { list: [], current: 0, next: 1 }
+  const tabs = { ...addTab(addTab(start, '종목', presetItems('watch')), '아침', presetItems('open')), home: 1 }
+  expect(homeTab(tabs)?.name).toBe('종목')
+  expect(homeTab({ ...tabs, home: 2 })).toBeUndefined()
+  expect(removeTab(tabs, 1).home).toBeUndefined()
+  expect(removeTab(tabs, 2).home).toBe(1)
+  expect(parseTabs(JSON.stringify(tabs)).home).toBe(1)
+  expect(parseTabs(JSON.stringify({ ...tabs, home: 9 })).home).toBeUndefined()
 })

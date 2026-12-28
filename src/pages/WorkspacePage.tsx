@@ -7,9 +7,9 @@ import { addBlock, copyBlock, grow, nudge, removeBlock, type Edge } from '../fea
 import { EditBar } from '../features/workspace/EditBar'
 import { Grid, type Editor, type GridProps } from '../features/workspace/Grid'
 import { PLUS } from '../features/workspace/icons'
-import { blockInfo, presetItems, PRESETS, type BlockType, type Item, type PresetId } from '../features/workspace/layout'
+import { blockInfo, follows, presetItems, PRESETS, type BlockType, type Item, type PresetId } from '../features/workspace/layout'
 import { Palette } from '../features/workspace/Palette'
-import { addTab, changeTab, commitItems, currentTab, getTabs, MAX_TABS, NAME_LENGTH, setTabs, stepItems, useTabs } from '../features/workspace/tabs'
+import { addTab, changeTab, clearPicked, commitItems, currentTab, getTabs, MAX_TABS, NAME_LENGTH, openedPicked, setTabs, stepItems, useTabs } from '../features/workspace/tabs'
 import { useBlockDrag } from '../features/workspace/useBlockDrag'
 import { Icon } from '../shared/ui/Icon'
 import { Segmented } from '../shared/ui/Segmented'
@@ -94,9 +94,6 @@ function LiveGrid(props: Omit<GridProps, 'market'>) {
   return <Grid {...props} market={market} />
 }
 
-/** 차트나 호가가 지금 종목을 따라간다 */
-const follows = (item: Item) => (item.type === 'chart' || item.type === 'book') && !item.symbol
-
 export function WorkspacePage() {
   const tabs = useTabs()
   const tab = currentTab(tabs)
@@ -119,6 +116,11 @@ export function WorkspacePage() {
 
   // 시작 종목을 정한 탭은 열 때 그 종목을 띄운다
   useEffect(() => {
+    // 홈에서 종목을 눌러 열었으면 그대로 둔다. 개발 모드는 효과를 두 번 돌려서 표시는 조금 뒤에 지운다
+    if (openedPicked()) {
+      setTimeout(clearPicked)
+      return
+    }
     if (startSymbol) rememberStockView({ symbol: startSymbol })
   }, [tabId, startSymbol])
 
