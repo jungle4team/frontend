@@ -6,6 +6,10 @@ export default defineConfig({
   server: {
     port: 5173,
     // 브라우저는 백엔드(Spring)만 부른다. AI 서버는 백엔드가 부른다.
-    proxy: { '/api': 'http://localhost:8080' },
+    proxy: {
+      '/api': 'http://localhost:8080',
+      // 시세 모의 서버를 쓸 때는 MARKET_WS_TARGET=ws://127.0.0.1:18080 (README)
+      '/ws/market': { target: process.env.MARKET_WS_TARGET ?? 'ws://localhost:8080', ws: true, changeOrigin: false },
+    },
   },
 })

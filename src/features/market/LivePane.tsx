@@ -1,0 +1,50 @@
+import type { ComponentProps, ReactNode } from 'react'
+import { Segmented } from '../../shared/ui/Segmented'
+import { STOCKS } from '../stock/mock'
+import { FeedStatus } from './FeedStatus'
+import { LiveChart } from './LiveChart'
+import { LiveQuote } from './LiveQuote'
+import { PairBook } from './PairBook'
+import { visibleBook } from './state'
+import type { Venue } from './types'
+import type { Market } from './useMarket'
+import { VENUES } from './view'
+import './market.css'
+
+type Props = {
+  market: Market
+  onSymbol: (symbol: string) => void
+  onVenue: (venue: Venue) => void
+  chart: Omit<ComponentProps<typeof LiveChart>, 'state' | 'label' | 'drawing'>
+  /** 윗줄 끝에 놓을 단추 */
+  children?: ReactNode
+}
+
+/** 두 종목 보기의 한 칸. 칸마다 소켓이 따로여서 값이 섞이지 않는다 */
+export function LivePane({ market, onSymbol, onVenue, chart, children }: Props) {
+  const { state } = market
+  const { symbol, venue } = state.want
+  const name = STOCKS.find((stock) => stock.symbol === symbol)?.name ?? symbol
+
+  return (
+    <section className="live-pane" aria-label={`${name} 시세`}>
+      <div className="pane-bar">
+        <select aria-label="종목" value={symbol} onChange={(event) => onSymbol(event.target.value)}>
+          {STOCKS.map((stock) => (
+            <option key={stock.symbol} value={stock.symbol}>
+              {stock.name}
+            </option>
+          ))}
+        </select>
+        <Segmented label={`${name} 시장`} options={VENUES} value={venue} onChange={onVenue} />
+        {children}
+      </div>
+      <LiveQuote state={state} />
+      <FeedStatus market={market} />
+      <div className="pane-chart">
+        <LiveChart {...chart} state={state} label={`${name} 1분봉 차트`} />
+      </div>
+      {!state.unavailable && <PairBook book={visibleBook(state)} name={name} />}
+    </section>
+  )
+}

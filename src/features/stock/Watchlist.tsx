@@ -6,12 +6,16 @@ type Props = {
   items: StockPrice[]
   selected: string
   onSelect: (symbol: string) => void
+  /** 값이 어디서 온 것인지 알릴 때 */
+  note?: string
 }
 
-export function Watchlist({ items, selected, onSelect }: Props) {
+export function Watchlist({ items, selected, onSelect, note }: Props) {
   return (
     <section className="watchlist" aria-labelledby="watchlist-title">
-      <h2 id="watchlist-title">관심 종목</h2>
+      <h2 id="watchlist-title">
+        관심 종목 {note && <span className="mock-tag">{note}</span>}
+      </h2>
       {items.length === 0 ? (
         <p className="sub">관심 종목이 없어요.</p>
       ) : (

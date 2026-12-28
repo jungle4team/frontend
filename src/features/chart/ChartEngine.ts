@@ -88,6 +88,7 @@ interface Calc {
 type CalcKey = 'ma' | 'bb' | 'ichi' | 'macd' | 'rsi' | 'stoch' | 'obv' | 'volMa';
 const FIELD: Partial<Record<IndicatorKey, CalcKey>> = { ma: 'ma', bb: 'bb', ichimoku: 'ichi', macd: 'macd', rsi: 'rsi', stoch: 'stoch', obv: 'obv', vol: 'volMa' };
 const emptyCalc = (): Calc => ({ src: [], close: [], vol: [] });
+const sameBar = (a: Bar, b: Bar) => a.time === b.time && a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume;
 const fmtPrice = (v: number) => Math.round(v).toLocaleString('ko-KR');
 const fmtBig = (v: number) => {
   const a = Math.abs(v);
@@ -282,6 +283,23 @@ export class ChartEngine {
   private barAt(px: number) {
     const last = this.bars.length - 1;
     return Math.min(last, Math.max(0, Math.floor(last + this.rightPad - (this.W - AXIS_W - px) / this.spacing + 1)));
+  }
+
+  // 실시간 봉 묶음을 통째로 받는다. 중간 봉이 보정되거나 늦은 이력이 앞에 붙어도 보던 확대·위치는 그대로 둔다
+  sync(bars: Bar[], frame: Frame) {
+    const old = this.bars;
+    if (!old.length || frame !== this.frame || bars.length < old.length) return this.setData(bars, frame);
+    let from = 0;
+    while (from < old.length && sameBar(old[from], bars[from])) from++;
+    if (from === bars.length) return;
+    // 과거를 보고 있으면 뒤에 새 봉이 붙어도 화면을 붙들어 둔다
+    if (this.rightPad < 0) {
+      const end = old[old.length - 1].time;
+      for (let i = bars.length - 1; i >= 0 && bars[i].time > end; i--) this.rightPad -= 1;
+    }
+    this.bars = bars.slice();
+    this.dirtyFrom = Math.min(this.dirtyFrom, from);
+    this.request();
   }
 
   // 같은 시간이면 마지막 봉 교체, 아니면 새 봉 추가 (실시간 갱신용). 바뀐 봉부터만 다시 계산하도록 표시

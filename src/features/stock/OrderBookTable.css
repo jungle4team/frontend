@@ -69,3 +69,23 @@
 .orderbook tfoot th {
   color: var(--sub);
 }
+
+.orderbook h2 small {
+  margin-left: 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+/* 아래 선의 왼쪽(빨강)이 매수, 나머지(파랑)가 매도 */
+.book-ratio {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.75rem;
+  padding: 0.25rem 0.3rem 0.35rem;
+  margin-top: 0.2rem;
+  background: linear-gradient(to right, var(--up) var(--bid), var(--dn) var(--bid)) bottom / 100% 2px no-repeat;
+}
+
+.book-ratio[data-empty] {
+  background: none;
+}

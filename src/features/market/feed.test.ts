@@ -1,0 +1,146 @@
+import { describe, expect, it } from 'vitest'
+import { MarketFeed, type SocketLike } from './feed'
+
+const day = '2026-12-28'
+
+function setup() {
+  const sockets: (SocketLike & { sent: unknown[]; closed: boolean })[] = []
+  const frames: (() => void)[] = []
+  const timers: { run: () => void; ms: number }[] = []
+  const feed = new MarketFeed(
+    { symbol: '005930', venue: 'KRX' },
+    {
+      open: () => {
+        const socket = {
+          readyState: 1,
+          sent: [] as unknown[],
+          closed: false,
+          send(data: string) {
+            this.sent.push(JSON.parse(data))
+          },
+          close() {
+            this.closed = true
+          },
+          onopen: null,
+          onmessage: null,
+          onclose: null,
+        }
+        sockets.push(socket)
+        return socket
+      },
+      frame: (run) => frames.push(run),
+      later: (run, ms) => timers.push({ run, ms }),
+      cancel: () => {},
+    },
+  )
+  let revision = 0
+  const push = (type: string, data: object = {}, venue?: string) => {
+    if (type === 'subscribed') revision++
+    const market = venue ? { symbol: '005930', venue, tradingDay: day } : undefined
+    sockets.at(-1)!.onmessage!({ data: JSON.stringify({ type, revision, source: 'REPLAY', tradingDay: day, market, data }) })
+  }
+  const price = (value: number, venue = 'KRX') =>
+    push('trade', { freshness: 'FRESH', tick: { time: '12:30:00', price: value, quantity: 1, cumulativeVolume: 1, tradeStrengthPercent: null, changePercent: null } }, venue)
+  const drop = (code: number) => sockets.at(-1)!.onclose!({ code })
+  return { feed, sockets, frames, timers, push, price, drop }
+}
+
+describe('MarketFeed', () => {
+  it('connected를 받은 뒤에 구독한다', () => {
+    const t = setup()
+    t.feed.start()
+    expect(t.sockets[0].sent).toEqual([])
+    t.push('connected')
+    expect(t.sockets[0].sent).toEqual([{ type: 'subscribe', symbol: '005930', venue: 'KRX' }])
+  })
+
+  it('답을 기다리는 동안 바꾸면 마지막 선택만 이어서 보낸다', () => {
+    const t = setup()
+    t.feed.start()
+    t.push('connected')
+    t.feed.select({ symbol: '005930', venue: 'NXT' })
+    t.feed.select({ symbol: '005930', venue: 'INTEGRATED' })
+    expect(t.sockets[0].sent).toHaveLength(1)
+    t.push('subscribed', {}, 'KRX')
+    expect(t.sockets[0].sent.at(-1)).toEqual({ type: 'subscribe', symbol: '005930', venue: 'INTEGRATED' })
+    expect(t.feed.snapshot().subscribed).toBe(false)
+    t.push('subscribed', {}, 'INTEGRATED')
+    expect(t.feed.snapshot()).toMatchObject({ subscribed: true, want: { venue: 'INTEGRATED' } })
+  })
+
+  it('시세는 한 프레임에 한 번만 알린다', () => {
+    const t = setup()
+    t.feed.start()
+    t.push('connected')
+    t.push('subscribed', {}, 'KRX')
+    let told = 0
+    t.feed.subscribe(() => told++)
+    t.price(70000)
+    t.price(70100)
+    t.price(70200)
+    expect(told).toBe(0)
+    expect(t.frames).toHaveLength(1)
+    t.frames[0]()
+    expect(told).toBe(1)
+    expect(t.feed.snapshot().tick?.price).toBe(70200)
+  })
+
+  it('한 번도 못 붙으면 off로 두고 다시 시도하지 않는다', () => {
+    const t = setup()
+    t.feed.start()
+    t.drop(1006)
+    expect(t.feed.snapshot().link).toBe('off')
+    expect(t.timers).toEqual([])
+  })
+
+  it('끊기면 값을 남긴 채 세 번까지 점점 늦게 다시 붙고, 새 연결에서 마지막 선택을 구독한다', () => {
+    const t = setup()
+    t.feed.start()
+    t.push('connected')
+    t.push('subscribed', {}, 'KRX')
+    t.price(70000)
+    t.frames[0]()
+    t.drop(1001)
+    expect(t.feed.snapshot()).toMatchObject({ link: 'lost', tick: { price: 70000 } })
+    for (let i = 0; i < 3; i++) {
+      t.timers.at(-1)!.run()
+      t.drop(1006)
+    }
+    expect(t.timers.map((timer) => timer.ms)).toEqual([1000, 2000, 4000])
+
+    t.feed.reconnect()
+    t.push('connected')
+    expect(t.feed.snapshot()).toMatchObject({ link: 'open', tick: null })
+    expect(t.sockets.at(-1)!.sent).toEqual([{ type: 'subscribe', symbol: '005930', venue: 'KRX' }])
+  })
+
+  it('1008로 닫히면 스스로 다시 붙지 않는다', () => {
+    const t = setup()
+    t.feed.start()
+    t.push('connected')
+    t.drop(1008)
+    expect(t.feed.snapshot().link).toBe('lost')
+    expect(t.timers).toEqual([])
+  })
+
+  it('닫은 소켓의 메시지는 버린다', () => {
+    const t = setup()
+    t.feed.start()
+    t.push('connected')
+    const old = t.sockets[0]
+    t.feed.stop()
+    old.onmessage!({ data: JSON.stringify({ type: 'unsubscribed', revision: 9, source: 'REPLAY', tradingDay: day, data: {} }) })
+    expect(t.feed.snapshot().revision).toBe(0)
+    expect(old.closed).toBe(true)
+  })
+
+  it('지난 분봉은 가진 것보다 앞을 청한다', () => {
+    const t = setup()
+    t.feed.start()
+    t.push('connected')
+    t.push('subscribed', {}, 'KRX')
+    t.push('candle', { candle: { start: '12:30:00', open: 1, high: 1, low: 1, close: 1, volume: 1, state: 'PROVISIONAL' } }, 'KRX')
+    t.feed.retryHistory()
+    expect(t.sockets[0].sent.at(-1)).toEqual({ type: 'history', before: '12:30' })
+  })
+})
