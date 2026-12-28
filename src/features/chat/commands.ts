@@ -8,7 +8,7 @@ import { GROUPS, isOn, parseMas, toggle, type ChartSettings } from '../chart/set
 import { SIDE_LABEL } from '../order/rules'
 import type { OrderFill } from '../order/types'
 import { quote } from '../stock/mock'
-import { parseOrder, screenOnly, squeeze } from './orderWords'
+import { parseOrder, squeeze } from './orderWords'
 import { findStocks, nameOf, withoutStock } from './stocks'
 import type { Action, Reply, Row, Screen, View } from './types'
 
@@ -316,6 +316,11 @@ function orderAnswer(text: string, view: View, { symbols, choices, family }: Ret
   const named = symbols[0] ?? family
   const request = parseOrder(squeeze(named ? withoutStock(text, named) : text))
   if ('problem' in request) return give(request.problem)
+  // 상세 창에서 "이거"는 보고 있는 종목이다. 다른 종목 이름이 함께 있으면 어느 쪽인지 알 수 없다
+  const other = !!symbols.length && symbols[0] !== view.symbol && symbols[0] !== view.pair
+  if (view.screen === 'stock' && other && /이거|이걸|이것|이\s?종목|이\s?주식|그거|그걸|요거/.test(text)) {
+    return give('보고 있는 종목과 다른 종목을 함께 말했어요. 종목 이름만 말해 주세요.')
+  }
   if (!symbols.length && choices.length) return askWhich(text, choices, family!)
   const symbol = symbols[0] ?? (view.screen === 'stock' ? view.symbol : undefined)
   if (!symbol) return no('어느 종목인지 말해 주세요.\n"삼성전자 1주 사줘"처럼요.')
@@ -434,33 +439,18 @@ export function steps(text: string) {
   return list.length > 1 && list.length < 6 ? list : [text]
 }
 
-// 주문 뒤에 남은 말이 따로 시키는 일인지 본다. "사줘 7만원 되면", "팔아줘 내일"처럼 조건이나 예약이면 지금 값으로 채우면 안 된다
-const LATER = /(되|하|오|가|지|으|르|리|원이)면(?!서)|이하|이상|때(?!문)|내일|모레|예약|나중|아침|점심|저녁|장\s*(열|시작|마감)/
-const ASKING = /(줘|주세요|줄래|주라|얼마야|얼마예요|어때|뭐야)(요)?[.!?~]*$/
-// 주문 뒤의 말은 화면을 바꾸거나 값을 묻는 말일 때만 따로 시키는 일로 본다. "가격은 7만원으로 해줘",
-// "아니 하이닉스로 바꿔줘"처럼 값, 수량, 종목을 고치는 말일 수 있으면 앞 주문만 채우면 안 된다
-const VIEWING = /보여|열어|띄워|알려|닫아|켜|꺼|빼|지워|얼마|어때|뭐야|다크|어두운|라이트|밝은|흰\s*화면|검은\s*화면|일봉|주봉|월봉|날봉|일\s*선|지표|이평|이동\s*평균|rsi|macd|볼린저|볼밴|거래량|일목|구름대|스토캐|매물대|obv|관심\s*종목/i
-const FIXING = /아니|말고|대신|정정|잘못|취소|지정가|시장가|현재가|지금\s*값|가격은|값은|수량|[만천백]\s*원|\d\s*(원|만|천|백)|\d{4,}|(\d|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*주(?![봉식가말차일간문])/
-
-// 종목 코드는 값이나 수량으로 읽히지 않게 빼고 본다
-function viewOnly(part: string) {
-  const bare = findStocks(part, true).symbols.reduce(withoutStock, part)
-  return VIEWING.test(part) && !FIXING.test(bare)
-}
-
-// 주문 앞의 말이 화면만 바꾸는 말인지. 주문 말에 종목이 없으면, 앞에서 부른 종목이 채우려는 그 종목 하나여야 한다
-function sureBefore(parts: string[], symbol: string, named: boolean) {
-  return parts.every((part) => {
-    const { symbols } = findStocks(part, true)
-    if (symbols.length > 1 || (!named && symbols.length && symbols[0] !== symbol)) return false
-    return screenOnly(squeeze(symbols.length ? withoutStock(part, symbols[0]) : part))
-  })
-}
-
 /** 두 가지 이상이면 차례로 처리하고, 앞의 것이 안 되면 뒤의 것은 하지 않는다 */
 export function respond(text: string, view: View): Answer {
   const list = steps(text)
   if (list.length === 1) return answer(text, view)
+  // 주문이 섞인 말은 나누지 않는다. 문장 전체가 주문 한 건으로 다 읽힐 때만 채운다(orderWords.ts).
+  // 나눠서 처리하면 다른 구절에 말한 값, 종목 정정, 조건을 흘려듣고 주문만 채우게 된다
+  if ([text, ...list].some((part) => ORDER.test(part))) {
+    const whole = answer(text, view)
+    if (whole.order || whole.reply.actions?.some((action) => action.kind === 'ask')) return whole
+    const { reply } = whole.reply.failed ? whole : no('주문 칸은 채우지 않았어요.')
+    return { reply: { ...reply, text: `${reply.text}\n주문은 다른 부탁과 따로 말해 주세요.` } }
+  }
   let now = view
   let change: Partial<View> = {}
   let result!: Answer
@@ -473,30 +463,11 @@ export function respond(text: string, view: View): Answer {
     if (result.back) return result
     change = { ...change, ...result.change }
     now = { ...now, ...result.change }
-    const spoken = findStocks(part, true).symbols.length > 0
-    // 종목을 말했으면 두 종목 보기에서도 어느 쪽인지 안다
-    if (spoken) now = { ...now, pair: undefined }
-    const after = list.slice(i + 1)
-    const apart = (next: string) => {
-      const then = answer(next, now)
-      return ASKING.test(next) && viewOnly(next) && !then.reply.failed && !then.order
-    }
-    // 뒤에 남은 말이 따로 시키는 일이 아니면 주문의 조건이나 값일 수 있다. 앞의 말에 값이나 모르는 말이 있어도 마찬가지다.
-    // 이럴 때는 문장 전체를 한 번에 읽어, 다 알아들을 때만 채우거나 되묻는다. 되묻는 단추에서 조건이 빠지면 안 된다
-    const asking = !!result.reply.actions?.some((action) => action.kind === 'ask')
-    if (result.order || (asking && ORDER.test(part))) {
-      const sure = sureBefore(list.slice(0, i), result.order?.symbol ?? '', asking || spoken)
-      if (!sure || LATER.test(text) || !after.every(apart)) return answer(text, view)
-    }
     said.push(result.reply.text)
-    // 채우지 못했거나 되묻는 동안에는 뒤의 말을 하지 않는다
+    // 못 했거나 되묻는 동안에는 뒤의 말을 하지 않는다
+    const asking = !!result.reply.actions?.some((action) => action.kind === 'ask')
     if ((result.reply.failed || asking) && i < list.length - 1) {
-      said.push(`그래서 "${after.join(', ')}"는 하지 않았어요.`)
-      break
-    }
-    // 채운 주문 칸은 뒤의 말에 가려지거나 다른 종목으로 바뀌면 안 된다
-    if (result.order && i < list.length - 1) {
-      said.push(`채운 주문 칸을 그대로 두려고 "${after.join(', ')}"는 하지 않았어요.`)
+      said.push(`그래서 "${list.slice(i + 1).join(', ')}"는 하지 않았어요.`)
       break
     }
   }

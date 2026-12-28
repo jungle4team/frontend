@@ -142,11 +142,29 @@ describe('주문 칸 채우기', () => {
     expect(answer((first as { text: string }).text, home).order).toMatchObject({ symbol: '005930' })
   })
 
-  it('채운 뒤의 다른 말은 하지 않는다', () => {
-    const result = respond('삼성전자 1주 사줘 그리고 하이닉스 보여줘', home)
-    expect(result.order).toMatchObject({ symbol: '005930' })
-    expect(result.change).toEqual({ screen: 'stock', symbol: '005930' })
-    expect(result.reply.text).toContain('하지 않았어요')
+  // 주문에 다른 부탁이 섞이면 나눠서 처리하지 않는다. 다른 구절의 값, 종목 정정, 조건을 흘려듣지 않으려는 것
+  it.each([
+    '삼성전자 1주 팔아줘 주문 종목은 하이닉스로 바꿔서 보여줘',
+    '삼성전자 1주 사줘 그리고 하이닉스 보여줘',
+    '삼성전자 1주 사줘 그리고 일봉으로 바꿔줘',
+    '삼성전자 1주 사줘 그리고 20일선 넣어줘',
+    '삼성전자 1주 사줘 그리고 하이닉스 얼마야',
+    '삼성전자 1주 사줘 그리고 어두운 화면으로 바꿔줘',
+    '삼성전자 1주 사줘 그리고 005930 보여줘',
+    '하이닉스 보여주고 1주 사줘',
+    '하이닉스 차트 열고 1주 사줘',
+    '하이닉스 일봉으로 바꾸고 20일선 넣어줘 그리고 1주 사줘',
+    '어두운 화면으로 바꾸고 삼성전자 1주 사줘',
+    '삼성전자 보여주고 하이닉스 1주 사줘',
+    '삼성전자 1주 사줘 그리고 지난 대화 보여줘',
+  ])('"%s"는 주문 말고 다른 부탁이 섞여서 아무것도 바꾸지 않는다', (said) => {
+    for (const view of [home, stock]) {
+      const { reply, order, change } = respond(said, view)
+      expect(order).toBeUndefined()
+      expect(change).toBeUndefined()
+      expect(reply.failed).toBe(true)
+      expect(reply.text).toContain('따로 말해 주세요')
+    }
   })
 
   // 문장이 둘로 나뉘어도 뒤의 조건이나 예약을 흘려듣고 지금 값으로 채우지 않는다
@@ -184,26 +202,19 @@ describe('주문 칸 채우기', () => {
     }
   })
 
-  it.each([
-    '삼성전자 1주 사줘 그리고 일봉으로 바꿔줘',
-    '삼성전자 1주 사줘 그리고 20일선 넣어줘',
-    '삼성전자 1주 사줘 그리고 하이닉스 얼마야',
-    '삼성전자 1주 사줘 그리고 어두운 화면으로 바꿔줘',
-    '삼성전자 1주 사줘 그리고 005930 보여줘',
-  ])('"%s"는 뒤의 말이 화면 일이라 앞 주문을 채운다', (said) => {
-    expect(respond(said, home).order).toEqual({ symbol: '005930', side: 'BUY', quantity: 1 })
+  it.each(['이거 1주 사줘 하이닉스', '하이닉스, 이거 1주 사줘'])('"%s"는 보고 있는 종목과 말한 종목이 달라 채우지 않는다', (said) => {
+    expect(respond(said, stock).order).toBeUndefined()
+  })
+
+  it('화면에 종목이 없으면 말한 종목으로 채운다', () => {
+    expect(respond('하이닉스 이거 1주 사줘', home).order).toMatchObject({ symbol: '000660' })
+    expect(respond('삼성전자 이거 1주 사줘', stock).order).toMatchObject({ symbol: '005930' })
   })
 
   it('뒤에 붙은 값은 함께 읽는다', () => {
     expect(respond('삼성전자 1주 팔아줘 7만원에', home).order).toEqual({ symbol: '005930', side: 'SELL', quantity: 1, price: 70_000 })
   })
 
-  it('앞의 말을 한 뒤에 채운다', () => {
-    const result = respond('하이닉스 보여주고 1주 사줘', home)
-    expect(result.order).toMatchObject({ symbol: '000660', side: 'BUY', quantity: 1 })
-  })
-
-  // 앞의 말에서 고른 종목은 그 종목 하나를 분명히 알아들었을 때만 이어받고, 앞의 말에 값이 있으면 채우지 않는다
   it.each([
     '삼성전자우 보여주고 1주 사줘',
     '카카오뱅크 차트 열고 1주 사줘',
@@ -216,16 +227,6 @@ describe('주문 칸 채우기', () => {
   ])('"%s"는 앞의 말 때문에 다른 종목이나 값으로 채우지 않는다', (said) => {
     expect(respond(said, home).order).toBeUndefined()
     expect(respond(said, stock).order).toBeUndefined()
-  })
-
-  it.each([
-    ['하이닉스 차트 열고 1주 사줘', '000660'],
-    ['하이닉스 일봉으로 바꾸고 20일선 넣어줘 그리고 1주 사줘', '000660'],
-    ['어두운 화면으로 바꾸고 삼성전자 1주 사줘', '005930'],
-    ['하이닉스 20일선하고 거래량만 보여주고 1주 사줘', '000660'],
-    ['삼성전자 보여주고 하이닉스 1주 사줘', '000660'],
-  ])('"%s"는 앞의 말을 하고 채운다', (said, symbol) => {
-    expect(respond(said, home).order).toEqual({ symbol, side: 'BUY', quantity: 1 })
   })
 
   describe('두 종목을 나란히 볼 때', () => {
@@ -242,14 +243,11 @@ describe('주문 칸 채우기', () => {
       expect(respond('SK하이닉스 1주 사줘', pair).order).toMatchObject({ symbol: '000660' })
     })
 
-    it.each([
-      ['하이닉스 보여주고 1주 사줘', '000660'],
-      ['삼성전자 보여주고 1주 사줘', '005930'],
-    ])('"%s"는 종목을 말했으므로 채운다', (said, symbol) => {
-      expect(respond(said, pair).order).toMatchObject({ symbol })
+    it('종목을 말하면 묻지 않고 채운다', () => {
+      expect(respond('삼성전자 1주 사줘', pair).order).toMatchObject({ symbol: '005930' })
     })
 
-    it.each(['이거 1주 사줘 내일', '7만원으로 일봉 바꿔줘 그리고 이거 1주 사줘', '삼성 1주 사줘 7만원 되면'])(
+    it.each(['이거 1주 사줘 내일', '7만원으로 일봉 바꿔줘 그리고 이거 1주 사줘', '삼성 1주 사줘 7만원 되면', '이거 1주 사줘 그리고 어두운 화면으로 바꿔줘'])(
       '"%s"는 조건이나 값이 빠진 채로 되묻지 않는다',
       (said) => {
         const { reply, order } = respond(said, pair)
@@ -262,12 +260,6 @@ describe('주문 칸 채우기', () => {
     it('뒤에 붙인 값은 되묻는 단추에 남는다', () => {
       const [first] = respond('이거 1주 사줘 7만원에', pair).reply.actions!
       expect(respond((first as { text: string }).text, pair).order).toEqual({ symbol: '005930', side: 'BUY', quantity: 1, price: 70_000 })
-    })
-
-    it('묻고 난 뒤의 말은 하지 않는다', () => {
-      const { reply, change } = respond('이거 1주 사줘 그리고 어두운 화면으로 바꿔줘', pair)
-      expect(reply.actions?.map((action) => action.kind)).toEqual(['ask', 'ask'])
-      expect(change?.theme).toBeUndefined()
     })
   })
 

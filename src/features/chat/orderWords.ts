@@ -59,21 +59,6 @@ export const squeeze = (text: string) =>
     .replace(/[\s,!?~…]+/g, '')
     .replace(/(?<!\d)\.|\.(?!\d)/g, '')
 
-// 화면만 바꾸는 말에 쓰는 낱말. 겹치는 것은 긴 것을 앞에 둔다
-const SCREEN_WORD =
-  /^(?:상세|화면|차트|창|관심|종목|주가|주봉|일봉|날봉|월봉|일목균형표|일목|일선|\d+일선|구름대|시세|지표|보조|이동평균선|이동평균|이평선|이평|macd|맥디|rsi|알에스아이|볼린저밴드|볼린저|볼밴|스토캐스틱|거래량|매물대|obv|엔벨로프|파라볼릭|sar|adx|dmi|cci|atr|다크|어두운|어둡게|라이트|밝은|밝게|흰|검은|모드|테마|(?:보여|열어|띄워|바꿔|켜|꺼|넣어|빼|지워|없애|숨겨|해제|닫아|추가해|해|알려|이동해|옮겨)(?:줘|주세요|줄래|주라)?|이거|이걸|이것|이종목|이주식|그거|그걸|요거|으로|로|에서|에|을|를|은|는|도|만|의|이랑|이|가|랑|하고|과|와|좀|더|모두|전부|다)/
-
-/** 값, 조건, 모르는 말 없이 화면만 바꾸는 말인지. rest는 종목 이름을 뺀 말을 squeeze한 것 */
-export function screenOnly(rest: string) {
-  let left = rest
-  while (left) {
-    const word = SCREEN_WORD.exec(left)
-    if (!word) return false
-    left = left.slice(word[0].length)
-  }
-  return true
-}
-
 /** rest는 종목 이름을 뺀 말을 squeeze한 것 */
 export function parseOrder(rest: string): OrderRequest | { problem: string } {
   let left = rest
