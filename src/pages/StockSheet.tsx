@@ -19,6 +19,8 @@ export function StockSheet({ onClose, children }: { onClose: () => void; childre
       // 주문 확인 창이 떠 있으면 그것부터 닫힌다
       if (sheet.current!.querySelector('dialog[open]')) return
       const target = event.target as HTMLElement
+      // 펼친 고르는 상자에서는 초점이 항목에 있다. Esc는 그 목록만 닫는다
+      if (target.matches('option')) return
       if (target.matches('input, textarea, select')) target.blur()
       else onClose()
     }

@@ -30,11 +30,6 @@
   z-index: 9;
   width: min(29rem, calc(100vw - 2rem));
   overflow: auto;
-  padding: 0.35rem;
-  border: 1px solid var(--line);
-  border-radius: 0.55rem;
-  background: var(--float);
-  box-shadow: 0 0.8rem 2.4rem rgb(0 0 0 / 0.2);
 }
 
 .draw-list h3 {
@@ -56,8 +51,8 @@
   align-items: center;
   gap: 0.55rem;
   width: 100%;
-  padding: 0.3rem 0.55rem;
-  border-radius: 0.35rem;
+  padding: 0.4rem 0.65rem;
+  border-radius: 0.45rem;
   cursor: pointer;
   text-align: left;
 }
