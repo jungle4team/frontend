@@ -1,4 +1,5 @@
 // 대화창이 보고 바꿀 수 있는 화면 값. 주문에 관한 것은 넣지 않는다
+import type { AccountData } from '../features/account/live'
 import { loadSettings, saveSettings } from '../features/chart/settings'
 import type { Controls } from '../features/chat/types'
 import { watchList } from '../features/stock/watch'
@@ -7,7 +8,7 @@ import { accountTab, rememberAccountTab } from './accountView'
 import { goPage, pageFromHash, type TabId } from './routes'
 import { rememberStockView, shownFrame, stockView } from './stockView'
 
-export function viewControls(lastTab: TabId, theme: ThemeMode, setTheme: (theme: ThemeMode) => void): Controls {
+export function viewControls(lastTab: TabId, theme: ThemeMode, setTheme: (theme: ThemeMode) => void, account?: AccountData): Controls {
   return {
     read() {
       const page = pageFromHash(location.hash)
@@ -24,6 +25,7 @@ export function viewControls(lastTab: TabId, theme: ThemeMode, setTheme: (theme:
         chart: loadSettings(),
         theme,
         watch: watchList.get(),
+        account,
       }
     },
     apply({ screen, accountTab: tab, symbol, frame, chart, theme: next, watch }) {

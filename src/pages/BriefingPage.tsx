@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { balance } from '../features/account/mock'
+import { holdingsOf, useAccount } from '../features/account/live'
 import { EventList } from '../features/briefing/EventList'
 import { rankIssues, type Lookup } from '../features/briefing/feed'
 import { IssueCards } from '../features/briefing/Issues'
@@ -74,7 +74,7 @@ function useJump() {
 }
 
 export function BriefingPage() {
-  const holdings = useMemo(() => balance().holdings, [])
+  const holdings = holdingsOf(useAccount())
   const held = useMemo(() => holdings.map((holding) => holding.symbol), [holdings])
   const watched = useList(watchList)
   const issues = useMemo(() => {

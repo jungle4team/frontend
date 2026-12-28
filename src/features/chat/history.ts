@@ -1,7 +1,10 @@
 // 지난 대화와 오늘 쓴 횟수. 서버에 저장하게 되기 전까지는 브라우저에 둔다
-import type { Chat } from './types'
+import type { Chat, Message } from './types'
 
 const CHATS = 'jay.chats'
+/** 대화 기록은 계정마다 따로 둔다 */
+const keyOf = (owner?: number) => `${CHATS}.${owner ?? 'guest'}`
+const HIDDEN: Message = { text: '실계좌 값이 담긴 답은 저장하지 않아요. 다시 물어봐 주세요.' }
 const USE = 'jay.ai-use'
 const KEEP = 80
 
@@ -28,9 +31,12 @@ export function readChats(saved: string | null): Chat[] {
   }
 }
 
-// 다시 열었을 때 옛 단추가 눌리지 않게 단추는 빼고 남긴다
+// 다시 열었을 때 옛 단추가 눌리지 않게 단추는 빼고, 실계좌 답은 글과 표를 빼고 남긴다
 export const toSaved = (chats: Chat[]) =>
-  JSON.stringify(chats.slice(0, KEEP), (key, value: unknown) => (key === 'actions' ? undefined : value))
+  JSON.stringify(
+    chats.slice(0, KEEP).map((chat) => ({ ...chat, messages: chat.messages.map((message) => (message.personal ? HIDDEN : message)) })),
+    (key, value: unknown) => (key === 'actions' ? undefined : value),
+  )
 
 const read = (key: string) => {
   try {
@@ -48,8 +54,16 @@ const write = (key: string, value: string) => {
   }
 }
 
-export const loadChats = () => readChats(read(CHATS))
-export const saveChats = (chats: Chat[]) => write(CHATS, toSaved(chats))
+export function loadChats(owner?: number) {
+  // 계정을 나누기 전의 공용 기록은 누구 것인지 알 수 없어 지운다
+  try {
+    localStorage.removeItem(CHATS)
+  } catch {
+    // 저장소를 못 쓰면 남은 기록도 읽지 못한다
+  }
+  return readChats(read(keyOf(owner)))
+}
+export const saveChats = (chats: Chat[], owner?: number) => write(keyOf(owner), toSaved(chats))
 
 const dayOf = (date: Date) => `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`
 
