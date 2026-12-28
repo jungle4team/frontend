@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { LoginScreen } from './features/auth/LoginScreen'
 import { logOut, refreshSession, useSession } from './features/auth/session'
-import { SignupFlow } from './features/auth/SignupFlow'
+import { SignupScreen } from './features/auth/SignupScreen'
 import { Notch } from './features/chat/Notch'
 import { AccountPage } from './pages/AccountPage'
 import { BriefingPage } from './pages/BriefingPage'
@@ -56,7 +56,7 @@ export default function App() {
             {entry === 'login' ? (
               <LoginScreen />
             ) : entry === 'signup' ? (
-              <SignupFlow userId={session.status === 'pending' ? session.me.userId : undefined} onCancel={leaveSignup} />
+              <SignupScreen session={session} onCancel={leaveSignup} />
             ) : (
               <p className="auth-wait sub" role="status">
                 확인하고 있어요
