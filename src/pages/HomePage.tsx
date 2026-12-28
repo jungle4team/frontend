@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { balance } from '../features/account/mock'
+import { holdingsOf, useAccount } from '../features/account/live'
 import { IndexStrip } from '../features/briefing/IndexStrip'
 import { INDEXES, NEWS } from '../features/briefing/mock'
 import { NewsList } from '../features/briefing/NewsList'
@@ -12,7 +12,7 @@ import { changeClass, formatSigned } from '../shared/format'
 import { Segmented } from '../shared/ui/Segmented'
 import './HomePage.css'
 import { goPage } from './routes'
-import { rememberStockView } from './stockView'
+import { canShowStock, rememberStockView } from './stockView'
 
 const MINE = [
   { value: 'watch', label: '관심' },
@@ -23,7 +23,8 @@ export function HomePage() {
   const rows = useMemo(() => allRows(), [])
   const sectors = useMemo(() => sectorsOf(rows), [rows])
   const bySymbol = useMemo(() => new Map(rows.map((row) => [row.symbol, row])), [rows])
-  const holdings = useMemo(() => balance().holdings, [])
+  const account = useAccount()
+  const holdings = holdingsOf(account)
   const watched = useList(watchList)
   const recent = useList(recentList)
   const [mine, setMine] = useState<(typeof MINE)[number]['value']>('watch')
@@ -36,16 +37,33 @@ export function HomePage() {
   const toggle = (symbol: string) => watchList.set(toggled(watchList.get(), symbol))
   const line = (row: Row, note: ReactNode): StockLine => ({ ...row, note })
   const linesOf = (symbols: string[]) => symbols.flatMap((symbol) => bySymbol.get(symbol) ?? []).map((row) => line(row, row.sector))
-  const held = holdings.flatMap((holding) => {
-    const row = bySymbol.get(holding.symbol)
-    if (!row) return []
-    return line(
-      row,
+  const held = holdings.map((holding): StockLine => {
+    const note = (
       <>
         {holding.quantity}주 <span className={changeClass(holding.evaluationPnlKrw)}>{formatSigned(holding.evaluationPnlKrw)}</span>
-      </>,
+      </>
     )
+    const row = bySymbol.get(holding.symbol)
+    if (account.kind === 'sample' && row) return line(row, note)
+    // 실제 계좌는 조회한 값을 그대로 쓴다. 예시 흐름선은 붙이지 않는다
+    return {
+      symbol: holding.symbol,
+      name: holding.name,
+      price: holding.currentPriceKrw,
+      prevClose: holding.currentPriceKrw / (1 + holding.dayChangePct / 100),
+      closes: [],
+      note,
+      outside: !canShowStock(holding.symbol),
+    }
   })
+  const heldEmpty =
+    account.kind === 'unlinked'
+      ? 'KIS API를 연결하면 보유 종목이 보여요'
+      : account.kind === 'loading'
+        ? '계좌를 불러오고 있어요'
+        : account.kind === 'failed'
+          ? account.text
+          : '보유 종목이 없어요'
 
   // 관심과 보유 종목의 소식을 먼저 보여 주고, 없으면 새 소식
   const mineSymbols = useMemo(() => [...new Set([...watched, ...holdings.map((holding) => holding.symbol)])], [watched, holdings])
@@ -61,11 +79,11 @@ export function HomePage() {
         <section className="home-panel home-mine" aria-label="내 종목">
           <header>
             <Segmented label="내 종목 고르기" options={MINE} value={mine} onChange={setMine} />
-            <span className="mock-tag">예시 데이터</span>
+            {(mine === 'watch' || account.kind === 'sample') && <span className="mock-tag">예시 데이터</span>}
           </header>
           <StockList
             items={mine === 'watch' ? linesOf(watched) : held}
-            empty={mine === 'watch' ? '표의 ☆을 누르면 여기에 담겨요' : '보유 종목이 없어요'}
+            empty={mine === 'watch' ? '표의 ☆을 누르면 여기에 담겨요' : heldEmpty}
             watched={watched}
             onOpen={open}
             onToggle={toggle}

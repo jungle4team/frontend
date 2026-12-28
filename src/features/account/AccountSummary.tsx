@@ -1,8 +1,21 @@
+import { useState } from 'react'
 import { changeClass, formatNumber, formatSigned } from '../../shared/format'
 import { dateTimeText } from './rules'
 import type { Balance } from './types'
 
-export function AccountSummary({ balance }: { balance: Balance }) {
+type Props = {
+  balance: Balance
+  /** 실제 계좌일 때만 있다. 없으면 예시 값이다 */
+  onRefresh?: () => Promise<unknown>
+}
+
+export function AccountSummary({ balance, onRefresh }: Props) {
+  const [pending, setPending] = useState(false)
+  const refresh = async () => {
+    setPending(true)
+    await onRefresh?.()
+    setPending(false)
+  }
   const { totalAssetsKrw, evaluationPnlKrw, holdingsValueKrw, depositKrw, d2EstimatedDepositKrw, holdings } = balance
   const cost = holdingsValueKrw - evaluationPnlKrw
 
@@ -11,10 +24,17 @@ export function AccountSummary({ balance }: { balance: Balance }) {
       <dl>
         <div className="total">
           <dt>
-            총자산 <span className="mock-tag">예시 데이터</span>
+            총자산 {!onRefresh && <span className="mock-tag">예시 데이터</span>}
           </dt>
           <dd>{formatNumber(totalAssetsKrw)}원</dd>
-          <dd className="sub">{dateTimeText(balance.fetchedAt)} 기준</dd>
+          <dd className="sub">
+            {dateTimeText(balance.fetchedAt)} 기준{' '}
+            {onRefresh && (
+              <button type="button" className="account-link" disabled={pending} onClick={() => void refresh()}>
+                새로고침
+              </button>
+            )}
+          </dd>
         </div>
         <div>
           <dt>평가 손익</dt>

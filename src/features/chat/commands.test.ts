@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { balance, todayOrders } from '../account/mock'
+import type { AccountData } from '../account/live'
 import { DEFAULT_SETTINGS } from '../chart/settings'
 import { answer, before, changed, respond, steps } from './commands'
 import { findStocks } from './stocks'
@@ -284,4 +286,59 @@ it('되돌릴 때 쓰도록 바뀌는 값만 앞의 것을 담는다', () => {
   const change = changed(home, { theme: 'dark', frame: 'day' })!
   expect(change).toEqual({ theme: 'dark' })
   expect(before(home, change)).toEqual({ theme: 'light' })
+})
+
+describe('실제 계좌', () => {
+  const data = { ...balance(), fetchedAt: '2026-12-28T05:00:00Z', totalAssetsKrw: 1_935_000, holdings: [] }
+  const as = (account: AccountData) => ({ ...home, account })
+
+  it('조회한 값으로 답하고 기준 시각을 알린다', () => {
+    const { reply } = answer('내 총자산 얼마야', as({ kind: 'live', balance: data, orders: [] }))
+    expect(reply.text).toContain('1,935,000원')
+    expect(reply.note).toBe('실계좌 14:00 기준이에요.')
+  })
+
+  it('실계좌 값이 담긴 답은 저장하지 않게 표시한다', () => {
+    const live = as({ kind: 'live', balance: data, orders: [] })
+    for (const said of ['내 총자산 얼마야', '예수금 얼마야', '보유 종목 알려줘', '삼성전자 갖고 있어?']) expect(answer(said, live).reply.personal).toBe(true)
+    expect(respond('총자산 얼마야 그리고 어두운 화면으로 바꿔줘', live).reply.personal).toBe(true)
+    expect(answer('내 총자산 얼마야', home).reply.personal).toBeUndefined()
+  })
+
+  it('실계좌에 없는 종목은 예시 계좌에 있어도 없다고 한다', () => {
+    const { reply } = answer('삼성전자 갖고 있어?', as({ kind: 'live', balance: data, orders: [] }))
+    expect(reply.text).toContain('갖고 있지 않아요')
+  })
+
+  it.each(['내 총자산 얼마야', '예수금 얼마야', '보유 종목 알려줘', '삼성전자 갖고 있어?'])('계좌를 모르면 "%s"에 값을 지어내지 않는다', (said) => {
+    for (const account of [{ kind: 'unlinked' }, { kind: 'loading' }, { kind: 'failed', text: '계좌를 불러오지 못했어요.' }] as const) {
+      const { reply } = answer(said, as(account))
+      expect(reply.text).not.toMatch(/\d원|\d주/)
+      expect(reply.rows).toBeUndefined()
+    }
+  })
+
+  const orders = todayOrders().slice(0, 2)
+
+  it('오늘 주문 건수는 조회한 목록으로 답하고 저장하지 않게 표시한다', () => {
+    const { reply } = answer('주문 내역 보여줘', as({ kind: 'live', balance: data, orders }))
+    expect(reply.text).toContain('오늘 주문은 2건')
+    expect(reply.note).toBe('실계좌 14:00 기준이에요.')
+    expect(reply.personal).toBe(true)
+    expect(answer('주문 내역 보여줘', as({ kind: 'live', balance: data, orders: [] })).reply.text).toContain('오늘 주문은 0건')
+  })
+
+  it('오늘 주문을 모르면 건수를 지어내지 않는다', () => {
+    expect(answer('주문 내역 보여줘', as({ kind: 'live', balance: data, orders: null })).reply.text).toContain('불러오지 못했어요')
+    for (const account of [{ kind: 'unlinked' }, { kind: 'loading' }, { kind: 'failed', text: '계좌를 불러오지 못했어요.' }] as const) {
+      const { reply } = answer('주문 내역 보여줘', as(account))
+      expect(reply.text).not.toMatch(/\d건/)
+    }
+    expect(answer('주문 내역 보여줘', as({ kind: 'unlinked' })).reply.actions?.[0]?.label).toBe('연결하기')
+  })
+
+  it('연결 전에는 연결하는 곳을 알려 준다', () => {
+    const { reply } = answer('내 잔고 보여줘', as({ kind: 'unlinked' }))
+    expect(reply.actions).toEqual([{ label: '연결하기', kind: 'apply', change: { screen: 'mypage' } }])
+  })
 })

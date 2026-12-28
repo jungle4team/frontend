@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest'
-import { readChats, readUse, toSaved, when } from './history'
+import { afterEach, expect, it, vi } from 'vitest'
+import { loadChats, readChats, readUse, saveChats, toSaved, when } from './history'
 import type { Chat } from './types'
 
 const chat: Chat = {
@@ -17,6 +17,35 @@ it('깨진 저장값은 버린다', () => {
 it('단추는 남기지 않는다', () => {
   const [saved] = readChats(toSaved([chat]))
   expect(saved.messages[1]).toEqual({ text: '어두운 화면으로 바꿨어요.' })
+})
+
+afterEach(() => vi.unstubAllGlobals())
+
+const real: Chat = {
+  id: 'c2',
+  at: chat.at,
+  messages: [{ me: true, text: '내 총자산 얼마야' }, { text: '총자산은 12,345,678원이에요.', rows: [['예수금', '1,000원']], personal: true }],
+}
+
+it('실계좌 답은 글과 표를 남기지 않는다', () => {
+  const saved = toSaved([real])
+  expect(saved).not.toMatch(/12,345,678|1,000원/)
+  expect(readChats(saved)[0].messages[1]).toEqual({ text: expect.stringContaining('저장하지 않아요') })
+})
+
+it('계정마다 따로 두고, 나누기 전의 공용 기록은 지운다', () => {
+  const box = new Map([['jay.chats', toSaved([chat])]])
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => box.get(key) ?? null,
+    setItem: (key: string, value: string) => box.set(key, value),
+    removeItem: (key: string) => box.delete(key),
+  })
+  saveChats([real], 1)
+  expect(loadChats(2)).toEqual([])
+  expect(loadChats()).toEqual([])
+  expect(loadChats(1)).toHaveLength(1)
+  expect(box.has('jay.chats')).toBe(false)
+  expect([...box.values()].join()).not.toContain('12,345,678')
 })
 
 it('쓴 횟수는 날이 바뀌면 다시 센다', () => {

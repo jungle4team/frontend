@@ -2,6 +2,8 @@
 // 화면을 바꿀 값과 주문 칸에 채울 값만 돌려준다. 주문을 보내는 길은 없다
 import { changeClass, formatNumber, formatRate, formatSigned } from '../../shared/format'
 import { balance, todayOrders } from '../account/mock'
+import { timeText } from '../account/rules'
+import type { Balance } from '../account/types'
 import { GROUPS, isOn, parseMas, toggle, type ChartSettings } from '../chart/settings'
 import { SIDE_LABEL } from '../order/rules'
 import type { OrderFill } from '../order/types'
@@ -174,58 +176,94 @@ function priceAnswer(view: View, symbols: string[]): Answer {
   return { reply: { ...reply, actions: [openStock('상세 창 열기', first)] } }
 }
 
+// 실제 계좌를 아직 읽을 수 없으면 지어낸 값을 말하지 않는다
+function knownAccount(view: View): { data: Balance; note: string; personal?: boolean } | { reply: Reply } {
+  const account = view.account ?? { kind: 'sample' as const }
+  if (account.kind === 'sample') return { data: balance(), note: MOCK }
+  if (account.kind === 'live') return { data: account.balance, note: `실계좌 ${timeText(account.balance.fetchedAt)} 기준이에요.`, personal: true }
+  if (account.kind === 'unlinked') {
+    return { reply: { text: 'KIS API를 연결하면 알려드릴 수 있어요.', actions: [{ label: '연결하기', kind: 'apply', change: { screen: 'mypage' } }] } }
+  }
+  const text = account.kind === 'loading' ? '계좌를 불러오는 중이에요.\n잠시 뒤에 다시 물어봐 주세요.' : account.text
+  return { reply: { text, failed: true } }
+}
+
 function holdingAnswer(view: View, symbol: string): Answer {
   const name = nameOf(symbol)
-  const holding = balance().holdings.find((item) => item.symbol === symbol)
+  const known = knownAccount(view)
+  if ('reply' in known) return { reply: known.reply }
+  const holding = known.data.holdings.find((item) => item.symbol === symbol)
   const actions = view.screen === 'stock' && view.symbol === symbol ? undefined : [openStock('상세 창 열기', symbol)]
-  if (!holding) return say(`${josa(name, '은')} 갖고 있지 않아요.`, { actions, note: MOCK })
+  if (!holding) return say(`${josa(name, '은')} 갖고 있지 않아요.`, { actions, note: known.note, personal: known.personal })
   return say(`${josa(name, '을')} ${formatNumber(holding.quantity)}주 갖고 있어요.`, {
     rows: [
       ['평균 단가', `${formatNumber(holding.averagePriceKrw)}원`],
       ['평가 손익', `${formatSigned(holding.evaluationPnlKrw)}원`, changeClass(holding.evaluationPnlKrw)],
       ['수익률', `${formatSigned(holding.returnPct, 2)}%`, changeClass(holding.returnPct)],
     ],
-    note: MOCK,
+    note: known.note,
+    personal: known.personal,
     actions,
   })
 }
+
+const CASH = /예수금|주문\s*가능|현금|남은\s*돈|쓸\s*수\s*있는\s*돈/
+const HOLDINGS = /보유|잔고|내\s*(종목|주식)|가진\s*(종목|주식|거|것)|갖고\s*있|들고\s*있|뭐\s*(갖|가지|들)/
+const TOTAL = /계좌|총\s*자산|내\s*자산|내\s*(손익|수익)|평가\s*(손익|금액)/
 
 // 계좌는 읽기만 한다. "보여줘"라고 하면 내 계좌로 옮긴다
 function accountAnswer(text: string, view: View): Answer | undefined {
   const show = /보여|열어|띄워|가\s*줘|이동|옮겨/.test(text)
   const there = view.screen === 'account' && view.accountTab === 'balance'
   const balanceTab: Partial<View> = { screen: 'account', accountTab: 'balance' }
+  if (!CASH.test(text) && !HOLDINGS.test(text) && !TOTAL.test(text)) return
+  const known = knownAccount(view)
+  const personal = 'reply' in known ? undefined : known.personal
   const answer = (reply: Reply): Answer => ({
-    reply: { ...reply, note: MOCK, actions: show || there ? undefined : [{ label: '내 계좌 보기', kind: 'apply', change: balanceTab }] },
+    reply: { ...reply, personal, actions: reply.actions ?? (show || there ? undefined : [{ label: '내 계좌 보기', kind: 'apply', change: balanceTab }]) },
     change: show && !there ? balanceTab : undefined,
   })
+  if ('reply' in known) return answer(known.reply)
+  const { data: account, note } = known
 
-  if (/예수금|주문\s*가능|현금|남은\s*돈|쓸\s*수\s*있는\s*돈/.test(text)) {
-    const account = balance()
+  if (CASH.test(text)) {
     return answer({
+      note,
       text: `예수금은 ${formatNumber(account.depositKrw)}원이에요.`,
       rows: [['D+2 추정 예수금', `${formatNumber(account.d2EstimatedDepositKrw)}원`]],
     })
   }
-  if (/보유|잔고|내\s*(종목|주식)|가진\s*(종목|주식|거|것)|갖고\s*있|들고\s*있|뭐\s*(갖|가지|들)/.test(text)) {
-    const { holdings, holdingsValueKrw } = balance()
+  if (HOLDINGS.test(text)) {
+    const { holdings, holdingsValueKrw } = account
     const rows = [...holdings]
       .sort((a, b) => b.evaluationAmountKrw - a.evaluationAmountKrw)
       .slice(0, 6)
       .map((item): Row => [item.name, `${formatNumber(item.quantity)}주, ${formatSigned(item.returnPct, 2)}%`, changeClass(item.returnPct)])
-    return answer({ text: `${holdings.length}종목을 갖고 있고, 평가 금액은 ${formatNumber(holdingsValueKrw)}원이에요.`, rows })
+    return answer({ text: `${holdings.length}종목을 갖고 있고, 평가 금액은 ${formatNumber(holdingsValueKrw)}원이에요.`, rows, note })
   }
-  if (/계좌|총\s*자산|내\s*자산|내\s*(손익|수익)|평가\s*(손익|금액)/.test(text)) {
-    const account = balance()
+  if (TOTAL.test(text)) {
     const cost = account.holdingsValueKrw - account.evaluationPnlKrw
     const rate = cost > 0 ? ` (${formatSigned((account.evaluationPnlKrw / cost) * 100, 2)}%)` : ''
     return answer({
+      note,
       text: `총자산은 ${formatNumber(account.totalAssetsKrw)}원이에요.\n평가 손익은 ${formatSigned(account.evaluationPnlKrw)}원${rate}이에요.`,
       rows: [
         ['평가 금액', `${formatNumber(account.holdingsValueKrw)}원`],
         ['예수금', `${formatNumber(account.depositKrw)}원`],
       ],
     })
+  }
+}
+
+// 주문 건수도 실제 계좌가 있으면 조회한 것만 말한다. 빈 목록은 0건, null은 조회 실패다
+function ordersAnswer(view: View): Answer {
+  const known = knownAccount(view)
+  if ('reply' in known) return { reply: known.reply }
+  const orders = view.account?.kind === 'live' ? view.account.orders : todayOrders()
+  if (!orders) return { reply: { text: '오늘 주문은 불러오지 못했어요.\n잠시 뒤에 다시 물어봐 주세요.', failed: true } }
+  return {
+    ...goTab(view, 'balance'),
+    reply: { text: `오늘 주문은 ${orders.length}건이에요.\n내 계좌의 '오늘 주문'에 있어요.`, note: known.note, personal: known.personal },
   }
 }
 
@@ -337,8 +375,7 @@ export function answer(text: string, view: View): Answer {
   if (/성과|리포트|실현\s*(손익|수익)|누적\s*수익|승률|((이번|지난|저번)\s*(주|달|분기|해)|올해|작년|지난해).*(수익|손익|벌|잃)/.test(t)) return goTab(view, 'report')
   if (/포트폴리오|점검|분산|비중|위험|(구매|산|매수)\s*이유/.test(t)) return goTab(view, 'portfolio')
   if (/행동\s*(로그|기록)|투자\s*성향|(매매|투자)\s*(습관|패턴|스타일)/.test(t)) return goTab(view, 'log')
-  if (/(주문|매매|체결|거래)\s*(내역|현황|기록)/.test(t))
-    return { ...goTab(view, 'balance'), reply: { text: `오늘 주문은 ${todayOrders().length}건이에요.\n내 계좌의 '오늘 주문'에 있어요.`, note: MOCK } }
+  if (/(주문|매매|체결|거래)\s*(내역|현황|기록)/.test(t)) return ordersAnswer(view)
   const account = accountAnswer(t, view)
   if (account) return account
 
@@ -399,8 +436,11 @@ export function respond(text: string, view: View): Answer {
   let change: Partial<View> = {}
   let result!: Answer
   const said: string[] = []
+  // 앞의 말이 실계좌를 답했으면 합친 답도 저장하지 않는다
+  let personal = false
   for (const [i, part] of list.entries()) {
     result = answer(part, now)
+    personal ||= !!result.reply.personal
     if (result.back) return result
     change = { ...change, ...result.change }
     now = { ...now, ...result.change }
@@ -423,7 +463,7 @@ export function respond(text: string, view: View): Answer {
       break
     }
   }
-  return { ...result, reply: { ...result.reply, text: said.join('\n') }, change }
+  return { ...result, reply: { ...result.reply, text: said.join('\n'), personal: personal || undefined }, change }
 }
 
 /** 바꾸려는 값 가운데 지금과 다른 것만. 다를 것이 없으면 undefined */

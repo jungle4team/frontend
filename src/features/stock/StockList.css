@@ -22,7 +22,7 @@
   text-align: left;
 }
 
-.stock-list .row:hover {
+.stock-list button.row:hover {
   background: var(--hover);
 }
 

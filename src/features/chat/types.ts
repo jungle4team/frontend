@@ -1,6 +1,7 @@
 // 대화창이 읽고 바꿀 수 있는 것. 주문은 칸에 처음 값을 채우는 것만 된다
 import type { OrderFill } from '../order/types'
 import type { ThemeMode } from '../../shared/ui/theme'
+import type { AccountData } from '../account/live'
 import type { ChartSettings } from '../chart/settings'
 
 export type Screen = 'home' | 'account' | 'briefing' | 'my' | 'settings' | 'mypage' | 'stock'
@@ -16,6 +17,8 @@ export type View = {
   chart: ChartSettings
   theme: ThemeMode
   watch: string[]
+  /** 로그인한 사람의 계좌. 없으면 예시 계좌로 답한다 */
+  account?: AccountData
 }
 
 /** 화면 쪽(pages)이 만들어 넘겨 준다 */
@@ -36,7 +39,15 @@ export type Action = { label: string } & (
 
 export type Row = [label: string, value: string, tone?: 'up' | 'dn' | '']
 
-export type Reply = { text: string; rows?: Row[]; note?: string; actions?: Action[]; failed?: boolean }
+export type Reply = {
+  text: string
+  rows?: Row[]
+  note?: string
+  actions?: Action[]
+  failed?: boolean
+  /** 실계좌 값이 담긴 답. 브라우저에 저장하지 않는다 */
+  personal?: boolean
+}
 
 export type Message = Reply & { me?: boolean }
 
