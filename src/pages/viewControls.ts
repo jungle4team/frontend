@@ -10,7 +10,9 @@ import { rememberStockView, stockView } from './stockView'
 export function viewControls(lastTab: TabId, theme: ThemeMode, setTheme: (theme: ThemeMode) => void): Controls {
   return {
     read() {
-      const screen = pageFromHash(location.hash)
+      const page = pageFromHash(location.hash)
+      // 대화창은 로그인한 뒤의 화면에만 있다. 로그인·가입 화면에서는 읽지 않는다
+      const screen = page === 'login' || page === 'signup' ? 'home' : page
       return {
         screen,
         under: screen === 'stock' ? lastTab : screen,

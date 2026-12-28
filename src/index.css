@@ -117,6 +117,11 @@ button:disabled {
   padding: 0 0.6rem 0.6rem;
 }
 
+/* 로그인과 가입은 윗줄이 없다 */
+.app.bare {
+  grid-template-rows: minmax(0, 1fr);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
