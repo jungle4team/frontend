@@ -1,4 +1,5 @@
 import { changeClass, formatSigned } from '../../shared/format'
+import { sideScroll } from '../../shared/ui/sideScroll'
 import type { MarketIndex } from './types'
 import './IndexStrip.css'
 
@@ -29,7 +30,7 @@ function dayLine(name: string, changePct: number) {
 
 export function IndexStrip({ indexes, onOpen }: { indexes: MarketIndex[]; onOpen: () => void }) {
   return (
-    <section className="home-panel index-strip" aria-label="시장 지표">
+    <section className="home-panel index-strip" aria-label="시장 지표" ref={sideScroll}>
       {indexes.map((index) => (
         <button key={index.name} type="button" aria-label={`${index.name} ${index.value}, 브리핑에서 보기`} onClick={onOpen}>
           <span className="name sub">{index.name}</span>
