@@ -40,6 +40,8 @@ export type Item = Rect & {
   /** 첫 블록은 종류 이름 그대로, 둘째부터 'chart~2' */
   id: string
   type: BlockType
+  /** 차트와 호가가 따로 고른 종목. 없으면 지금 보는 종목을 따라간다 */
+  symbol?: string
   /** 차트의 봉 주기 */
   frame?: string
 }
