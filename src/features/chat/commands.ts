@@ -300,7 +300,7 @@ export function answer(text: string, view: View): Answer {
 
   if (AMEND.test(t)) return no('주문을 고치거나 취소하는 것도 제가 할 수 없어요.\n상세 창의 주문 칸과 내 계좌에서 직접 해 주세요.')
   if (ADVICE.test(t)) return no('사라거나 팔라는 의견은 드리지 않아요.')
-  if (ORDER.test(t)) return orderAnswer(t, view, found)
+  if (ORDER.test(t)) return orderAnswer(t, view, findStocks(t, true))
   if (MONEY.test(t)) return no('돈을 옮기거나 바꾸는 건 제가 할 수 없어요.')
   if (REDO.test(t)) return { ...say(''), back: 'redo' }
   if (UNDO.test(t)) return { ...say(''), back: 'undo' }

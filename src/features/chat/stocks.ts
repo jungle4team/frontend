@@ -33,8 +33,20 @@ const flat = (text: string) => text.toLowerCase().replace(/\s+/g, '')
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**
+ * 6자리 숫자를 종목 코드로 볼 자리를 찾는 식. 1,005,930원이나 105560원처럼 값이나 수량 속의 숫자는 코드가 아니다.
+ * 주문하는 말에서는 "105560에", "지정가 105560", "1주 105560"처럼 값일 수 있는 자리도 코드로 보지 않는다.
+ * 다만 0으로 시작하는 수는 값으로 말하지 않으므로 그대로 코드다
+ */
+function codeIn(code: string, ordering: boolean) {
+  const priced = ordering && !code.startsWith('0')
+  const before = priced ? '(?<!지정가(?:로|에)?\\s*)(?<![\\d한두세네섯곱덟홉열]\\s*주\\s*)' : ''
+  const after = priced ? '|\\s*(?:에(?!서)|으로|로)' : ''
+  return new RegExp(`${before}(?<![\\d,.])${code}(?![,.]?\\d|\\s*(?:원|만|천|백)|주(?![식문])${after})`)
+}
+
+/**
  * 말(원문)에서 그 종목(또는 회사 묶음 이름)을 부른 말을 빼고 빈칸을 남긴다. 띄어 말해도 찾는다.
- * 종목 코드는 따로 서 있을 때만 뺀다. 1,005,930원처럼 값이나 수량 속의 숫자는 건드리지 않는다
+ * 종목 코드는 codeIn이 코드로 보는 자리만 뺀다
  */
 export function withoutStock(said: string, symbol: string): string {
   const stock = STOCKS.find((item) => item.symbol === symbol)
@@ -43,24 +55,28 @@ export function withoutStock(said: string, symbol: string): string {
     .map(flat)
     .sort((a, b) => b.length - a.length)
     .reduce((left, word) => {
-      const found = /^\d+$/.test(word)
-        ? new RegExp(`(?<![\\d,.])${word}(?![,.]?\\d|원|만|천|백|주(?![식문]))`)
-        : new RegExp([...word].map(escaped).join('\\s*'), 'i')
+      const found = /^\d+$/.test(word) ? codeIn(word, true) : new RegExp([...word].map(escaped).join('\\s*'), 'i')
       return left.replace(found, ' ')
     }, said)
 }
 
 export const nameOf = (symbol: string) => STOCKS.find((stock) => stock.symbol === symbol)?.name ?? symbol
 
-export function findStocks(text: string): { symbols: string[]; choices: string[]; family?: string } {
+/** ordering은 주문하는 말일 때. 값으로 말한 숫자를 종목 코드로 고르지 않게 더 좁게 본다 */
+export function findStocks(text: string, ordering = false): { symbols: string[]; choices: string[]; family?: string } {
   const said = flat(text)
-  const hits = STOCKS.flatMap((stock) =>
-    [stock.name, stock.symbol, ...(ALIASES[stock.symbol] ?? [])].flatMap((word) => {
+  const hits = STOCKS.flatMap((stock) => {
+    const named = [stock.name, ...(ALIASES[stock.symbol] ?? [])].flatMap((word) => {
       const key = flat(word)
       const at = said.indexOf(key)
       return at < 0 ? [] : [{ symbol: stock.symbol, at, end: at + key.length }]
-    }),
-  )
+    })
+    // 코드는 띄어쓰기를 없애기 전의 말에서 찾는다. "005930 1주"가 붙으면 코드인지 알 수 없다
+    const code = codeIn(stock.symbol, ordering).exec(text)
+    if (!code) return named
+    const at = flat(text.slice(0, code.index)).length
+    return [...named, { symbol: stock.symbol, at, end: at + stock.symbol.length }]
+  })
   // '에코프로비엠' 안의 '에코프로'처럼 겹치면 긴 이름을 고른다
   const picked: typeof hits = []
   for (const hit of hits.sort((a, b) => b.end - b.at - (a.end - a.at)))

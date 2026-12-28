@@ -22,6 +22,14 @@ describe('종목 찾기', () => {
     expect(findStocks('에코프로비엠 보여줘').symbols).toEqual(['247540'])
   })
 
+  it('값이나 수량 속의 숫자는 종목 코드로 보지 않는다', () => {
+    expect(findStocks('105560원이면 몇 주 살 수 있어').symbols).toEqual([])
+    expect(findStocks('105,560원에 사줘', true).symbols).toEqual([])
+    expect(findStocks('105560 차트 보여줘').symbols).toEqual(['105560'])
+    // 홈에서는 금액만으로 종목을 고르지 않는다
+    expect(answer('1주 105560원에 사줘', home).order).toBeUndefined()
+  })
+
   it('회사 묶음 이름만 말하면 고를 단추를 준다', () => {
     const { reply, change } = answer('삼성 차트 보여줘', home)
     expect(change).toBeUndefined()
@@ -49,6 +57,13 @@ describe('주문 칸 채우기', () => {
     ['이거 지정가 70000원 5주 사줘', { symbol: '005930', side: 'BUY', quantity: 5, price: 70_000 }],
     ['삼성전자 1주 1,005,930원에 사줘', { symbol: '005930', side: 'BUY', quantity: 1, price: 1_005_930 }],
     ['삼성 전자 005930 1주 1005930원에 사줘', { symbol: '005930', side: 'BUY', quantity: 1, price: 1_005_930 }],
+    // 105560은 KB금융의 코드이기도 하다. 값으로 말하면 보던 종목의 값이다
+    ['1주 105560원에 사줘', { symbol: '005930', side: 'BUY', quantity: 1, price: 105_560 }],
+    ['이거 1주 105560에 사줘', { symbol: '005930', side: 'BUY', quantity: 1, price: 105_560 }],
+    ['이거 지정가 105560원 1주 사줘', { symbol: '005930', side: 'BUY', quantity: 1, price: 105_560 }],
+    ['105560 원에 1주 사줘', { symbol: '005930', side: 'BUY', quantity: 1, price: 105_560 }],
+    ['105560 1주 7만원에 사줘', { symbol: '105560', side: 'BUY', quantity: 1, price: 70_000 }],
+    ['005930으로 1주 사줘', { symbol: '005930', side: 'BUY', quantity: 1 }],
   ])('"%s"는 주문 칸을 채우고 직접 누르라고 알린다', (said, order) => {
     const { reply, order: filled, change } = answer(said, stock)
     expect(filled).toEqual(order)
@@ -72,6 +87,8 @@ describe('주문 칸 채우기', () => {
     '삼성전자 1주 100000,5원에 사줘',
     '삼성전자 1주 100000 5원에 사줘',
     '123456 1주 사줘',
+    // 수량 뒤의 맨 숫자는 값인지 코드인지 알 수 없다
+    '1주 105560 사줘',
     '삼성전자 1 2주 사줘',
     '삼성전자 1... 2주 사줘',
     '삼성전자 1-2주 사줘',
