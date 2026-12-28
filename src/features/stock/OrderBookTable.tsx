@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { useId, type CSSProperties } from 'react'
 import { changeClass, formatNumber } from '../../shared/format'
 import type { Level, OrderBook } from './types'
 import './OrderBookTable.css'
@@ -14,6 +14,8 @@ type Props = {
   ratio?: Ratio
   /** 호가가 없을 때 적는 말 */
   empty?: string
+  /** 어느 종목의 호가인지 적을 때 */
+  name?: string
 }
 
 /** 총잔량에서 매수와 매도가 차지하는 비율. 비율이 없으면 자리만 둔다 */
@@ -31,7 +33,9 @@ export function BookRatio({ ratio }: { ratio: Ratio }) {
 const BLANK: null[] = Array(10).fill(null)
 
 /** 위는 파는 값, 아래는 사는 값. 막대는 잔량이다. ratio를 주지 않으면 비율 줄이 없다 */
-export function OrderBookTable({ book, price, prevClose, ratio, empty = '기다리는 중이에요' }: Props) {
+export function OrderBookTable({ book, price, prevClose, ratio, empty = '기다리는 중이에요', name }: Props) {
+  // 내 탭과 상세 창이 함께 떠 있을 수 있어 번호를 새로 받는다
+  const title = useId()
   const asks: (Level | null)[] = book?.asks ?? BLANK
   const bids: (Level | null)[] = book?.bids ?? BLANK
   const max = Math.max(1, ...[...(book?.asks ?? []), ...(book?.bids ?? [])].map((level) => level.quantity))
@@ -49,12 +53,13 @@ export function OrderBookTable({ book, price, prevClose, ratio, empty = '기다�
   )
 
   return (
-    <section className="orderbook" aria-labelledby="orderbook-title">
+    <section className="orderbook" aria-labelledby={title}>
       <h2>
-        <span id="orderbook-title">호가</span>
+        <span id={title}>호가</span>
+        {name && <small className="sub">{name}</small>}
         {!book && <small className="sub">{empty}</small>}
       </h2>
-      <table aria-labelledby="orderbook-title">
+      <table aria-labelledby={title}>
         <thead>
           <tr>
             <th scope="col">

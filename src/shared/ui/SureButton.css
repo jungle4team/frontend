@@ -1,0 +1,44 @@
+.sure {
+  display: inline-grid;
+  place-items: center;
+  min-width: 2.1rem;
+  height: 2.1rem;
+  padding: 0 0.5rem;
+  color: var(--sub);
+  white-space: nowrap;
+}
+
+.sure:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.sure svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.sure[data-asking] {
+  padding: 0 0.8rem;
+  background: var(--up);
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.sure[data-asking] span {
+  animation: sure-in 0.18s ease-out;
+}
+
+@keyframes sure-in {
+  from {
+    opacity: 0;
+    transform: translateX(0.3rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sure[data-asking] span {
+    animation: none;
+  }
+}
