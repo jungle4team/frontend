@@ -3,7 +3,7 @@ import type { OrderFill } from '../order/types'
 import type { ThemeMode } from '../../shared/ui/theme'
 import type { ChartSettings } from '../chart/settings'
 
-export type Screen = 'home' | 'account' | 'briefing' | 'my' | 'settings' | 'stock'
+export type Screen = 'home' | 'account' | 'briefing' | 'my' | 'settings' | 'mypage' | 'stock'
 
 export type View = {
   screen: Screen
@@ -11,7 +11,8 @@ export type View = {
   under: Screen
   accountTab: 'balance' | 'report' | 'portfolio' | 'log'
   symbol: string
-  frame: 'day' | 'week' | 'month'
+  /** 대화창이 바꾸는 것은 일·주·월. 1m은 화면이 분봉일 때 */
+  frame: '1m' | 'day' | 'week' | 'month'
   chart: ChartSettings
   theme: ThemeMode
   watch: string[]

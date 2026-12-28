@@ -12,9 +12,12 @@ import './OrderPanel.css'
 type Props = {
   symbol: string
   name: string
-  price: number
-  bestAsk: number
-  bestBid: number
+  /** 지정가 칸에 처음 채우는 참고가. 시세가 늦거나 끊기면 null */
+  price: number | null
+  bestAsk: number | null
+  bestBid: number | null
+  /** 실시간 시세가 늦거나 끊겨서 참고가를 쓸 수 없다 */
+  stale?: boolean
   /** 주문 초안의 '주문 칸에 담기'나 대화창이 채운 처음 값 */
   initial?: Pick<OrderFill, 'side' | 'quantity' | 'price' | 'by'>
 }
@@ -26,9 +29,14 @@ const PERCENTS = [10, 25, 50, 100]
  * 밖(대화창, 음성)에서는 처음 값을 채울 수만 있고 보내는 길은 두지 않는다.
  * initial은 새로 만들 때의 처음 값일 뿐이다. 종목이 바뀌거나 다시 채우면 key로 새로 만든다
  */
-export function OrderPanel({ symbol, name, price, bestAsk, bestBid, initial }: Props) {
+export function OrderPanel({ symbol, name, price, bestAsk, bestBid, stale = false, initial }: Props) {
   const [side, setSide] = useState<Side>(initial?.side ?? 'BUY')
-  const [limit, setLimit] = useState(initial?.price ?? price)
+  // 사람이 넣은 값이 먼저다. 대화창에 말한 가격도 사람이 넣은 값이다.
+  // 그전에는 처음 받은 참고가를 그대로 두어 시세를 따라 움직이지 않게 하고, 시세가 늦어지면 비운다
+  const [typed, setTyped] = useState<number | null>(initial?.price ?? null)
+  const [adopted, setAdopted] = useState(price)
+  if (price === null ? adopted !== null : adopted === null) setAdopted(price)
+  const limit = typed ?? adopted ?? 0
   const [quantity, setQuantity] = useState(initial?.quantity ?? 1)
   const [filled, setFilled] = useState(initial !== undefined)
   const [draft, setDraft] = useState<OrderView | null>(null)
@@ -53,7 +61,7 @@ export function OrderPanel({ symbol, name, price, bestAsk, bestBid, initial }: P
 
   const edit = (next: { side?: Side; limit?: number; quantity?: number }) => {
     if (next.side !== undefined) setSide(next.side)
-    if (next.limit !== undefined) setLimit(next.limit)
+    if (next.limit !== undefined) setTyped(next.limit)
     if (next.quantity !== undefined) setQuantity(next.quantity)
     setMessage('')
     setFilled(false)
@@ -97,9 +105,16 @@ export function OrderPanel({ symbol, name, price, bestAsk, bestBid, initial }: P
     setBusy(false)
   }
 
-  const warning = message || (blocked && !busy ? '접수 여부를 모르는 주문부터 확인해 주세요.' : problem)
+  const late = !stale ? '' : limit ? '시세가 늦어지고 있어요. 가격을 확인해 주세요.' : '시세가 늦거나 끊겨 참고가를 비웠어요.'
+  const warning = message || (blocked && !busy ? '접수 여부를 모르는 주문부터 확인해 주세요.' : (!limit && late) || problem || late)
   const filledNotice = initial?.by === 'chat' ? `대화창이 채웠어요. 확인하고 ${SIDE_LABEL[side]}는 직접 눌러 주세요.` : '초안을 담았어요. 확인하고 직접 넣어 주세요.'
   const notice = warning || (filled ? filledNotice : '')
+  const quoteButton = (of: Side, label: string, value: number | null) => (
+    <button type="button" className={of === 'BUY' ? 'buy' : 'sell'} aria-pressed={side === of} disabled={value === null} onClick={() => edit({ side: of, limit: value! })}>
+      <span>{label}</span>
+      <strong>{value === null ? '–' : formatNumber(value)}</strong>
+    </button>
+  )
 
   return (
     <section className="order-panel" aria-labelledby="order-title" data-agent="fill-only">
@@ -110,14 +125,8 @@ export function OrderPanel({ symbol, name, price, bestAsk, bestBid, initial }: P
 
       <form onSubmit={review} noValidate>
         <div className="quotes">
-          <button type="button" className="sell" aria-pressed={side === 'SELL'} onClick={() => edit({ side: 'SELL', limit: bestBid })}>
-            <span>팔기</span>
-            <strong>{formatNumber(bestBid)}</strong>
-          </button>
-          <button type="button" className="buy" aria-pressed={side === 'BUY'} onClick={() => edit({ side: 'BUY', limit: bestAsk })}>
-            <span>사기</span>
-            <strong>{formatNumber(bestAsk)}</strong>
-          </button>
+          {quoteButton('SELL', '팔기', bestBid)}
+          {quoteButton('BUY', '사기', bestAsk)}
         </div>
 
         <div className="field">

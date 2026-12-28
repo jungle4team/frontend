@@ -5,6 +5,7 @@ export interface Bar {
   low: number;
   close: number;
   volume: number;
+  pending?: boolean; // 아직 확정되지 않은 분봉
 }
 
 export type ChartType = 'candle' | 'hollow' | 'heikin' | 'bar' | 'line';

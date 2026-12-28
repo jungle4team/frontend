@@ -2,6 +2,7 @@
 // 접기·Esc로만 닫는다. 화면은 controls로만 바꾸고 AI가 바꾼 것은 되돌릴 수 있다.
 // 주문은 주문 칸을 채우기만 하고, 주문 함수는 부르지 않는다
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
+import { sideScroll } from '../../shared/ui/sideScroll'
 import { before, changed, respond, type Answer } from './commands'
 import { countUse, LIMIT, loadChats, saveChats, usedToday } from './history'
 import './Notch.css'
@@ -22,6 +23,7 @@ const ASKS: Record<Screen, string[]> = {
   account: ['예수금 얼마 있어?', '보유 종목 알려줘', '성과 리포트 보여줘', '포트폴리오 점검해줘', '행동 로그 보여줘', '밝은 화면으로 바꿔줘'],
   briefing: ['삼성전자 얼마야?', '내 계좌 어때?', '홈으로 가줘', '어두운 화면으로 바꿔줘'],
   my: HOME_ASKS,
+  mypage: HOME_ASKS,
   settings: ['어두운 화면으로 바꿔줘', '밝은 화면으로 바꿔줘', '시스템 설정 따라 해줘', '홈으로 가줘'],
   stock: ['일봉으로 바꾸고 20일선 넣어줘', 'RSI 보여줘', '주봉으로 바꿔줘', '볼린저밴드랑 MACD 보여줘', '지표 다 꺼줘', 'SK하이닉스 보여줘', '1주 사줘', '창 닫아줘'],
 }
@@ -311,7 +313,7 @@ export function Notch({ controls }: { controls: Controls }) {
         />
       </div>
       <div className="notch-foot" inert={mode !== 'peek' && mode !== 'open'}>
-        <div className="notch-asks">
+        <div className="notch-asks" ref={sideScroll}>
           {ASKS[view.screen].slice(0, mode === 'open' ? undefined : 4).map((text) => (
             <button key={text} type="button" onClick={() => run(text)}>
               {text}

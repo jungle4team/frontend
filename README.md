@@ -9,6 +9,17 @@ npm run dev     # http://localhost:5173
 
 올리기 전에: `npm run lint && npm test && npm run build`
 
+## 실시간 시세
+
+종목 상세 창은 `/ws/market`([규격](https://github.com/jungle4team/backend/blob/develop/docs/market-websocket.md))에 붙고, 붙지 못하면 예시 값을 보여 줍니다. 개발할 때는 `localhost:8080`(backend)으로 넘어갑니다. 백엔드 없이 팀에서 나눠 준 시세 모의 서버를 쓰려면 서버를 켜고 대상을 바꿔 실행합니다.
+
+```bash
+node mock-server/server.js                              # 받은 ZIP을 푼 폴더에서
+MARKET_WS_TARGET=ws://127.0.0.1:18080 npm run dev       # PowerShell: $env:MARKET_WS_TARGET='ws://127.0.0.1:18080'; npm run dev
+```
+
+녹화 시세는 실제 수신 값이라 이 레포에 넣지 않습니다.
+
 | 폴더 (`src/`) | 내용 |
 | --- | --- |
 | `pages` | 탭별 화면. `features`를 가져와 배치만 한다 |
@@ -31,6 +42,7 @@ npm run dev     # http://localhost:5173
 
 - `shared`는 `features`를 가져오지 않고, `features`는 `pages`를 가져오지 않는다.
 - `/api`로 시작하는 요청은 개발할 때 `localhost:8080`(backend)으로 넘어간다. AI 서버는 직접 부르지 않는다.
+- 로그인 상태는 `features/auth/session`의 `useSession()`으로 읽는다. 바꾸는 요청에는 `me.csrfToken`을 `X-CSRF-TOKEN`으로 보내고, 토큰은 저장하지 않는다. 서버가 답하지 않으면(백엔드 없이 띄웠을 때) 로그인 없이 화면을 연다.
 
 ## 협업 기준
 
