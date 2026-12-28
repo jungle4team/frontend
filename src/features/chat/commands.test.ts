@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { balance } from '../account/mock'
+import { balance, todayOrders } from '../account/mock'
 import type { AccountData } from '../account/live'
 import { DEFAULT_SETTINGS } from '../chart/settings'
 import { answer, before, changed, respond, steps } from './commands'
@@ -182,6 +182,25 @@ describe('실제 계좌', () => {
       expect(reply.text).not.toMatch(/\d원|\d주/)
       expect(reply.rows).toBeUndefined()
     }
+  })
+
+  const orders = todayOrders().slice(0, 2)
+
+  it('오늘 주문 건수는 조회한 목록으로 답하고 저장하지 않게 표시한다', () => {
+    const { reply } = answer('주문 내역 보여줘', as({ kind: 'live', balance: data, orders }))
+    expect(reply.text).toContain('오늘 주문은 2건')
+    expect(reply.note).toBe('실계좌 14:00 기준이에요.')
+    expect(reply.personal).toBe(true)
+    expect(answer('주문 내역 보여줘', as({ kind: 'live', balance: data, orders: [] })).reply.text).toContain('오늘 주문은 0건')
+  })
+
+  it('오늘 주문을 모르면 건수를 지어내지 않는다', () => {
+    expect(answer('주문 내역 보여줘', as({ kind: 'live', balance: data, orders: null })).reply.text).toContain('불러오지 못했어요')
+    for (const account of [{ kind: 'unlinked' }, { kind: 'loading' }, { kind: 'failed', text: '계좌를 불러오지 못했어요.' }] as const) {
+      const { reply } = answer('주문 내역 보여줘', as(account))
+      expect(reply.text).not.toMatch(/\d건/)
+    }
+    expect(answer('주문 내역 보여줘', as({ kind: 'unlinked' })).reply.actions?.[0]?.label).toBe('연결하기')
   })
 
   it('연결 전에는 연결하는 곳을 알려 준다', () => {

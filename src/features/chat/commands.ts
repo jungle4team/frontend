@@ -252,6 +252,18 @@ function accountAnswer(text: string, view: View): Answer | undefined {
   }
 }
 
+// 주문 건수도 실제 계좌가 있으면 조회한 것만 말한다. 빈 목록은 0건, null은 조회 실패다
+function ordersAnswer(view: View): Answer {
+  const known = knownAccount(view)
+  if ('reply' in known) return { reply: known.reply }
+  const orders = view.account?.kind === 'live' ? view.account.orders : todayOrders()
+  if (!orders) return { reply: { text: '오늘 주문은 불러오지 못했어요.\n잠시 뒤에 다시 물어봐 주세요.', failed: true } }
+  return {
+    ...goTab(view, 'balance'),
+    reply: { text: `오늘 주문은 ${orders.length}건이에요.\n내 계좌의 '오늘 주문'에 있어요.`, note: known.note, personal: known.personal },
+  }
+}
+
 function watchAnswer(text: string, view: View, symbols: string[]): Answer | undefined {
   if (!symbols.length) {
     if (!/보여|열|알려|뭐/.test(text)) return
@@ -330,8 +342,7 @@ export function answer(text: string, view: View): Answer {
   if (/성과|리포트|실현\s*(손익|수익)|누적\s*수익|승률|((이번|지난|저번)\s*(주|달|분기|해)|올해|작년|지난해).*(수익|손익|벌|잃)/.test(t)) return goTab(view, 'report')
   if (/포트폴리오|점검|분산|비중|위험|(구매|산|매수)\s*이유/.test(t)) return goTab(view, 'portfolio')
   if (/행동\s*(로그|기록)|투자\s*성향|(매매|투자)\s*(습관|패턴|스타일)/.test(t)) return goTab(view, 'log')
-  if (/(주문|매매|체결|거래)\s*(내역|현황|기록)/.test(t))
-    return { ...goTab(view, 'balance'), reply: { text: `오늘 주문은 ${todayOrders().length}건이에요.\n내 계좌의 '오늘 주문'에 있어요.`, note: MOCK } }
+  if (/(주문|매매|체결|거래)\s*(내역|현황|기록)/.test(t)) return ordersAnswer(view)
   const account = accountAnswer(t, view)
   if (account) return account
 

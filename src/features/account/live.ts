@@ -57,17 +57,27 @@ export async function fetchAccount(): Promise<LiveAccount | 'signed-out'> {
   return { kind: 'live', balance: balance.data, orders: Array.isArray(orders) ? orders : null }
 }
 
+const UNKNOWN: ApiError = { status: 0, code: 'NETWORK', message: '' }
+
 /**
- * userId의 계좌. 다른 탭에서 계정을 바꾸면 쿠키는 새 사람 것이라,
- * 받은 뒤에 지금 로그인한 사람을 다시 물어 다르면 'changed'를 돌려준다
+ * userId의 계좌. 다른 탭에서 계정을 바꾸면 쿠키는 새 사람 것이라, 읽기 앞뒤로 로그인 상태를 묻는다.
+ * csrfToken은 로그인할 때마다 새로 만들어지므로(backend AccountSession) 앞뒤가 같아야 그 사이 세션이 그대로였던 것이다.
+ * 도중에 A에서 B로 갔다가 A로 돌아와도 토큰이 달라져 한 번 더 읽는다.
  */
 export async function fetchAccountOf(userId: number): Promise<LiveAccount | 'signed-out' | 'changed'> {
-  const result = await fetchAccount()
-  if (result === 'signed-out') return result
-  const who = await checkLogin()
-  // 누구 것인지 확인하지 못한 값은 보이지 않는다
-  if (who.status === 'offline') return failed({ status: 0, code: 'NETWORK', message: '' })
-  return who.status === 'member' && who.me.userId === userId ? result : 'changed'
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const before = await checkLogin()
+    // 누구 것인지 확인하지 못하는 값은 읽지도 보이지도 않는다
+    if (before.status === 'offline') return failed(UNKNOWN)
+    if (before.status !== 'member' || before.me.userId !== userId) return 'changed'
+    const result = await fetchAccount()
+    if (result === 'signed-out') return result
+    const after = await checkLogin()
+    if (after.status === 'offline') return failed(UNKNOWN)
+    if (after.status !== 'member' || after.me.userId !== userId) return 'changed'
+    if (after.me.csrfToken === before.me.csrfToken) return result
+  }
+  return 'changed'
 }
 
 const SAMPLE: AccountData = { kind: 'sample' }

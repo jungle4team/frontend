@@ -77,6 +77,46 @@ describe('fetchAccountOf', () => {
     expect(await fetchAccountOf(1)).toBe('changed')
   })
 
+  it('이미 다른 사람이면 계좌를 읽지 않는다', async () => {
+    const fetch = serve({ ...all, '/api/auth/me': me(2) })
+    await fetchAccountOf(1)
+    expect(fetch.mock.calls.map(([path]) => path)).toEqual(['/api/auth/me'])
+  })
+
+  /** 계좌 요청 도중에 다른 탭에서 로그인이 바뀌는 서버. 쿠키처럼 지금 세션의 값을 돌려준다 */
+  function switching(flips: number) {
+    let session = { userId: 1, token: 'a0' }
+    let left = flips
+    const reply = (data: unknown) => new Response(JSON.stringify({ data }))
+    const fetch = vi.fn(async (path: string) => {
+      if (path === '/api/auth/me') return reply({ userId: session.userId, registered: true, csrfToken: session.token })
+      if (path === '/api/accounts') {
+        // B로 로그인한 뒤에 계좌 목록이 나간다
+        if (left > 0) session = { userId: 2, token: `b${left}` }
+        return reply([{ accountId: session.userId * 10 }])
+      }
+      if (path.endsWith('/balance')) {
+        const answer = reply({ ...balance(), totalAssetsKrw: path.includes('/20/') ? 222 : 111 })
+        // 늦은 답이 오기 전에 A로 다시 로그인한다. 같은 사람이어도 새 세션이다
+        if (left > 0) session = { userId: 1, token: `a${left--}` }
+        return answer
+      }
+      return reply({ history: { orders: [] } })
+    })
+    vi.stubGlobal('fetch', fetch)
+    return fetch
+  }
+
+  it('읽는 동안 A에서 B로 갔다가 A로 돌아오면 B의 값을 버리고 다시 읽는다', async () => {
+    switching(1)
+    expect(await fetchAccountOf(1)).toMatchObject({ kind: 'live', balance: { totalAssetsKrw: 111 } })
+  })
+
+  it('다시 읽을 때도 바뀌면 아무 값도 주지 않는다', async () => {
+    switching(2)
+    expect(await fetchAccountOf(1)).toBe('changed')
+  })
+
   it('누구 것인지 확인하지 못하면 값을 보이지 않는다', async () => {
     serve({ ...all, '/api/auth/me': error(502, 'BAD_GATEWAY') })
     expect(await fetchAccountOf(1)).toMatchObject({ kind: 'failed' })
