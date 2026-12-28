@@ -2,6 +2,7 @@
 import type { ThemeMode } from '../../shared/ui/theme'
 import type { AccountData } from '../account/live'
 import type { ChartSettings } from '../chart/settings'
+import type { MinuteFrame } from '../market/view'
 
 export type Screen = 'home' | 'account' | 'briefing' | 'my' | 'settings' | 'mypage' | 'stock'
 
@@ -11,8 +12,8 @@ export type View = {
   under: Screen
   accountTab: 'balance' | 'report' | 'portfolio' | 'log'
   symbol: string
-  /** 대화창이 바꾸는 것은 일·주·월. 1m은 화면이 분봉일 때 */
-  frame: '1m' | 'day' | 'week' | 'month'
+  /** 분·시간봉은 대화창이 고르지는 못하지만, 지금 값과 되돌릴 값으로는 알아야 한다 */
+  frame: 'day' | 'week' | 'month' | MinuteFrame
   chart: ChartSettings
   theme: ThemeMode
   watch: string[]

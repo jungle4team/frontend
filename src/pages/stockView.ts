@@ -1,16 +1,17 @@
 // 상세 창에서 보던 종목과 봉 주기. 창을 닫았다 열어도 남고,
 // 홈이나 내 계좌에서 종목을 골라 창을 열 때도 여기에 적는다
 import type { Selection, Venue } from '../features/market/types'
+import type { MinuteFrame } from '../features/market/view'
 import { STOCKS } from '../features/stock/mock'
 import { createStore } from '../shared/store'
 
 export type StockView = {
   symbol: string
   /** 안 골랐으면 실시간일 때 1분, 아니면 일 */
-  frame?: '1m' | 'day' | 'week' | 'month'
+  frame?: MinuteFrame | 'day' | 'week' | 'month'
   venue: Venue
   /** 두 종목 보기의 오른쪽 칸. 있으면 두 종목 보기다 */
-  pair?: Selection
+  pair?: Selection & { frame?: MinuteFrame }
 }
 
 /** 주문 초안에서 '주문 칸에 담기'를 누르면, 다음에 여는 상세 창의 주문 칸에 처음 값으로 한 번 채운다. 보내는 것은 사람이 한다 */

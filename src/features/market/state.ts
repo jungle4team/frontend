@@ -19,6 +19,8 @@ export type MarketState = {
   book: Book | null
   candles: Candle[]
   historyFailed: boolean
+  /** 지난 분봉. wait: 첫 묶음이 아직 안 옴, idle: 더 청할 수 있음, loading: 청해 둠, done: 더 없음 */
+  older: 'wait' | 'idle' | 'loading' | 'done'
 }
 
 const EMPTY = {
@@ -31,6 +33,7 @@ const EMPTY = {
   book: null,
   candles: [],
   historyFailed: false,
+  older: 'wait',
 } satisfies Partial<MarketState>
 
 export const initialState = (want: Selection): MarketState => ({
@@ -85,7 +88,7 @@ export function receive(state: MarketState, message: ServerMessage): MarketState
     const current = !message.market || same(message.market, state.want)
     if (!current) return state
     if (message.data.code === 'SUBSCRIPTION_UNAVAILABLE') return { ...state, ...EMPTY, unavailable: true, revision: message.revision }
-    if (message.data.code === 'HISTORY_UNAVAILABLE') return { ...state, historyFailed: true }
+    if (message.data.code === 'HISTORY_UNAVAILABLE') return { ...state, historyFailed: true, older: state.older === 'loading' ? 'idle' : state.older }
     return state
   }
   if (message.type === 'subscribed') {
@@ -116,12 +119,12 @@ export function receive(state: MarketState, message: ServerMessage): MarketState
       return { ...state, book: message.data.book }
     case 'candle':
       return { ...state, candles: mergeCandle(state.candles, message.data.candle, 'live') }
-    case 'history':
-      return {
-        ...state,
-        historyFailed: false,
-        candles: message.data.candles.reduce((list, candle) => mergeCandle(list, candle, 'history'), state.candles),
-      }
+    case 'history': {
+      const candles = message.data.candles.reduce((list, candle) => mergeCandle(list, candle, 'history'), state.candles)
+      // 더 앞의 것을 청했는데 앞이 그대로면 끝까지 받은 것이다
+      const end = state.older === 'done' || (state.older === 'loading' && candles[0]?.start === state.candles[0]?.start)
+      return { ...state, historyFailed: false, candles, older: end ? 'done' : 'idle' }
+    }
     case 'gap':
       return { ...state, gap: true }
     default:
