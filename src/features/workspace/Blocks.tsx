@@ -1,5 +1,5 @@
 // 내 탭의 블록. 다른 화면에서 쓰는 칸을 그대로 가져다 놓는다
-import { useMemo, useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import { goPage } from '../../pages/routes'
 import { canShowStock, stockView, subscribeStockView } from '../../pages/stockView'
 import { changeClass, formatNumber, formatRate } from '../../shared/format'
@@ -26,7 +26,7 @@ import { useDrawing } from '../chart/useDrawing'
 import { FeedStatus } from '../market/FeedStatus'
 import { LiveChart } from '../market/LiveChart'
 import { visibleBook } from '../market/state'
-import type { Market } from '../market/useMarket'
+import { useMarket, type Market } from '../market/useMarket'
 import { prevCloseOf, type MinuteFrame } from '../market/view'
 import { dailyBars, orderBook, quote } from '../stock/mock'
 import { OrderBookTable } from '../stock/OrderBookTable'
@@ -55,7 +55,8 @@ const LIVE_FRAMES = [{ value: '1m', label: '1분' }, { value: '5m', label: '5분
 const useSymbol = () => useSyncExternalStore(subscribeStockView, stockView).symbol
 
 function ChartBlock({ item, market, onFrame, drawable }: Props & { market: Market }) {
-  const symbol = useSymbol()
+  const followed = useSymbol()
+  const symbol = item.symbol ?? followed
   const settings = useSyncExternalStore(subscribeSettings, loadSettings)
   const dark = useIsDark()
   const drawing = useDrawing(symbol)
@@ -101,8 +102,9 @@ function ChartBlock({ item, market, onFrame, drawable }: Props & { market: Marke
   )
 }
 
-function BookBlock({ market }: { market: Market }) {
-  const symbol = useSymbol()
+function BookBlock({ market, own }: { market: Market; own?: string }) {
+  const followed = useSymbol()
+  const symbol = own ?? followed
   const { state, live } = market
   const stock = useMemo(() => quote(symbol), [symbol])
   const sample = useMemo(() => orderBook(symbol), [symbol])
@@ -192,13 +194,21 @@ function AccountBlock({ item, account, onOpenStock }: Props) {
   )
 }
 
+/** 종목을 따로 고른 블록은 그 종목의 시세를 따로 받는다 */
+function OwnFeed({ symbol, children }: { symbol: string; children: (market: Market) => ReactNode }) {
+  const { venue } = useSyncExternalStore(subscribeStockView, stockView)
+  const market = useMarket(symbol, venue)
+  return children(market)
+}
+
 export function Block(props: Props) {
   const { item, market, onOpenStock } = props
+  const feed = (render: (feed: Market) => ReactNode) => (item.symbol ? <OwnFeed symbol={item.symbol}>{render}</OwnFeed> : market && render(market))
   switch (item.type) {
     case 'chart':
-      return market && <ChartBlock key={String(props.drawable)} {...props} market={market} />
+      return feed((own) => <ChartBlock key={String(props.drawable)} {...props} market={own} />)
     case 'book':
-      return market && <BookBlock market={market} />
+      return feed((own) => <BookBlock market={own} own={item.symbol} />)
     case 'watch':
       return market && <WatchBlock market={market} onOpenStock={onOpenStock} />
     case 'brIdx':

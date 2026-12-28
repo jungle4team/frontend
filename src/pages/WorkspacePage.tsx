@@ -1,27 +1,32 @@
 // 내 탭: 사용자가 만든 탭에 블록을 놓아 본다
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent } from 'react'
-import { useAccount, type AccountData } from '../features/account/live'
-import { useMarket, type Market } from '../features/market/useMarket'
-import { Block } from '../features/workspace/Blocks'
-import { blockInfo, inReadingOrder, presetItems, PRESETS, type Item, type PresetId } from '../features/workspace/layout'
-import { addTab, changeTab, currentTab, MAX_TABS, NAME_LENGTH, removeTab, setTabs, useTabs, type Tab, type Tabs } from '../features/workspace/tabs'
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type PointerEvent } from 'react'
+import { useAccount } from '../features/account/live'
+import { useMarket } from '../features/market/useMarket'
+import { useList, watchList } from '../features/stock/watch'
+import { addBlock, copyBlock, grow, nudge, removeBlock, type Edge } from '../features/workspace/edit'
+import { EditBar } from '../features/workspace/EditBar'
+import { Grid, type Editor, type GridProps } from '../features/workspace/Grid'
+import { PLUS } from '../features/workspace/icons'
+import { blockInfo, presetItems, PRESETS, type BlockType, type Item, type PresetId } from '../features/workspace/layout'
+import { Palette } from '../features/workspace/Palette'
+import { addTab, changeTab, commitItems, currentTab, getTabs, MAX_TABS, NAME_LENGTH, setTabs, stepItems, useTabs } from '../features/workspace/tabs'
+import { useBlockDrag } from '../features/workspace/useBlockDrag'
 import { Icon } from '../shared/ui/Icon'
 import { Segmented } from '../shared/ui/Segmented'
 import { sideScroll } from '../shared/ui/sideScroll'
-import { SureButton } from '../shared/ui/SureButton'
 import { goPage } from './routes'
 import { rememberStockView, stockView, subscribeStockView } from './stockView'
 import './WorkspacePage.css'
+import './WorkspaceEdit.css'
 
-const TRASH = 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5'
-// 빈 탭은 블록을 놓을 수 있게 되면 함께 보여 준다
-const CHOICES = (Object.keys(PRESETS) as PresetId[]).filter((id) => id !== 'blank')
-const STOCK_BLOCKS = ['chart', 'book', 'watch']
+const CHOICES = Object.keys(PRESETS) as PresetId[]
+const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 
-/** 배치를 작은 그림으로 */
+/** 배치를 작은 그림으로. 빈 탭은 점선 칸 하나 */
 function Thumb({ items }: { items: readonly Item[] }) {
   return (
     <svg viewBox="0 0 48 24" preserveAspectRatio="none" aria-hidden="true">
+      {items.length === 0 && <rect className="none" x="0.5" y="0.5" width="47" height="23" rx="0.8" vectorEffect="non-scaling-stroke" />}
       {items.map((item) => (
         <rect key={item.id} x={item.x + 0.5} y={item.y + 0.5} width={item.w - 1} height={item.h - 1} rx="0.8" />
       ))}
@@ -39,19 +44,23 @@ function Card({ id }: { id: PresetId }) {
   )
 }
 
-const create = (tabs: Tabs, id: PresetId, name = '') => setTabs(addTab(tabs, name || PRESETS[id].name, presetItems(id)))
+/** 새 탭을 만들고 그 번호를 돌려준다 */
+function create(preset: PresetId, name = '') {
+  const next = addTab(getTabs(), name || PRESETS[preset].name, presetItems(preset))
+  setTabs(next)
+  return next.current
+}
 
-function NewTabDialog({ tabs, onClose }: { tabs: Tabs; onClose: () => void }) {
+function NewTabDialog({ onCreate, onClose }: { onCreate: (preset: PresetId, name: string) => void; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [name, setName] = useState('')
-  const [choice, setChoice] = useState<PresetId>(CHOICES[0])
+  const [choice, setChoice] = useState<PresetId>('mix')
   useEffect(() => {
     if (!dialog.current!.open) dialog.current!.showModal()
   }, [])
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    create(tabs, choice, name.trim())
-    onClose()
+    onCreate(choice, name.trim())
   }
 
   return (
@@ -78,43 +87,72 @@ function NewTabDialog({ tabs, onClose }: { tabs: Tabs; onClose: () => void }) {
   )
 }
 
-type GridProps = { tab: Tab; market: Market | null; account: AccountData; onItem: (id: string, change: Partial<Item>) => void; onOpenStock: (symbol: string) => void }
-
-function Grid({ tab, market, account, onItem, onOpenStock }: GridProps) {
-  const firstChart = tab.items.find((item) => item.type === 'chart')?.id
-  return (
-    <div className="my-grid">
-      <div className="my-plane">
-        {inReadingOrder(tab.items).map((item) => (
-          <div key={item.id} className="my-cell" role="group" aria-label={blockInfo(item.type).name} style={{ '--x': item.x, '--y': item.y, '--w': item.w, '--h': item.h } as CSSProperties}>
-            <div className="my-block" data-type={item.type}>
-              <Block item={item} market={market} account={account} drawable={item.id === firstChart} onOpenStock={onOpenStock} onFrame={(frame) => onItem(item.id, { frame })} />
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-/** 종목 블록이 있을 때만 시세에 붙는다. 블록들이 한 연결을 함께 쓴다 */
+/** 지금 종목을 따라가는 블록이 있을 때만 시세에 붙는다. 그 블록들은 한 연결을 함께 쓴다 */
 function LiveGrid(props: Omit<GridProps, 'market'>) {
   const view = useSyncExternalStore(subscribeStockView, stockView)
   const market = useMarket(view.symbol, view.venue)
   return <Grid {...props} market={market} />
 }
 
+/** 차트나 호가가 지금 종목을 따라간다 */
+const follows = (item: Item) => (item.type === 'chart' || item.type === 'book') && !item.symbol
+
 export function WorkspacePage() {
   const tabs = useTabs()
   const tab = currentTab(tabs)
   const account = useAccount()
+  const followed = useSyncExternalStore(subscribeStockView, stockView).symbol
+  const watched = useList(watchList)
   const [adding, setAdding] = useState(false)
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [listOpen, setListOpen] = useState(true)
+  const [fresh, setFresh] = useState('')
+  const plane = useRef<HTMLDivElement>(null)
+  const editing = tab !== undefined && editingId === tab.id
+  const tabId = tab?.id
+  const startSymbol = tab?.start
 
-  const onItem = (id: string, change: Partial<Item>) => setTabs(changeTab(tabs, tab!.id, { items: tab!.items.map((item) => (item.id === id ? { ...item, ...change } : item)) }))
-  // 차트나 호가가 있으면 그 자리에서 종목만 바꾸고, 없으면 상세 창을 연다
-  const openStock = (symbol: string) => {
-    rememberStockView({ symbol })
-    if (!tab?.items.some((item) => item.type === 'chart' || item.type === 'book')) goPage('stock')
+  const { drag, start } = useBlockDrag(plane, (items, id) => {
+    commitItems(tab!.id, items)
+    if (!tab!.items.some((item) => item.id === id)) setFresh(id)
+  })
+
+  // 시작 종목을 정한 탭은 열 때 그 종목을 띄운다
+  useEffect(() => {
+    if (startSymbol) rememberStockView({ symbol: startSymbol })
+  }, [tabId, startSymbol])
+
+  useEffect(() => {
+    if (!fresh) return
+    plane.current?.querySelector(`[data-id="${fresh}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    const timer = setTimeout(() => setFresh(''), 1200)
+    return () => clearTimeout(timer)
+  }, [fresh])
+
+  useEffect(() => {
+    if (!editing) return
+    const press = (event: globalThis.KeyboardEvent) => {
+      const target = event.target as Element
+      if (event.defaultPrevented || target.closest?.('input,textarea,dialog')) return
+      // 고르는 상자의 Esc는 펼친 목록만 닫는다
+      if (event.key === 'Escape') return target.closest?.('select,option') ? undefined : setEditingId(null)
+      // 한글 상태에서도 되게 자판 자리로 본다
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || (event.code !== 'KeyZ' && event.code !== 'KeyY')) return
+      event.preventDefault()
+      stepItems(tabId!, event.code === 'KeyY' || event.shiftKey)
+    }
+    window.addEventListener('keydown', press)
+    return () => window.removeEventListener('keydown', press)
+  }, [editing, tabId])
+
+  // 편집을 시작할 때마다 블록 목록을 펼쳐 둔다
+  const edit = (id: number | null) => {
+    setEditingId(id)
+    setListOpen(true)
+  }
+  const createAndEdit = (preset: PresetId, name?: string) => {
+    edit(create(preset, name))
+    setAdding(false)
   }
 
   if (!tab) {
@@ -125,7 +163,7 @@ export function WorkspacePage() {
           <h2>어떤 탭을 만들까요?</h2>
           <div className="my-choices">
             {CHOICES.map((id) => (
-              <button key={id} type="button" className="my-card" onClick={() => create(tabs, id)}>
+              <button key={id} type="button" className="my-card" onClick={() => createAndEdit(id)}>
                 <Card id={id} />
               </button>
             ))}
@@ -135,30 +173,108 @@ export function WorkspacePage() {
     )
   }
 
-  const usesMarket = tab.items.some((item) => STOCK_BLOCKS.includes(item.type))
-  const props = { tab, account, onItem, onOpenStock: openStock }
+  const seen = { followed, watched }
+  const put = (made: ReturnType<typeof addBlock>) => {
+    if (!made) return
+    commitItems(tab.id, made.items)
+    setFresh(made.added.id)
+  }
+  const remove = (id: string) => commitItems(tab.id, removeBlock(tab.items, id))
+  const press = (event: PointerEvent, item: Item, edge?: Edge) => start(event, tab.items, item, edge)
+  const onKey = (event: KeyboardEvent, id: string) => {
+    if (event.target !== event.currentTarget || event.ctrlKey || event.metaKey || event.altKey) return
+    if (event.key === 'Delete') return remove(id)
+    const step = ARROWS[event.key]
+    if (!step) return
+    event.preventDefault()
+    commitItems(tab.id, (event.shiftKey ? grow : nudge)(tab.items, id, ...step))
+  }
+  const editor: Editor = {
+    drag,
+    fresh,
+    onPress: press,
+    onKey,
+    onCopy: (id) => put(copyBlock(tab.items, id, seen)),
+    onRemove: remove,
+    onSymbol: (id, symbol) =>
+      commitItems(
+        tab.id,
+        tab.items.map((item) => (item.id === id ? { ...item, symbol } : item)),
+      ),
+  }
+  // 차트나 호가가 지금 종목을 따라가면 그 자리에서 종목만 바꾸고, 없으면 상세 창을 연다
+  const openStock = (symbol: string) => {
+    rememberStockView({ symbol })
+    if (!tab.items.some(follows)) goPage('stock')
+  }
+  const props = {
+    items: tab.items,
+    account,
+    plane,
+    editor: editing ? editor : undefined,
+    onFrame: (id: string, frame: string) => setTabs(changeTab(getTabs(), tab.id, { items: tab.items.map((item) => (item.id === id ? { ...item, frame } : item)) })),
+    onOpenStock: openStock,
+  }
+  const usesMarket = tab.items.some((item) => item.type === 'watch' || follows(item))
   // 증시 소식은 아직 예시고, 계좌는 연결하기 전에 예시다. 차트의 예시 값은 차트가 직접 적는다
   const sample = tab.items.some((item) => item.type.startsWith('br') || (item.type.startsWith('ac') && account.kind === 'sample'))
 
   return (
-    <div className="my-page">
+    <div className="my-page" data-editing={editing || undefined}>
       <h1 className="sr-only">내 탭</h1>
-      <div className="my-bar">
-        <div className="my-tabs" ref={sideScroll}>
-          <Segmented label="내 탭 고르기" options={tabs.list.map((item) => ({ value: String(item.id), label: item.name }))} value={String(tab.id)} onChange={(id) => setTabs({ ...tabs, current: Number(id) })} />
+      {editing ? (
+        <EditBar tab={tab} count={tabs.list.length} listOpen={listOpen} onList={() => setListOpen(!listOpen)} onEdit={edit} />
+      ) : (
+        <div className="my-bar">
+          <div className="my-tabs" ref={sideScroll}>
+            <Segmented label="내 탭 고르기" options={tabs.list.map((item) => ({ value: String(item.id), label: item.name }))} value={String(tab.id)} onChange={(id) => setTabs({ ...tabs, current: Number(id) })} />
+          </div>
+          {tabs.list.length < MAX_TABS && (
+            <button type="button" className="my-add" aria-label="새 탭" onClick={() => setAdding(true)}>
+              <Icon d={PLUS} />
+            </button>
+          )}
+          {sample && <span className="mock-tag">예시 데이터</span>}
         </div>
-        {tabs.list.length < MAX_TABS && (
-          <button type="button" className="my-add" aria-label="새 탭" onClick={() => setAdding(true)}>
-            <Icon d="M12 5v14M5 12h14" />
-          </button>
+      )}
+      <div className="my-work">
+        {tab.items.length === 0 && !editing ? (
+          <div className="my-empty">
+            <p>담은 블록이 없어요</p>
+            <button type="button" className="my-primary" onClick={() => edit(tab.id)}>
+              블록 담기
+            </button>
+          </div>
+        ) : usesMarket ? (
+          <LiveGrid key={tab.id} {...props} />
+        ) : (
+          <Grid key={tab.id} {...props} market={null} />
         )}
-        {sample && <span className="mock-tag">예시 데이터</span>}
-        <SureButton key={tab.id} label={`${tab.name} 탭 삭제`} onSure={() => setTabs(removeTab(tabs, tab.id))}>
-          <Icon d={TRASH} />
-        </SureButton>
+        {editing && (
+          <Palette
+            items={tab.items}
+            open={listOpen}
+            onAdd={(type: BlockType) => put(addBlock(tab.items, type, seen))}
+            onRemove={(type) => commitItems(tab.id, tab.items.filter((item) => item.type !== type))}
+            onPress={(event, type) => {
+              const made = addBlock(tab.items, type, seen)
+              if (made) start(event, tab.items, made.added)
+            }}
+          />
+        )}
       </div>
-      {usesMarket ? <LiveGrid key={tab.id} {...props} /> : <Grid key={tab.id} {...props} market={null} />}
-      {adding && <NewTabDialog tabs={tabs} onClose={() => setAdding(false)} />}
+      {!editing && tab.items.length > 0 && (
+        <button type="button" className="my-arrange" onClick={() => edit(tab.id)}>
+          배치 바꾸기
+        </button>
+      )}
+      {drag?.hint && (
+        <p className="my-tip" style={{ left: drag.x + 14, top: drag.y + 18 }}>
+          {!drag.free && !tab.items.some((item) => item.id === drag.id) && <b>{blockInfo(drag.id.split('~')[0] as BlockType).name} </b>}
+          {drag.hint}
+        </p>
+      )}
+      {adding && <NewTabDialog onCreate={createAndEdit} onClose={() => setAdding(false)} />}
     </div>
   )
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { blockInfo, GX, GY, nextId, overlaps, pack, PRESETS, presetItems, rowsOf, spot, type Item, type PresetId } from './layout'
-import { addTab, freeName, MAX_TABS, NAME_LENGTH, parseTabs, removeTab, type Tabs } from './tabs'
+import { addTab, canStep, commitItems, freeName, getTabs, MAX_TABS, NAME_LENGTH, parseTabs, removeTab, renameTab, setTabs, stepItems, type Tabs } from './tabs'
 
 const item = (id: string, x: number, y: number, w: number, h: number): Item => ({ id, type: 'chart', x, y, w, h })
 
@@ -73,5 +73,30 @@ describe('탭 목록', () => {
     expect([tabs.current, tabs.next]).toEqual([3, 4])
     expect(parseTabs('{').list).toEqual([])
     expect(parseTabs(null).list).toEqual([])
+  })
+})
+
+describe('내 탭 편집', () => {
+  it('바꾼 배치는 되돌리고 다시 할 수 있다', () => {
+    setTabs(addTab({ list: [], current: 0, next: 1 }, '아침', presetItems('watch')))
+    const id = getTabs().current
+    commitItems(id, getTabs().list[0].items)
+    expect(canStep(id)).toEqual({ undo: false, redo: false })
+    commitItems(id, [])
+    expect(canStep(id)).toEqual({ undo: true, redo: false })
+    stepItems(id, false)
+    expect(getTabs().list[0].items).toHaveLength(3)
+    stepItems(id, true)
+    expect(getTabs().list[0].items).toHaveLength(0)
+  })
+
+  it('이름은 비우면 그대로 두고, 모르는 종목은 저장에서 버린다', () => {
+    const tabs = addTab({ list: [], current: 0, next: 1 }, '아침', [])
+    expect(renameTab(tabs, 1, '  ').list[0].name).toBe('아침')
+    expect(renameTab(tabs, 1, '점심').list[0].name).toBe('점심')
+    const [chart] = presetItems('watch').filter((item) => item.type === 'chart')
+    const saved = { list: [{ id: 1, name: '아침', start: '000660', items: [{ ...chart, symbol: '999999' }] }], current: 1, next: 2 }
+    const [read] = parseTabs(JSON.stringify(saved)).list
+    expect([read.start, read.items[0].symbol]).toEqual(['000660', undefined])
   })
 })

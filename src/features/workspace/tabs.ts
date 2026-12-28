@@ -1,9 +1,16 @@
 // 내 탭 목록. 서버에 저장하게 되기 전까지는 브라우저에 둔다
 import { useSyncExternalStore } from 'react'
 import { createStore } from '../../shared/store'
+import { STOCKS } from '../stock/mock'
 import { GX, isBlockType, type Item } from './layout'
 
-export type Tab = { id: number; name: string; items: Item[] }
+export type Tab = {
+  id: number
+  name: string
+  items: Item[]
+  /** 탭을 열 때 띄울 종목. 없으면 마지막에 보던 종목 */
+  start?: string
+}
 export type Tabs = { list: Tab[]; current: number; next: number }
 
 export const MAX_TABS = 8
@@ -12,14 +19,16 @@ const KEY = 'jay.mytabs'
 
 const EMPTY: Tabs = { list: [], current: 0, next: 1 }
 
+const known = (symbol: unknown): symbol is string => STOCKS.some((stock) => stock.symbol === symbol)
+
 const count = (value: unknown, min: number, max: number) => Number.isInteger(value) && (value as number) >= min && (value as number) <= max
 
 function readItem(value: unknown): Item | null {
   const item = value as Partial<Item> | null
   if (!item || typeof item.id !== 'string' || !isBlockType(item.type)) return null
   if (!count(item.w, 1, GX) || !count(item.x, 0, GX - item.w!) || !count(item.y, 0, 999) || !count(item.h, 1, 999)) return null
-  const { id, type, x, y, w, h, frame } = item as Item
-  return { id, type, x, y, w, h, ...(typeof frame === 'string' && { frame }) }
+  const { id, type, x, y, w, h, frame, symbol } = item as Item
+  return { id, type, x, y, w, h, ...(typeof frame === 'string' && { frame }), ...(known(symbol) && { symbol }) }
 }
 
 /** 저장한 값이 깨졌으면 그 블록이나 탭만 버린다 */
@@ -30,7 +39,7 @@ export function parseTabs(text: string | null): Tabs {
     const list = value.list
       .filter((tab) => tab && Number.isInteger(tab.id) && typeof tab.name === 'string' && tab.name && Array.isArray(tab.items))
       .slice(0, MAX_TABS)
-      .map((tab) => ({ id: tab.id, name: tab.name.slice(0, NAME_LENGTH), items: tab.items.map(readItem).filter((item) => item !== null) }))
+      .map((tab) => ({ id: tab.id, name: tab.name.slice(0, NAME_LENGTH), items: tab.items.map(readItem).filter((item) => item !== null), ...(known(tab.start) && { start: tab.start }) }))
     const current = list.some((tab) => tab.id === value.current) ? value.current! : (list[0]?.id ?? 0)
     return { list, current, next: Math.max(value.next ?? 1, ...list.map((tab) => tab.id + 1)) }
   } catch {
@@ -82,6 +91,41 @@ export function setTabs(next: Tabs) {
   } catch {
     // 저장을 못 해도 이번 화면에서는 그대로 쓴다
   }
+}
+
+/** 이름 바꾸기. 비우면 그대로 두고, 다른 탭과 같으면 번호를 붙인다 */
+export function renameTab(tabs: Tabs, id: number, name: string): Tabs {
+  const trimmed = name.trim().slice(0, NAME_LENGTH)
+  if (!trimmed) return tabs
+  return changeTab(tabs, id, { name: freeName(tabs.list.filter((tab) => tab.id !== id), trimmed) })
+}
+
+// 배치를 되돌리기 위한 기록. 탭마다 따로 두고 저장하지 않는다
+const KEEP = 50
+const history = new Map<number, { past: Item[][]; next: Item[][] }>()
+const historyOf = (id: number) => history.get(id) ?? history.set(id, { past: [], next: [] }).get(id)!
+
+export const canStep = (id: number) => ({ undo: historyOf(id).past.length > 0, redo: historyOf(id).next.length > 0 })
+
+/** 배치를 바꾸고 앞의 것을 되돌릴 수 있게 남긴다 */
+export function commitItems(id: number, items: Item[]) {
+  const tabs = getTabs()
+  const tab = tabs.list.find((each) => each.id === id)
+  if (!tab || JSON.stringify(tab.items) === JSON.stringify(items)) return
+  const record = historyOf(id)
+  record.past = [...record.past, tab.items].slice(-KEEP)
+  record.next = []
+  setTabs(changeTab(tabs, id, { items }))
+}
+
+export function stepItems(id: number, redo: boolean) {
+  const tabs = getTabs()
+  const tab = tabs.list.find((each) => each.id === id)
+  const record = historyOf(id)
+  const items = (redo ? record.next : record.past).pop()
+  if (!tab || !items) return
+  ;(redo ? record.past : record.next).push(tab.items)
+  setTabs(changeTab(tabs, id, { items }))
 }
 
 export const useTabs = () => useSyncExternalStore(store.subscribe, store.get)
