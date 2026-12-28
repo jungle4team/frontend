@@ -94,7 +94,7 @@ describe('주문 칸 채우기', () => {
   it('값을 말하지 않으면 지금 값을 쓰고, 시장가는 지정가로 채웠다고 알린다', () => {
     const { reply, order } = answer('삼성전자 1주 시장가로 사줘', home)
     expect(order).toEqual({ symbol: '005930', side: 'BUY', quantity: 1 })
-    expect(reply.rows).toContainEqual(['지정가', '72,400원 (지금 값)'])
+    expect(reply.rows).toContainEqual(['지정가', '지금 값'])
     expect(reply.note).toContain('지정가')
   })
 

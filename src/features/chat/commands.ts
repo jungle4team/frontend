@@ -281,7 +281,8 @@ function orderAnswer(text: string, view: View, { symbols, choices, family }: Ret
       rows: [
         ['구분', label],
         ['수량', quantity ? `${formatNumber(quantity)}주` : '직접 넣어 주세요'],
-        ['지정가', price ? `${formatNumber(price)}원` : `${formatNumber(quote(symbol).price)}원 (지금 값)`],
+        // 주문 칸에는 실시간 값이 들어갈 수 있어서 여기의 예시 가격을 숫자로 적지 않는다
+        ['지정가', price ? `${formatNumber(price)}원` : '지금 값'],
       ],
       note: market ? '시장가 주문은 아직 없어서 지금 값의 지정가로 채웠어요.' : undefined,
     },

@@ -1,11 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { answer } from '../features/chat/commands'
-import { rememberStockView, showFrame } from './stockView'
+import { orderFill, rememberStockView, setOrderFill, showFrame, stockView } from './stockView'
 import { viewControls } from './viewControls'
 
 afterEach(() => {
   showFrame(undefined)
   vi.unstubAllGlobals()
+})
+
+describe('대화창이 주문 칸을 채울 때', () => {
+  it('두 종목 보기를 풀고, 대화창이 채운 것으로 담는다', () => {
+    rememberStockView({ pair: { symbol: '000660', venue: 'KRX' } })
+    viewControls('home', 'light', () => {}).fill({ symbol: '005930', side: 'BUY', quantity: 1 })
+    expect(stockView().pair).toBeUndefined()
+    expect(orderFill()).toMatchObject({ symbol: '005930', by: 'chat' })
+    setOrderFill(undefined)
+  })
 })
 
 describe('대화창이 읽는 봉 주기', () => {
