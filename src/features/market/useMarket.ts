@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { MarketFeed, type Io, type SocketLike } from './feed'
 import { selectState } from './state'
 import type { Venue } from './types'
@@ -29,8 +29,10 @@ export function useMarket(symbol: string, venue: Venue) {
     () => (shown.want.symbol === symbol && shown.want.venue === venue ? shown : selectState(shown, { symbol, venue })),
     [shown, symbol, venue],
   )
+  const loadOlder = useCallback(() => feed.loadOlder(), [feed])
   return {
     state,
+    loadOlder,
     /** 시세 서버를 만난 적이 있다. 이때는 예시 값을 섞지 않는다 */
     live: state.source !== null,
     reconnect: () => feed.reconnect(),
