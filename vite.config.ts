@@ -1,8 +1,9 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { voiceDevServer } from './dev/voice.ts'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), voiceDevServer()],
   server: {
     port: 5173,
     // 브라우저는 백엔드(Spring)만 부른다. AI 서버는 백엔드가 부른다.

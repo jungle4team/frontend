@@ -1,0 +1,111 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { liveError, startLive } from './live'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+function setup() {
+  vi.useFakeTimers()
+  const ui = { ready: vi.fn(), caption: vi.fn(), command: vi.fn(() => '주봉으로 바꿨어요.'), ended: vi.fn(), blocked: vi.fn() }
+  const track = { stop: vi.fn() }
+  const mic = { getTracks: () => [track], getAudioTracks: () => [track] }
+  const dc = { readyState: 'open', send: vi.fn(), close: vi.fn(), onmessage: vi.fn<(event: { data: string }) => void>() }
+  const emit = (event: object) => dc.onmessage({ data: JSON.stringify(event) })
+  const fetchSession = vi.fn(async () => Response.json({ sdp: 'v=0 answer', limit: 15 }))
+  class Peer extends EventTarget {
+    iceGatheringState = 'complete'
+    localDescription = { sdp: 'v=0 offer' }
+    createOffer() { return this.localDescription }
+    createDataChannel() { return dc }
+    addTrack() {}
+    setLocalDescription() {}
+    setRemoteDescription() {}
+    close() {}
+  }
+  const pause = vi.fn()
+  const setMuted = vi.fn()
+  vi.stubGlobal('Audio', class {
+    pause = pause
+    set muted(value: boolean) { setMuted(value) }
+  })
+  vi.stubGlobal('window', Object.assign(new EventTarget(), { RTCPeerConnection: Peer }))
+  vi.stubGlobal('RTCPeerConnection', Peer)
+  vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => mic } })
+  vi.stubGlobal('fetch', fetchSession)
+  return { track, emit, ui, dc, fetchSession, pause, setMuted }
+}
+
+it('GPT-Live 답변 중 새 발화나 중단 요청이 와도 프론트가 재생을 제어하지 않는다', async () => {
+  const { emit, ui, pause, setMuted } = setup()
+  const call = startLive(ui)
+  await vi.advanceTimersByTimeAsync(0)
+  emit({ type: 'session.started' })
+  emit({ type: 'session.output_transcript.delta', delta: '삼성전자 차트를' })
+  emit({ type: 'session.input_transcript.delta', delta: '잠깐만!' })
+  vi.advanceTimersByTime(500)
+  emit({ type: 'session.input_transcript.delta', delta: '아니, 하이닉스 주봉 보여 줘.' })
+  vi.advanceTimersByTime(1500)
+  expect(ui.command).toHaveBeenCalledWith('아니, 하이닉스 주봉 보여 줘.')
+  expect(setMuted).not.toHaveBeenCalled()
+  expect(pause).not.toHaveBeenCalled()
+  call.stop()
+  expect(pause).toHaveBeenCalledOnce()
+})
+
+it('세션 시작 후 차트 처리 결과를 같은 위임에 전달하고 제한 시간에 마이크를 끈다', async () => {
+  const { track, emit, ui, dc, fetchSession } = setup()
+  startLive(ui)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(fetchSession).toHaveBeenCalledWith('/__jay/voice', expect.objectContaining({ method: 'POST', body: 'v=0 offer' }))
+  emit({ type: 'session.started' })
+  emit({ type: 'session.input_transcript.delta', delta: '주봉으로 바꿔 줘.' })
+  emit({ type: 'session.delegation.created', delegation: { target: 'client', id: 'a' } })
+  vi.advanceTimersByTime(500)
+  expect(ui.command).toHaveBeenCalledWith('주봉으로 바꿔 줘.')
+  expect(JSON.parse(dc.send.mock.calls[0][0])).toMatchObject({
+    type: 'session.commentary.append', delegation_id: 'a', content: '주봉으로 바꿨어요.',
+  })
+  vi.advanceTimersByTime(14500)
+  expect(JSON.parse(dc.send.mock.calls[1][0]).type).toBe('session.close')
+  expect(track.stop).toHaveBeenCalledOnce()
+  expect(ui.ended).toHaveBeenCalledOnce()
+})
+
+it('다시 말해 주세요는 직전 결과만 읽고 차트를 다시 조작하지 않는다', async () => {
+  const { emit, ui, dc, track } = setup()
+  const call = startLive(ui)
+  await vi.advanceTimersByTimeAsync(0)
+  emit({ type: 'session.started' })
+  emit({ type: 'session.input_transcript.delta', delta: '주봉으로 바꿔 줘.' })
+  vi.advanceTimersByTime(1500)
+  emit({ type: 'session.output_transcript.delta', delta: '주봉으로' })
+  emit({ type: 'session.input_transcript.delta', delta: '다시 말해주세요.' })
+  emit({ type: 'session.delegation.created', delegation: { target: 'client', id: 'repeat' } })
+  vi.advanceTimersByTime(500)
+  expect(ui.command).toHaveBeenCalledOnce()
+  expect(JSON.parse(dc.send.mock.calls[1][0])).toMatchObject({ delegation_id: 'repeat', content: '주봉으로 바꿨어요.' })
+  expect(track.stop).not.toHaveBeenCalled()
+  call.stop()
+})
+
+it('마이크 권한 대기 중 취소하면 뒤늦게 허용돼도 세션을 만들지 않는다', async () => {
+  const { track, ui, fetchSession } = setup()
+  const call = startLive(ui)
+  call.stop()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(fetchSession).not.toHaveBeenCalled()
+  expect(track.stop).toHaveBeenCalledOnce()
+})
+
+it('권한 실패 시 필요한 권한만 보여주고 연결을 닫는다', async () => {
+  const { ui, emit, track } = setup()
+  const error = { code: 'missing_scope', message: 'account details: missing api.responses.write.' }
+  expect(liveError(error)).toBe('OpenAI 키·프로젝트 권한 부족 · api.responses.write')
+  startLive(ui)
+  await vi.advanceTimersByTimeAsync(0)
+  emit({ type: 'error', error })
+  expect(ui.ended).toHaveBeenCalledWith(liveError(error))
+  expect(track.stop).toHaveBeenCalledOnce()
+})
