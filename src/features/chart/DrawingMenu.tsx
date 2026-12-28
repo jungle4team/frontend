@@ -1,6 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { Icon } from '../../shared/ui/Icon'
 import { ACTION_ICONS, TOOL_ICONS } from './drawIcons'
+import { fitMenu } from './fitMenu'
 import { DRAW_TOOLS } from './types'
 import type { Drawer } from './useDrawing'
 import './DrawingMenu.css'
@@ -33,17 +34,9 @@ export function DrawingMenu({ drawing }: { drawing: Drawer }) {
     box.current.querySelector('summary')!.focus()
   }
 
-  // 목록이 넓어서, 열 때 차트 칸 밖으로 잘리지 않게 자리를 맞춘다
-  function fit() {
-    if (!box.current?.open) return
-    const menu = box.current.querySelector<HTMLElement>('.draw-list')!
-    const area = (box.current.closest('section') ?? document.body).getBoundingClientRect()
-    menu.style.translate = ''
-    menu.style.maxWidth = `${area.width - 16}px`
-    const { left, right, top } = menu.getBoundingClientRect()
-    const shift = left < area.left + 8 ? area.left + 8 - left : right > area.right - 8 ? area.right - 8 - right : 0
-    menu.style.translate = shift ? `${shift}px 0` : ''
-    menu.style.maxHeight = `${Math.max(160, area.bottom - top - 8)}px`
+  // 열 때 차트 칸 밖으로 잘리지 않게 자리를 맞춘다
+  const fit = () => {
+    if (box.current?.open) fitMenu(box.current.querySelector<HTMLElement>('.draw-list')!)
   }
 
   return (

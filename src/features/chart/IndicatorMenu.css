@@ -95,18 +95,10 @@
   background: var(--well);
 }
 
-/* 주문서가 아래로 내려가는 폭부터는 차트 칸 높이가 고정이라 그 안에 들어가게 낮춘다 */
-@media (max-width: 68rem) {
-  .indicators-menu {
-    max-height: 27rem;
-  }
-}
-
-/* 좁은 화면에서는 왼쪽에 맞추고 차트 칸 안에 들어가게 낮춘다 */
+/* 좁은 화면에서는 왼쪽에 맞춘다. 높이와 남는 넘침은 열 때 fitMenu가 맞춘다 */
 @media (max-width: 48rem) {
   .indicators-menu {
     right: auto;
     left: 0;
-    max-height: 19rem;
   }
 }
