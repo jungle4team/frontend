@@ -4,28 +4,15 @@ React, TypeScript, Vite. 차트는 캔버스로 직접 그린다. 담당: 명준
 
 ## 음성 차트 시연
 
-`feat/voice-chart` 브랜치에서 GPT-Live로 종목, 봉 주기, 보조지표를 바꿔 볼 수 있습니다. **프론트만 실행하면 됩니다.** Spring, FastAPI, 별도 시세 서버가 없어도 예시 차트가 열립니다. 이때 상단에 ‘서버 연결 안 됨’이 표시될 수 있습니다.
+`feat/voice-chart` 브랜치에서 GPT-Live로 종목, 봉 주기, 보조지표를 바꿔 볼 수 있습니다. 음성 시연에는 프론트와 AI 서버가 필요합니다. Spring과 시세 서버 없이도 예시 차트가 열립니다.
 
 ### 처음 실행할 때
 
-Node.js 22.12 이상과 마이크가 있는 Chrome 또는 Edge를 권장합니다. 인터넷 연결과 GPT-Live를 사용할 수 있는 개인 OpenAI API 키가 필요합니다.
+Node.js 22.12 이상과 마이크가 있는 Chrome 또는 Edge를 권장합니다.
 
-1. 아래 명령으로 시연 브랜치를 받습니다. 이미 저장소가 있다면 프론트 폴더에서 `git fetch origin` 후 `git switch feat/voice-chart`로 전환합니다.
-
-   ```bash
-   git clone --branch feat/voice-chart --single-branch https://github.com/jungle4team/frontend.git frontend-voice
-   cd frontend-voice
-   ```
-
-2. `npm ci`로 패키지를 설치합니다. [`.env.example`](.env.example)을 같은 폴더에 `.env.local`로 복사합니다. 기존 파일이 있다면 필요한 항목만 추가하세요.
-
-   | 환경 | 처음 복사할 때 쓰는 명령 |
-   | --- | --- |
-   | PowerShell | `Copy-Item .env.example .env.local` |
-   | macOS, Linux, Git Bash | `cp .env.example .env.local` |
-
-3. `.env.local`의 `OPENAI_API_KEY=` 뒤에 본인 키를 입력하고 저장합니다. 키에 `VITE_` 접두사를 붙이거나 키가 들어 있는 파일을 공유하지 마세요. 기존 Voice Lab 설정을 재사용할 때만 `JAY_VOICE_ENV`를 지정하세요. 지정한 파일의 설정이 우선합니다.
-4. `npm run dev`를 실행하고 터미널에 표시된 로컬 주소(기본 [localhost:5173](http://localhost:5173))를 엽니다. 환경 설정을 바꾼 뒤에는 개발 서버를 다시 시작하세요. 음성 기능은 로컬 개발 서버에서만 동작합니다.
+1. AI 저장소에서 .env.example을 참고해 .env에 GPT-Live 사용 권한이 있는 OPENAI_API_KEY를 설정합니다. 기존 .env는 유지하고 필요한 항목만 추가하세요. 이전 프론트의 .env.local 및 JAY_VOICE_ENV는 음성 설정에 사용하지 않습니다.
+2. AI 저장소에서 `docker compose up --build`로 FastAPI를 실행합니다. 로컬 기본 주소는 http://127.0.0.1:8000입니다.
+3. 프론트 저장소에서 `npm ci` 후 `npm run dev`로 실행하고 http://localhost:5173을 엽니다. AI 포트가 다르면 실행 전에 VOICE_AI_TARGET 환경 변수를 설정하세요.
 
 ### 시연 순서
 
@@ -37,13 +24,13 @@ Node.js 22.12 이상과 마이크가 있는 Chrome 또는 Edge를 권장합니�
 | “일봉으로 바꾸고 120일선 추가해 줘.” | 같은 종목의 일봉에 이동평균선 추가 |
 | “다시 말해 줘.” | 차트를 바꾸지 않고 직전 처리 결과 다시 안내 |
 
-**종료** 또는 Esc로 마이크를 끕니다. 기본 제한은 120초이며 `MAX_SESSION_SECONDS`로 15~120초 내에서 설정할 수 있습니다. 처리한 명령과 결과는 브라우저의 대화 기록에 남습니다. 음성 시연에서는 주문과 계좌 조회를 지원하지 않습니다.
+**종료** 또는 Esc로 마이크를 끕니다. 기본 제한은 120초이며 AI 서버의 `MAX_SESSION_SECONDS`로 15~120초 내에서 설정할 수 있습니다. 처리한 명령과 결과는 브라우저의 대화 기록에 남습니다. 음성 시연에서는 주문과 계좌 조회를 지원하지 않습니다.
 
 연결할 때 `missing_scope`가 뜨면 키와 프로젝트의 Live 요청 권한을 확인하세요. `api.responses.write`가 표시되면 Responses 쓰기 권한도 확인하세요.
 
 ### 동작 방식
 
-Vite 개발 서버가 `/__jay/voice`에서 API 키로 WebRTC 세션을 생성합니다. 브라우저는 GPT-Live의 전사 조각과 위임을 모아 기존 차트 명령을 실행하고 결과를 전달합니다. 대화 중 끼어들면 GPT-Live가 발화를 멈출 시점을 판단합니다. 프론트는 “잠깐”이라는 전사를 받으면 대기 중인 차트 요청만 취소하고, “삼전 말고 하닉”처럼 정정하면 뒤에 말한 종목을 우선합니다.
+Vite가 음성 시연 경로만 FastAPI에 중계합니다. 브라우저는 /__jay/voice에서 연결 설정을 교환한 뒤 GPT-Live와 WebRTC로 직접 음성을 주고받습니다. 전사 조각과 위임 이벤트는 /__jay/voice/events WebSocket으로 AI 서버에 전달합니다. AI 서버는 실시간 자막을 보내고 확정된 문장을 오케스트레이터로 전달합니다. 브라우저는 `update_chart` 동작만 검증해 차트에 반영하고 결과를 GPT-Live에 전달합니다. GPT-Live와 별도로 AI 서버의 `OPENAI_MODEL` 호출에도 비용이 발생할 수 있습니다. “다시 말해 줘”는 모델에 명령을 다시 보내지 않고 직전 결과를 읽습니다. “잠깐”은 실행 대기 중인 요청을 취소합니다.
 
 ## 일반 개발
 
@@ -86,7 +73,7 @@ MARKET_WS_TARGET=ws://127.0.0.1:18080 npm run dev       # PowerShell: $env:MARKE
 ## 규칙
 
 - `shared`는 `features`를 가져오지 않고, `features`는 `pages`를 가져오지 않는다.
-- `/api`로 시작하는 요청은 개발할 때 `localhost:8080`(backend)으로 넘어간다. AI 서버는 직접 부르지 않는다.
+- `/api`로 시작하는 요청은 개발할 때 `localhost:8080`(backend)으로 넘어간다. 로컬 음성 시연 경로만 Vite가 AI 서버에 직접 중계한다.
 - 로그인 상태는 `features/auth/session`의 `useSession()`으로 읽는다. 바꾸는 요청에는 `me.csrfToken`을 `X-CSRF-TOKEN`으로 보내고, 토큰은 저장하지 않는다. 서버가 답하지 않으면(백엔드 없이 띄웠을 때) 로그인 없이 화면을 연다.
 
 ## 협업 기준
