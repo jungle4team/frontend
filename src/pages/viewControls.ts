@@ -5,7 +5,7 @@ import { watchList } from '../features/stock/watch'
 import type { ThemeMode } from '../shared/ui/theme'
 import { accountTab, rememberAccountTab } from './accountView'
 import { goPage, pageFromHash, type TabId } from './routes'
-import { rememberStockView, stockView } from './stockView'
+import { rememberStockView, shownFrame, stockView } from './stockView'
 
 export function viewControls(lastTab: TabId, theme: ThemeMode, setTheme: (theme: ThemeMode) => void): Controls {
   return {
@@ -18,7 +18,9 @@ export function viewControls(lastTab: TabId, theme: ThemeMode, setTheme: (theme:
         under: screen === 'stock' ? lastTab : screen,
         accountTab: accountTab(),
         symbol: stockView().symbol,
-        frame: stockView().frame ?? 'day',
+        // 화면에 보이는 주기를 읽는다. 창이 닫혀 있고 고른 적이 없으면 실시간 기본값인 1분으로 본다.
+        // 일봉으로 보면 "일봉으로 바꿔줘"를 바꿀 것이 없다고 여겨 1분봉이 남는다
+        frame: shownFrame() ?? stockView().frame ?? '1m',
         chart: loadSettings(),
         theme,
         watch: watchList.get(),

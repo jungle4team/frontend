@@ -32,6 +32,15 @@ const remembered = createStore<StockView>(() => ({ symbol: STOCKS[0].symbol, ven
 export const stockView = remembered.get
 export const subscribeStockView = remembered.subscribe
 
+/** 상세 창이 지금 실제로 보여 주는 봉 주기. 안 골랐을 때의 값은 시세가 오는지에 달려 창만 안다. 창이 없으면 undefined */
+let shown: StockView['frame']
+
+export const shownFrame = () => shown
+
+export function showFrame(frame: StockView['frame']) {
+  shown = frame
+}
+
 export function rememberStockView(next: Partial<StockView>) {
   remembered.set({ ...remembered.get(), ...next })
 }

@@ -22,7 +22,7 @@ import { Watchlist } from '../features/stock/Watchlist'
 import { Segmented } from '../shared/ui/Segmented'
 import { useIsDark } from '../shared/ui/theme'
 import './StockPage.css'
-import { orderFill, rememberStockView, setOrderFill, stockView, subscribeStockView, type StockView } from './stockView'
+import { orderFill, rememberStockView, setOrderFill, showFrame, stockView, subscribeStockView, type StockView } from './stockView'
 
 const FRAMES = [
   { value: 'day', label: '일' },
@@ -61,6 +61,10 @@ export function StockPage() {
   useEffect(() => recordView(view.symbol), [view.symbol])
   const frame = live ? (view.frame ?? '1m') : view.frame && !isIntraday(view.frame) ? view.frame : 'day'
   const minute = isIntraday(frame)
+  useEffect(() => {
+    showFrame(frame)
+    return () => showFrame(undefined)
+  }, [frame])
   const daily = useMemo(() => dailyBars(view.symbol), [view.symbol])
   const bars = useMemo(() => (minute ? [] : aggregate(daily, frame)), [daily, frame, minute])
   const sampleBook = useMemo(() => orderBook(view.symbol), [view.symbol])
