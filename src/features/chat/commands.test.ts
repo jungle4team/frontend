@@ -165,6 +165,35 @@ describe('주문 칸 채우기', () => {
     expect(reply.text).toContain('채우지 않았어요')
   })
 
+  // 주문 뒤에 값, 수량, 종목을 고치는 말이 붙으면 앞 주문만 채우지 않는다
+  it.each([
+    '삼성전자 1주 매수해줘 가격은 7만원으로 해줘',
+    '삼성전자 1주 매수해줘 삼성전자 지정가 7만원으로 바꿔줘',
+    '삼성전자 1주 팔아줘 아니 하이닉스로 바꿔줘',
+    '삼성전자 1주 팔아줘 하이닉스로 바꿔줘',
+    '삼성전자 1주 사줘 종목은 하이닉스로 해줘',
+    '삼성전자 1주 사줘 그리고 수량은 두 주로 바꿔줘',
+    '삼성전자 1주 사줘 그리고 70000으로 해줘',
+    '삼성전자 1주 사줘 그리고 7만원으로 보여줘',
+  ])('"%s"는 고친 말을 흘려듣고 채우지 않는다', (said) => {
+    for (const view of [home, stock]) {
+      const { reply, order } = respond(said, view)
+      expect(order).toBeUndefined()
+      expect(reply.failed).toBe(true)
+      expect(reply.text).toContain('채우지 않았어요')
+    }
+  })
+
+  it.each([
+    '삼성전자 1주 사줘 그리고 일봉으로 바꿔줘',
+    '삼성전자 1주 사줘 그리고 20일선 넣어줘',
+    '삼성전자 1주 사줘 그리고 하이닉스 얼마야',
+    '삼성전자 1주 사줘 그리고 어두운 화면으로 바꿔줘',
+    '삼성전자 1주 사줘 그리고 005930 보여줘',
+  ])('"%s"는 뒤의 말이 화면 일이라 앞 주문을 채운다', (said) => {
+    expect(respond(said, home).order).toEqual({ symbol: '005930', side: 'BUY', quantity: 1 })
+  })
+
   it('뒤에 붙은 값은 함께 읽는다', () => {
     expect(respond('삼성전자 1주 팔아줘 7만원에', home).order).toEqual({ symbol: '005930', side: 'SELL', quantity: 1, price: 70_000 })
   })

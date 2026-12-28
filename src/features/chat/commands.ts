@@ -437,6 +437,16 @@ export function steps(text: string) {
 // 주문 뒤에 남은 말이 따로 시키는 일인지 본다. "사줘 7만원 되면", "팔아줘 내일"처럼 조건이나 예약이면 지금 값으로 채우면 안 된다
 const LATER = /(되|하|오|가|지|으|르|리|원이)면(?!서)|이하|이상|때(?!문)|내일|모레|예약|나중|아침|점심|저녁|장\s*(열|시작|마감)/
 const ASKING = /(줘|주세요|줄래|주라|얼마야|얼마예요|어때|뭐야)(요)?[.!?~]*$/
+// 주문 뒤의 말은 화면을 바꾸거나 값을 묻는 말일 때만 따로 시키는 일로 본다. "가격은 7만원으로 해줘",
+// "아니 하이닉스로 바꿔줘"처럼 값, 수량, 종목을 고치는 말일 수 있으면 앞 주문만 채우면 안 된다
+const VIEWING = /보여|열어|띄워|알려|닫아|켜|꺼|빼|지워|얼마|어때|뭐야|다크|어두운|라이트|밝은|흰\s*화면|검은\s*화면|일봉|주봉|월봉|날봉|일\s*선|지표|이평|이동\s*평균|rsi|macd|볼린저|볼밴|거래량|일목|구름대|스토캐|매물대|obv|관심\s*종목/i
+const FIXING = /아니|말고|대신|정정|잘못|취소|지정가|시장가|현재가|지금\s*값|가격은|값은|수량|[만천백]\s*원|\d\s*(원|만|천|백)|\d{4,}|(\d|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*주(?![봉식가말차일간문])/
+
+// 종목 코드는 값이나 수량으로 읽히지 않게 빼고 본다
+function viewOnly(part: string) {
+  const bare = findStocks(part, true).symbols.reduce(withoutStock, part)
+  return VIEWING.test(part) && !FIXING.test(bare)
+}
 
 // 주문 앞의 말이 화면만 바꾸는 말인지. 주문 말에 종목이 없으면, 앞에서 부른 종목이 채우려는 그 종목 하나여야 한다
 function sureBefore(parts: string[], symbol: string, named: boolean) {
@@ -469,7 +479,7 @@ export function respond(text: string, view: View): Answer {
     const after = list.slice(i + 1)
     const apart = (next: string) => {
       const then = answer(next, now)
-      return ASKING.test(next) && !then.reply.failed && !then.order
+      return ASKING.test(next) && viewOnly(next) && !then.reply.failed && !then.order
     }
     // 뒤에 남은 말이 따로 시키는 일이 아니면 주문의 조건이나 값일 수 있다. 앞의 말에 값이나 모르는 말이 있어도 마찬가지다.
     // 이럴 때는 문장 전체를 한 번에 읽어, 다 알아들을 때만 채우거나 되묻는다. 되묻는 단추에서 조건이 빠지면 안 된다
