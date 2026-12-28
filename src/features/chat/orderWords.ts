@@ -38,16 +38,24 @@ function readPrice(text: string): { price: number; length: number } | undefined 
 }
 
 const because = (text: string) => {
+  if (/\||\d[-–]\d/.test(text)) return '수량과 값은 범위 말고 하나로 말해 주세요.'
   if (/면|이하|이상|때/.test(text)) return '조건을 건 주문은 아직 없어요.'
   if (/내일|모레|예약|나중|아침|장(열|시작|마감)/.test(text)) return '예약 주문은 아직 없어요.'
   if (/어치/.test(text)) return '금액으로는 채우지 못해요. 몇 주인지 말해 주세요.'
   return '다 알아듣지 못했어요. "삼성전자 1주 7만원에 사줘"처럼 말해 주세요.'
 }
 
-/** 말에서 띄어쓰기와 문장 부호를 없앤 꼴. 1.5의 점은 남겨야 15로 읽지 않는다 */
+/**
+ * 말에서 띄어쓰기와 문장 부호를 없앤 꼴. 1.5의 점은 남겨야 15로 읽지 않는다.
+ * "1~2주", "1,2주"처럼 붙이면 다른 수가 되는 자리에는 |를 남겨 읽지 못하게 한다.
+ * 쉼표는 72,400 같은 천 단위만 지우고, 005930 같은 종목 코드 뒤의 띄어쓰기는 그냥 지운다
+ */
 export const squeeze = (text: string) =>
   text
     .toLowerCase()
+    .replace(/(?<=\d),(?=\d{3}(?!\d))/g, '')
+    .replace(/(?<=[\d만천백원주한두세네])\s*[~～∼〜]+\s*(?=[\d한두세네다여일아열])/g, '|')
+    .replace(/(?<=\d)(?<!(?<!\d)\d{6})(?!\.\d)[\s,.!?…]+(?=\d)/g, '|')
     .replace(/[\s,!?~…]+/g, '')
     .replace(/(?<!\d)\.|\.(?!\d)/g, '')
 

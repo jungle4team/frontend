@@ -386,6 +386,10 @@ export function steps(text: string) {
   return list.length > 1 && list.length < 6 ? list : [text]
 }
 
+// 주문 뒤에 남은 말이 따로 시키는 일인지 본다. "사줘 7만원 되면", "팔아줘 내일"처럼 조건이나 예약이면 지금 값으로 채우면 안 된다
+const LATER = /(되|하|오|가|지|으|르|리|원이)면(?!서)|이하|이상|때(?!문)|내일|모레|예약|나중|아침|점심|저녁|장\s*(열|시작|마감)/
+const ASKING = /(줘|주세요|줄래|주라|얼마야|얼마예요|어때|뭐야)(요)?[.!?~]*$/
+
 /** 두 가지 이상이면 차례로 처리하고, 앞의 것이 안 되면 뒤의 것은 하지 않는다 */
 export function respond(text: string, view: View): Answer {
   const list = steps(text)
@@ -405,6 +409,13 @@ export function respond(text: string, view: View): Answer {
       said.push(`그래서 "${list.slice(i + 1).join(', ')}"는 하지 않았어요.`)
       break
     }
+    // 뒤에 남은 말이 따로 시키는 일이 아니면 주문의 조건이나 값일 수 있다. 문장 전체를 한 번에 읽어, 다 알아들을 때만 채운다
+    const after = list.slice(i + 1)
+    const apart = (next: string) => {
+      const then = answer(next, now)
+      return ASKING.test(next) && !then.reply.failed && !then.order
+    }
+    if (result.order && (LATER.test(text) || !after.every(apart))) return answer(text, view)
     // 채운 주문 칸은 뒤의 말에 가려지거나 다른 종목으로 바뀌면 안 된다
     if (result.order && i < list.length - 1) {
       said.push(`채운 주문 칸을 그대로 두려고 "${list.slice(i + 1).join(', ')}"는 하지 않았어요.`)

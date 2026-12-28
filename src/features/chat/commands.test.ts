@@ -43,6 +43,8 @@ describe('주문 칸 채우기', () => {
     ['나 삼성전자 한 주만 더 사고 싶어', { symbol: '005930', side: 'BUY', quantity: 1 }],
     ['10주 매수해', { symbol: '005930', side: 'BUY', quantity: 10 }],
     ['삼성전자 1주 사 줄 수 있어?', { symbol: '005930', side: 'BUY', quantity: 1 }],
+    ['삼성전자 1,000주 사줘~', { symbol: '005930', side: 'BUY', quantity: 1000 }],
+    ['005930 1주 7만원에 사줘', { symbol: '005930', side: 'BUY', quantity: 1, price: 70_000 }],
     ['삼성전자 2주 더 매도해 줘.', { symbol: '005930', side: 'SELL', quantity: 2 }],
     ['이거 지정가 70000원 5주 사줘', { symbol: '005930', side: 'BUY', quantity: 5, price: 70_000 }],
   ])('"%s"는 주문 칸을 채우고 직접 누르라고 알린다', (said, order) => {
@@ -63,6 +65,13 @@ describe('주문 칸 채우기', () => {
     '삼성전자 1주 1000원 싸게 사줘',
     '삼성전자 1.5주 사줘',
     '삼성전자 1주 2주 사줘',
+    '삼성전자 1~2주 사줘',
+    '삼성전자 1,2주 사줘',
+    '삼성전자 1 2주 사줘',
+    '삼성전자 1... 2주 사줘',
+    '삼성전자 1-2주 사줘',
+    '삼성전자 1주 7~8만원에 사줘',
+    '삼성전자 1주 7만~8만원에 사줘',
     '삼성전자 1주 사지 말고 팔아줘',
     '삼성전자 1주 사 주지 마',
     '삼성전자우 1주 사줘',
@@ -103,6 +112,26 @@ describe('주문 칸 채우기', () => {
     expect(result.order).toMatchObject({ symbol: '005930' })
     expect(result.change).toEqual({ screen: 'stock', symbol: '005930' })
     expect(result.reply.text).toContain('하지 않았어요')
+  })
+
+  // 문장이 둘로 나뉘어도 뒤의 조건이나 예약을 흘려듣고 지금 값으로 채우지 않는다
+  it.each([
+    '삼성전자 1주 매수해줘 7만원 되면',
+    '삼성전자 3주 팔아줘 내일',
+    '삼성전자 1주 매수해줘 장 시작하면',
+    '삼성전자 7만원 되면 알려줘 그리고 1주 사줘',
+    '삼성전자 1주 매수해줘 현재가 7만원 되면 알려줘',
+    '하이닉스 보여주고 1주 사줘 그리고 내일',
+    '삼성전자 1주 팔아줘 그리고 2주 더 팔아줘',
+  ])('"%s"는 나뉘어도 주문 칸을 채우지 않는다', (said) => {
+    const { reply, order } = respond(said, stock)
+    expect(order).toBeUndefined()
+    expect(reply.failed).toBe(true)
+    expect(reply.text).toContain('채우지 않았어요')
+  })
+
+  it('뒤에 붙은 값은 함께 읽는다', () => {
+    expect(respond('삼성전자 1주 팔아줘 7만원에', home).order).toEqual({ symbol: '005930', side: 'SELL', quantity: 1, price: 70_000 })
   })
 
   it('앞의 말을 한 뒤에 채운다', () => {
