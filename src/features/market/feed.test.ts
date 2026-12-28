@@ -143,4 +143,31 @@ describe('MarketFeed', () => {
     t.feed.retryHistory()
     expect(t.sockets[0].sent.at(-1)).toEqual({ type: 'history', before: '12:30' })
   })
+
+  it('앞의 분봉은 첫 묶음이 온 뒤에 한 번씩 청하고, 앞이 더 없으면 그만둔다', () => {
+    const t = setup()
+    const candle = (start: string) => ({ start, open: 1, high: 1, low: 1, close: 1, volume: 1, state: 'CONFIRMED' })
+    const asked = () => t.sockets[0].sent.filter((m) => (m as { type: string }).type === 'history')
+    t.feed.start()
+    t.push('connected')
+    t.push('subscribed', {}, 'KRX')
+    // 첫 묶음이 오기 전에 온 실시간 봉만으로는 청하지 않는다
+    t.push('candle', { candle: candle('12:30:00') }, 'KRX')
+    t.feed.loadOlder()
+    expect(asked()).toEqual([])
+
+    t.push('history', { candles: [candle('12:29:00')] }, 'KRX')
+    t.feed.loadOlder()
+    t.feed.loadOlder()
+    expect(asked()).toEqual([{ type: 'history', before: '12:29' }])
+
+    t.push('history', { candles: [candle('12:28:00')] }, 'KRX')
+    t.feed.loadOlder()
+    t.push('history', { candles: [] }, 'KRX')
+    t.feed.loadOlder()
+    expect(asked()).toEqual([
+      { type: 'history', before: '12:29' },
+      { type: 'history', before: '12:28' },
+    ])
+  })
 })

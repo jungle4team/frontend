@@ -16,8 +16,7 @@ export function viewControls(lastTab: TabId, theme: ThemeMode, setTheme: (theme:
         under: screen === 'stock' ? lastTab : screen,
         accountTab: accountTab(),
         symbol: stockView().symbol,
-        // 대화창은 일·주·월만 안다
-        frame: ((frame) => (frame && frame !== '1m' ? frame : 'day'))(stockView().frame),
+        frame: stockView().frame ?? 'day',
         chart: loadSettings(),
         theme,
         watch: watchList.get(),

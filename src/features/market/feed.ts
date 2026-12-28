@@ -87,7 +87,20 @@ export class MarketFeed {
 
   /** 지난 분봉을 못 받았을 때. 가진 것보다 앞의 봉을 다시 청한다 */
   retryHistory() {
-    this.publish({ ...this.state, historyFailed: false })
+    this.publish({ ...this.state, historyFailed: false, older: this.state.older === 'wait' ? 'wait' : 'loading' })
+    this.askHistory()
+  }
+
+  /** 가진 것보다 앞의 분봉을 한 묶음 더 청한다. 답이 오기 전이나 더 없을 때는 아무것도 하지 않는다 */
+  loadOlder() {
+    const { link, older, historyFailed, candles } = this.state
+    if (link !== 'open' || older !== 'idle' || historyFailed || !candles.length) return
+    // 화면에 알릴 것은 없어서 상태만 바꿔 둔다
+    this.state = { ...this.state, older: 'loading' }
+    this.askHistory()
+  }
+
+  private askHistory() {
     this.send({ type: 'history', before: this.state.candles[0]?.start.slice(0, 5) ?? '23:59' })
   }
 
