@@ -46,6 +46,9 @@ export type Item = Rect & {
   frame?: string
 }
 
+/** 차트나 호가가 지금 보는 종목을 따라간다 */
+export const follows = (item: Item) => (item.type === 'chart' || item.type === 'book') && !item.symbol
+
 export const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 
 const byPosition = (a: Rect, b: Rect) => a.y - b.y || a.x - b.x

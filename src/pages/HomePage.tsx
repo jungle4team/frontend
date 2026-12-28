@@ -8,6 +8,8 @@ import { RankTable } from '../features/screener/RankTable'
 import { SectorList } from '../features/screener/SectorList'
 import { StockList, type StockLine } from '../features/stock/StockList'
 import { recentList, toggled, useList, watchList } from '../features/stock/watch'
+import { follows } from '../features/workspace/layout'
+import { getTabs, homeTab, openPicked, setTabs, useTabs } from '../features/workspace/tabs'
 import { changeClass, formatSigned } from '../shared/format'
 import { Segmented } from '../shared/ui/Segmented'
 import './HomePage.css'
@@ -29,10 +31,15 @@ export function HomePage() {
   const recent = useList(recentList)
   const [mine, setMine] = useState<(typeof MINE)[number]['value']>('watch')
   const [sector, setSector] = useState<string | null>(null)
+  const tabs = useTabs()
 
   const open = (symbol: string) => {
     rememberStockView({ symbol })
-    goPage('stock')
+    const tab = homeTab(getTabs())
+    if (!tab) return goPage('stock')
+    setTabs({ ...getTabs(), current: tab.id })
+    openPicked()
+    goPage('my')
   }
   const toggle = (symbol: string) => watchList.set(toggled(watchList.get(), symbol))
   const line = (row: Row, note: ReactNode): StockLine => ({ ...row, note })
@@ -105,6 +112,24 @@ export function HomePage() {
           mine={mineSymbols}
           onToggle={toggle}
           onOpen={open}
+          tools={
+            tabs.list.length > 0 && (
+              <label className="rank-open">
+                종목을 누르면
+                <select aria-label="홈에서 종목을 누르면 열 화면" value={homeTab(tabs)?.id ?? ''} onChange={(event) => setTabs({ ...tabs, home: Number(event.target.value) || undefined })}>
+                  <option value="">상세 창</option>
+                  {tabs.list.map((tab) => {
+                    const able = tab.items.some(follows)
+                    return (
+                      <option key={tab.id} value={tab.id} disabled={!able}>
+                        {tab.name} 탭{able ? '' : ' (종목 블록 없음)'}
+                      </option>
+                    )
+                  })}
+                </select>
+              </label>
+            )
+          }
         />
       </div>
       <div className="home-side">
