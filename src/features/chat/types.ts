@@ -32,7 +32,15 @@ export type Action = { label: string } & (
 
 export type Row = [label: string, value: string, tone?: 'up' | 'dn' | '']
 
-export type Reply = { text: string; rows?: Row[]; note?: string; actions?: Action[]; failed?: boolean }
+export type Reply = {
+  text: string
+  rows?: Row[]
+  note?: string
+  actions?: Action[]
+  failed?: boolean
+  /** 실계좌 값이 담긴 답. 브라우저에 저장하지 않는다 */
+  personal?: boolean
+}
 
 export type Message = Reply & { me?: boolean }
 

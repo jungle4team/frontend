@@ -174,10 +174,10 @@ function priceAnswer(view: View, symbols: string[]): Answer {
 }
 
 // 실제 계좌를 아직 읽을 수 없으면 지어낸 값을 말하지 않는다
-function knownAccount(view: View): { data: Balance; note: string } | { reply: Reply } {
+function knownAccount(view: View): { data: Balance; note: string; personal?: boolean } | { reply: Reply } {
   const account = view.account ?? { kind: 'sample' as const }
   if (account.kind === 'sample') return { data: balance(), note: MOCK }
-  if (account.kind === 'live') return { data: account.balance, note: `실계좌 ${timeText(account.balance.fetchedAt)} 기준이에요.` }
+  if (account.kind === 'live') return { data: account.balance, note: `실계좌 ${timeText(account.balance.fetchedAt)} 기준이에요.`, personal: true }
   if (account.kind === 'unlinked') {
     return { reply: { text: 'KIS API를 연결하면 알려드릴 수 있어요.', actions: [{ label: '연결하기', kind: 'apply', change: { screen: 'mypage' } }] } }
   }
@@ -191,7 +191,7 @@ function holdingAnswer(view: View, symbol: string): Answer {
   if ('reply' in known) return { reply: known.reply }
   const holding = known.data.holdings.find((item) => item.symbol === symbol)
   const actions = view.screen === 'stock' && view.symbol === symbol ? undefined : [openStock('상세 창 열기', symbol)]
-  if (!holding) return say(`${josa(name, '은')} 갖고 있지 않아요.`, { actions, note: known.note })
+  if (!holding) return say(`${josa(name, '은')} 갖고 있지 않아요.`, { actions, note: known.note, personal: known.personal })
   return say(`${josa(name, '을')} ${formatNumber(holding.quantity)}주 갖고 있어요.`, {
     rows: [
       ['평균 단가', `${formatNumber(holding.averagePriceKrw)}원`],
@@ -199,6 +199,7 @@ function holdingAnswer(view: View, symbol: string): Answer {
       ['수익률', `${formatSigned(holding.returnPct, 2)}%`, changeClass(holding.returnPct)],
     ],
     note: known.note,
+    personal: known.personal,
     actions,
   })
 }
@@ -213,11 +214,12 @@ function accountAnswer(text: string, view: View): Answer | undefined {
   const there = view.screen === 'account' && view.accountTab === 'balance'
   const balanceTab: Partial<View> = { screen: 'account', accountTab: 'balance' }
   if (!CASH.test(text) && !HOLDINGS.test(text) && !TOTAL.test(text)) return
+  const known = knownAccount(view)
+  const personal = 'reply' in known ? undefined : known.personal
   const answer = (reply: Reply): Answer => ({
-    reply: { ...reply, actions: reply.actions ?? (show || there ? undefined : [{ label: '내 계좌 보기', kind: 'apply', change: balanceTab }]) },
+    reply: { ...reply, personal, actions: reply.actions ?? (show || there ? undefined : [{ label: '내 계좌 보기', kind: 'apply', change: balanceTab }]) },
     change: show && !there ? balanceTab : undefined,
   })
-  const known = knownAccount(view)
   if ('reply' in known) return answer(known.reply)
   const { data: account, note } = known
 
@@ -385,8 +387,11 @@ export function respond(text: string, view: View): Answer {
   let change: Partial<View> = {}
   let result!: Answer
   const said: string[] = []
+  // 앞의 말이 실계좌를 답했으면 합친 답도 저장하지 않는다
+  let personal = false
   for (const [i, part] of list.entries()) {
     result = answer(part, now)
+    personal ||= !!result.reply.personal
     if (result.back) return result
     change = { ...change, ...result.change }
     now = { ...now, ...result.change }
@@ -397,7 +402,7 @@ export function respond(text: string, view: View): Answer {
       break
     }
   }
-  return { ...result, reply: { ...result.reply, text: said.join('\n') }, change }
+  return { ...result, reply: { ...result.reply, text: said.join('\n'), personal: personal || undefined }, change }
 }
 
 /** 바꾸려는 값 가운데 지금과 다른 것만. 다를 것이 없으면 undefined */

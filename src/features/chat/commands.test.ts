@@ -164,6 +164,13 @@ describe('실제 계좌', () => {
     expect(reply.note).toBe('실계좌 14:00 기준이에요.')
   })
 
+  it('실계좌 값이 담긴 답은 저장하지 않게 표시한다', () => {
+    const live = as({ kind: 'live', balance: data, orders: [] })
+    for (const said of ['내 총자산 얼마야', '예수금 얼마야', '보유 종목 알려줘', '삼성전자 갖고 있어?']) expect(answer(said, live).reply.personal).toBe(true)
+    expect(respond('총자산 얼마야 그리고 어두운 화면으로 바꿔줘', live).reply.personal).toBe(true)
+    expect(answer('내 총자산 얼마야', home).reply.personal).toBeUndefined()
+  })
+
   it('실계좌에 없는 종목은 예시 계좌에 있어도 없다고 한다', () => {
     const { reply } = answer('삼성전자 갖고 있어?', as({ kind: 'live', balance: data, orders: [] }))
     expect(reply.text).toContain('갖고 있지 않아요')

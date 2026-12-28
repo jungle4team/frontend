@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { accountErrorText, fetchAccount, holdingsOf } from './live'
+import { accountErrorText, fetchAccount, fetchAccountOf, holdingsOf } from './live'
 import { balance, todayOrders } from './mock'
 
 type Reply = [status: number, body: unknown]
@@ -40,6 +40,11 @@ describe('fetchAccount', () => {
     expect(await fetchAccount()).toMatchObject({ kind: 'live', orders: null })
   })
 
+  it('오늘 주문만 401이어도 로그인이 끝난 것으로 본다', async () => {
+    serve({ '/api/accounts': LINKED, '/api/accounts/42/balance': BALANCE, '/api/accounts/42/orders/today': error(401, 'UNAUTHORIZED') })
+    expect(await fetchAccount()).toBe('signed-out')
+  })
+
   it('잔고가 실패하면 예시 값 대신 까닭을 돌려준다', async () => {
     serve({ '/api/accounts': LINKED, '/api/accounts/42/balance': error(403, 'KIS_AUTH_FAILED') })
     expect(await fetchAccount()).toEqual({ kind: 'failed', text: accountErrorText({ status: 403, code: 'KIS_AUTH_FAILED', message: '-' }) })
@@ -53,6 +58,28 @@ describe('fetchAccount', () => {
   it('로그인이 끝났으면 알려 준다', async () => {
     serve({ '/api/accounts': error(401, 'UNAUTHORIZED') })
     expect(await fetchAccount()).toBe('signed-out')
+  })
+})
+
+describe('fetchAccountOf', () => {
+  const me = (userId: number): Reply => [200, { data: { userId, registered: true, csrfToken: 't' } }]
+  const all = { '/api/accounts': LINKED, '/api/accounts/42/balance': BALANCE, '/api/accounts/42/orders/today': ORDERS }
+
+  it('지금 로그인한 사람이 같으면 값을 준다', async () => {
+    serve({ ...all, '/api/auth/me': me(1) })
+    expect(await fetchAccountOf(1)).toMatchObject({ kind: 'live' })
+  })
+
+  it('다른 탭에서 계정이 바뀌었으면 받은 값을 버린다', async () => {
+    serve({ ...all, '/api/auth/me': me(2) })
+    expect(await fetchAccountOf(1)).toBe('changed')
+    serve({ ...all, '/api/auth/me': error(401, 'UNAUTHORIZED') })
+    expect(await fetchAccountOf(1)).toBe('changed')
+  })
+
+  it('누구 것인지 확인하지 못하면 값을 보이지 않는다', async () => {
+    serve({ ...all, '/api/auth/me': error(502, 'BAD_GATEWAY') })
+    expect(await fetchAccountOf(1)).toMatchObject({ kind: 'failed' })
   })
 })
 

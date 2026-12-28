@@ -2,6 +2,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { readApiResponse, type ApiError, type ApiResult } from '../../shared/api/response'
 import { createStore } from '../../shared/store'
+import { checkLogin } from '../auth/api'
 import { kisErrorText, listAccounts } from '../auth/kisAccount'
 import { refreshSession, useSession } from '../auth/session'
 import { balance as sampleBalance } from './mock'
@@ -48,10 +49,25 @@ export async function fetchAccount(): Promise<LiveAccount | 'signed-out'> {
     get<Balance>(`${path}/balance`),
     get<{ history: { orders: TodayOrder[] } }>(`${path}/orders/today`),
   ])
-  if (!balance.ok) return balance.error.status === 401 ? 'signed-out' : failed(balance.error)
+  // 둘 중 하나라도 401이면 로그인이 끝난 것이다. 다른 실패보다 먼저 본다
+  if ((!balance.ok && balance.error.status === 401) || (!today.ok && today.error.status === 401)) return 'signed-out'
+  if (!balance.ok) return failed(balance.error)
   if (!Array.isArray(balance.data?.holdings)) return failed(BROKEN)
   const orders = today.ok ? today.data?.history?.orders : undefined
   return { kind: 'live', balance: balance.data, orders: Array.isArray(orders) ? orders : null }
+}
+
+/**
+ * userId의 계좌. 다른 탭에서 계정을 바꾸면 쿠키는 새 사람 것이라,
+ * 받은 뒤에 지금 로그인한 사람을 다시 물어 다르면 'changed'를 돌려준다
+ */
+export async function fetchAccountOf(userId: number): Promise<LiveAccount | 'signed-out' | 'changed'> {
+  const result = await fetchAccount()
+  if (result === 'signed-out') return result
+  const who = await checkLogin()
+  // 누구 것인지 확인하지 못한 값은 보이지 않는다
+  if (who.status === 'offline') return failed({ status: 0, code: 'NETWORK', message: '' })
+  return who.status === 'member' && who.me.userId === userId ? result : 'changed'
 }
 
 const SAMPLE: AccountData = { kind: 'sample' }
@@ -70,9 +86,15 @@ async function loadAccount(userId: number, again = false) {
   running = userId
   // 다른 사람의 값은 바로 치운다
   if (!same || (again && last.data.kind !== 'live')) held.set({ userId, data: LOADING, at: 0 })
-  const result = await fetchAccount()
+  const result = await fetchAccountOf(userId)
   if (running !== userId) return
   running = undefined
+  if (result === 'changed') {
+    // 받은 값은 버리고 로그인 상태부터 맞춘다. 사람이 바뀌었으면 그 사람의 계좌를 새로 읽는다
+    held.set({ userId, data: { kind: 'failed', text: '로그인 정보가 바뀌었어요. 다시 불러와 주세요.' }, at: 0 })
+    void refreshSession()
+    return
+  }
   held.set({ userId, data: result === 'signed-out' ? failed(SIGNED_OUT) : result, at: Date.now() })
   if (result === 'signed-out') void refreshSession()
 }
