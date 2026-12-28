@@ -10,10 +10,10 @@ import { FeedStatus } from '../features/market/FeedStatus'
 import { LiveChart } from '../features/market/LiveChart'
 import { LivePane } from '../features/market/LivePane'
 import { LiveQuote } from '../features/market/LiveQuote'
-import { referencePrice, visibleBook } from '../features/market/state'
+import { visibleBook } from '../features/market/state'
 import { useMarket, type Market } from '../features/market/useMarket'
 import { MINUTE_FRAMES, minuteBars, prevCloseOf, VENUES, type MinuteFrame } from '../features/market/view'
-import { OrderPanel } from '../features/order/OrderPanel'
+import { MarketOrderPanel } from '../features/order/MarketOrderPanel'
 import { dailyBars, orderBook, quote } from '../features/stock/mock'
 import { OrderBookTable } from '../features/stock/OrderBookTable'
 import { StockHeader } from '../features/stock/StockHeader'
@@ -75,11 +75,8 @@ export function StockPage() {
   const missing = count ? tooFew(count, chart) : []
   const chartProps = { indicators: chart.on, extras: chart.extras, mas: chart.mas, dark }
 
-  // 시세 서버에 붙었으면 호가와 참고가는 서버 값만 쓴다
+  // 시세 서버에 붙었으면 호가는 서버 값만 쓴다
   const liveBook = visibleBook(state)
-  const reference = live ? referencePrice(state) : stock.price
-  const bestAsk = live ? liveBook?.asks[0].price || null : sampleBook.asks[0].price
-  const bestBid = live ? liveBook?.bids[0].price || null : sampleBook.bids[0].price
 
   if (live && view.pair) {
     return <Pair market={market} frame={minute ? (frame as MinuteFrame) : '1m'} pair={view.pair} chart={chartProps} />
@@ -142,17 +139,7 @@ export function StockPage() {
         )}
       </section>
       <div className="stock-order">
-        <OrderPanel
-          // 예시에서 실시간으로 바뀌면 새로 만들어, 예시 값이 주문 칸에 남지 않게 한다
-          key={`${stock.symbol}:${live ? 'live' : 'sample'}`}
-          symbol={stock.symbol}
-          name={stock.name}
-          price={reference}
-          bestAsk={bestAsk}
-          bestBid={bestBid}
-          stale={live && reference === null}
-          initial={fill?.symbol === stock.symbol ? fill : undefined}
-        />
+        <MarketOrderPanel market={market} symbol={view.symbol} initial={fill?.symbol === view.symbol ? fill : undefined} />
       </div>
     </div>
   )

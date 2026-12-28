@@ -19,6 +19,7 @@ export const BLOCKS = {
   chart: { name: '차트', about: '봉 차트, 지표, 그리기', group: '종목', min: [14, 9], size: [24, 14], many: true },
   watch: { name: '관심 종목', about: '담아 둔 종목', group: '종목', min: [6, 5], size: [10, 12] },
   book: { name: '호가', about: '팔려는 값과 사려는 값', group: '종목', min: [6, 7], size: [11, 12], many: true },
+  order: { name: '주문', about: '지정가로 사고팔기', group: '종목', min: [9, 12], size: [12, 16] },
   brIdx: { name: '시장 지표', about: '코스피, 환율, 금리', group: '브리핑', min: [12, 4], size: [48, 4] },
   brFlow: { name: '투자자별 순매수', about: '개인·외국인·기관', group: '브리핑', min: [10, 8], size: [16, 11] },
   brSum: { name: '장 마감 요약', about: '오늘 장을 몇 줄로', group: '브리핑', min: [9, 6], size: [16, 9] },
@@ -46,8 +47,11 @@ export type Item = Rect & {
   frame?: string
 }
 
-/** 차트나 호가가 지금 보는 종목을 따라간다 */
-export const follows = (item: Item) => (item.type === 'chart' || item.type === 'book') && !item.symbol
+/** 종목을 따로 고를 수 있는 블록. 주문은 늘 지금 보는 종목이다 */
+export const ownable = (type: BlockType) => type === 'chart' || type === 'book'
+
+/** 지금 보는 종목을 따라가는 블록 */
+export const follows = (item: Item) => item.type === 'order' || (ownable(item.type) && !item.symbol)
 
 export const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 
@@ -95,8 +99,8 @@ export const PRESETS = {
   mix: {
     label: '한눈에 보기',
     name: '한눈에 보기',
-    about: '시장, 차트, 호가, 내 주식',
-    items: [at('brIdx', 0, 0, 48, 4), at('watch', 0, 4, 9, 20), at('chart', 9, 4, 27, 12), at('book', 36, 4, 12, 20), at('acHold', 9, 16, 17, 8), at('brIssue', 26, 16, 10, 8)],
+    about: '시장, 차트, 주문, 내 주식',
+    items: [at('brIdx', 0, 0, 48, 4), at('watch', 0, 4, 9, 20), at('chart', 9, 4, 27, 12), at('order', 36, 4, 12, 20), at('acHold', 9, 16, 17, 8), at('brIssue', 26, 16, 10, 8)],
   },
   watch: {
     label: '종목 살피기',
