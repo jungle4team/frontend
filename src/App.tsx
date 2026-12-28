@@ -1,9 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { LoginScreen } from './features/auth/LoginScreen'
+import { logOut, refreshSession, useSession } from './features/auth/session'
+import { SignupScreen } from './features/auth/SignupScreen'
 import { Notch } from './features/chat/Notch'
 import { AccountPage } from './pages/AccountPage'
 import { BriefingPage } from './pages/BriefingPage'
 import { ComingSoon } from './pages/ComingSoon'
 import { HomePage } from './pages/HomePage'
+import { MyPage } from './pages/MyPage'
 import { goPage, TABS, usePage, type TabId } from './pages/routes'
 import { SettingsPage } from './pages/SettingsPage'
 import { StockPage } from './pages/StockPage'
@@ -14,36 +18,88 @@ import { useTheme } from './shared/ui/theme'
 import { TopBar } from './shared/ui/TopBar'
 
 export default function App() {
-  const page = usePage()
+  const address = usePage()
+  const session = useSession()
   const [mode, setMode] = useTheme()
-  // 설정에서 돌아갈 탭이자, 상세 창 뒤에 남는 화면
+  const gate = address === 'login' || address === 'signup'
+  // 로그인·가입 주소를 뺀 화면. 가입을 마친 사람이 그 주소로 오면 홈이다
+  const page = gate ? 'home' : address
+  // 설정과 마이페이지에서 돌아갈 탭이자, 상세 창 뒤에 남는 화면
   const [lastTab, setLastTab] = useState<TabId>('home')
-  if (page !== 'settings' && page !== 'stock' && page !== lastTab) setLastTab(page)
+  const tab = TABS.find((item) => item.value === page)?.value
+  if (tab && tab !== lastTab) setLastTab(tab)
   const sheet = page === 'stock'
   const under = sheet ? lastTab : page
+  const underTab = TABS.find((item) => item.value === under)?.value
+
+  // 새로 열 때마다 서버에 로그인 상태를 묻는다
+  useEffect(() => {
+    void refreshSession()
+  }, [])
+  useEffect(() => {
+    if (gate && session.status === 'member') location.replace('#home')
+  }, [gate, session.status])
+
+  // 로그인·가입 화면은 주소가 아니라 서버가 알려 준 상태로 정한다. 서버가 답하지 않으면(offline) 주소대로 연다
+  const entry =
+    session.status === 'guest' ? 'login' : session.status === 'pending' ? 'signup' : session.status === 'offline' && gate ? address : null
+
+  // 가입 첫 화면의 이전. 로그인한 상태라면 로그아웃해야 로그인 화면으로 돌아간다
+  async function leaveSignup() {
+    if (session.status === 'pending') return logOut()
+    goPage('login')
+  }
+
+  if (session.status === 'checking' || entry) {
+    return (
+      <div className="app bare">
+        <main>
+          <div className="page">
+            {entry === 'login' ? (
+              <LoginScreen />
+            ) : entry === 'signup' ? (
+              <SignupScreen session={session} onCancel={leaveSignup} />
+            ) : (
+              <p className="auth-wait sub" role="status">
+                확인하고 있어요
+              </p>
+            )}
+          </div>
+        </main>
+      </div>
+    )
+  }
 
   return (
     <div className="app">
       <TopBar
         left={
-          under === 'settings' ? (
+          !underTab ? (
             <button type="button" className="pl" onClick={() => goPage(lastTab)}>
               ‹ 돌아가기
             </button>
           ) : (
             <nav aria-label="메뉴">
-              <Segmented label="메뉴" className="menu" options={TABS} value={under} onChange={goPage} />
+              <Segmented label="메뉴" className="menu" options={TABS} value={underTab} onChange={goPage} />
             </nav>
           )
         }
         right={
-          <button type="button" className="sq" aria-label="설정" aria-pressed={page === 'settings'} onClick={() => goPage('settings')}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-              <path d="M4 7h9m4 0h3M4 17h3m4 0h9" />
-              <circle cx="15" cy="7" r="2" />
-              <circle cx="9" cy="17" r="2" />
-            </svg>
-          </button>
+          <>
+            <button type="button" className="sq" aria-label="마이페이지" aria-pressed={page === 'mypage'} onClick={() => goPage('mypage')}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                <circle cx="12" cy="8" r="3.5" />
+                <path d="M5 20c1.2-3.6 3.8-5.2 7-5.2s5.8 1.6 7 5.2" />
+              </svg>
+            </button>
+            <button type="button" className="sq" aria-label="설정" aria-pressed={page === 'settings'} onClick={() => goPage('settings')}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                <path d="M4 7h9m4 0h3M4 17h3m4 0h9" />
+                <circle cx="15" cy="7" r="2" />
+                <circle cx="9" cy="17" r="2" />
+              </svg>
+            </button>
+          </>
         }
       />
       <Notch controls={viewControls(lastTab, mode, setMode)} />
@@ -51,7 +107,9 @@ export default function App() {
         {/* 상세 창이 떠 있는 동안 뒤 화면은 누르거나 초점이 가지 않는다 */}
         {/* 메뉴가 바뀌면 새로 만들어 맨 위에서 시작한다. 상세 창을 여닫을 때는 그대로라 보던 자리가 남는다 */}
         <div key={under} className="page" inert={sheet}>
-          {under === 'settings' ? (
+          {under === 'mypage' ? (
+            <MyPage />
+          ) : under === 'settings' ? (
             <SettingsPage mode={mode} onModeChange={setMode} />
           ) : under === 'home' ? (
             <HomePage />
@@ -60,7 +118,7 @@ export default function App() {
           ) : under === 'briefing' ? (
             <BriefingPage />
           ) : (
-            <ComingSoon title={TABS.find((tab) => tab.value === under)!.label} />
+            <ComingSoon title={TABS.find((item) => item.value === under)!.label} />
           )}
         </div>
         {sheet && (

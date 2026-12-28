@@ -3,7 +3,7 @@ import type { ThemeMode } from '../../shared/ui/theme'
 import type { ChartSettings } from '../chart/settings'
 import type { MinuteFrame } from '../market/view'
 
-export type Screen = 'home' | 'account' | 'briefing' | 'my' | 'settings' | 'stock'
+export type Screen = 'home' | 'account' | 'briefing' | 'my' | 'settings' | 'mypage' | 'stock'
 
 export type View = {
   screen: Screen

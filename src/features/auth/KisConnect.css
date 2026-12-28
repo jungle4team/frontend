@@ -1,0 +1,107 @@
+.kis {
+  background: var(--panel);
+  border-radius: 0.55rem;
+  padding: 1rem;
+  display: grid;
+  justify-items: start;
+  gap: 0.6rem;
+}
+
+.kis-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.kis h2 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.kis p {
+  word-break: keep-all;
+}
+
+.kis-badge {
+  background: var(--well);
+  border-radius: 0.3rem;
+  color: var(--sub);
+  font-size: 0.75rem;
+  padding: 0.05rem 0.4rem;
+}
+
+.kis-badge.on {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.kis form,
+.kis fieldset {
+  justify-self: stretch;
+  display: grid;
+  gap: 0.7rem;
+}
+
+.kis fieldset {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.kis-field {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.kis-field label {
+  font-size: 0.88rem;
+  color: var(--sub);
+}
+
+.kis-field input {
+  width: 100%;
+  min-width: 0;
+  height: 2.3rem;
+  padding: 0 0.7rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: var(--well);
+}
+
+.kis-field input:disabled {
+  opacity: 0.38;
+}
+
+.kis-main,
+.kis-sub {
+  justify-self: start;
+  height: 2.15rem;
+  padding: 0 1rem;
+  border-radius: 0.5rem;
+  font-size: 0.88rem;
+}
+
+.kis-main {
+  background: var(--ink);
+  color: var(--ground);
+  font-weight: 600;
+}
+
+.kis-main:disabled,
+.kis-main[aria-disabled='true'] {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.kis-sub {
+  background: var(--well);
+}
+
+.kis-sub:hover {
+  background: var(--hover);
+}
+
+.kis-error {
+  color: var(--warn);
+  font-size: 0.85rem;
+}
