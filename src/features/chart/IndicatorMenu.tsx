@@ -1,4 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react'
+import { fitMenu } from './fitMenu'
 import './IndicatorMenu.css'
 import { GROUPS, isOn, parseMas, toggle, type ChartSettings } from './settings'
 
@@ -28,6 +29,11 @@ export function IndicatorMenu({ settings, onChange }: Props) {
     box.current.querySelector('summary')!.focus()
   }
 
+  // 열 때 차트 칸 밖으로 잘리지 않게 자리를 맞춘다
+  const fit = () => {
+    if (box.current?.open) fitMenu(box.current.querySelector<HTMLElement>('.indicators-menu')!)
+  }
+
   const setMas = (input: HTMLInputElement) => {
     const mas = parseMas(input.value)
     if (mas.length && mas.join() !== settings.mas.join()) onChange({ ...settings, mas })
@@ -35,7 +41,7 @@ export function IndicatorMenu({ settings, onChange }: Props) {
   }
 
   return (
-    <details ref={box} className="indicators" onKeyDown={onKeyDown}>
+    <details ref={box} className="indicators" onKeyDown={onKeyDown} onToggle={fit}>
       <summary>지표{count > 0 && ` ${count}`}</summary>
       <div className="indicators-menu" role="group" aria-label="지표">
         {GROUPS.map((group) => (
