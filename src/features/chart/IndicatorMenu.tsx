@@ -43,7 +43,7 @@ export function IndicatorMenu({ settings, onChange }: Props) {
   return (
     <details ref={box} className="indicators" onKeyDown={onKeyDown} onToggle={fit}>
       <summary>지표{count > 0 && ` ${count}`}</summary>
-      <div className="indicators-menu" role="group" aria-label="지표">
+      <div className="indicators-menu pop-menu" role="group" aria-label="지표">
         {GROUPS.map((group) => (
           <section key={group.title}>
             <h3>{group.title}</h3>
