@@ -1,6 +1,7 @@
 // 위쪽 가운데에서 펼치는 AI 대화창. 마우스를 올리면 살짝, 누르면 크게 펼치고, 크게 펼친 것은 밖을 누르거나
 // 접기·Esc로만 닫는다. 화면은 controls로만 바꾸고 AI가 바꾼 것은 되돌릴 수 있다. 주문 함수는 부르지 않는다
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
+import { sideScroll } from '../../shared/ui/sideScroll'
 import { before, changed, respond, type Answer } from './commands'
 import { countUse, LIMIT, loadChats, saveChats, usedToday } from './history'
 import './Notch.css'
@@ -310,7 +311,7 @@ export function Notch({ controls }: { controls: Controls }) {
         />
       </div>
       <div className="notch-foot" inert={mode !== 'peek' && mode !== 'open'}>
-        <div className="notch-asks">
+        <div className="notch-asks" ref={sideScroll}>
           {ASKS[view.screen].slice(0, mode === 'open' ? undefined : 4).map((text) => (
             <button key={text} type="button" onClick={() => run(text)}>
               {text}
