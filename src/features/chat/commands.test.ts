@@ -109,6 +109,10 @@ describe('주문 칸 채우기', () => {
     '카카오뱅크 1주 사줘',
     '삼성전자랑 하이닉스 1주씩 사줘',
     '삼성전자 1주 시장가로 7만원에 사줘',
+    // 지금 값과 정한 값을 함께 말하면 어느 쪽인지 알 수 없다
+    '삼성전자 1주 현재가로 7만원에 사줘',
+    '삼성전자 1주 7만원에 현재가로 사줘',
+    '삼성전자 1주 현재가로 사줘 7만원에',
     '주문 넣어줘',
   ])('"%s"는 주문 칸을 채우지 않는다', (said) => {
     const { reply, order, change } = answer(said, stock)
@@ -168,6 +172,74 @@ describe('주문 칸 채우기', () => {
   it('앞의 말을 한 뒤에 채운다', () => {
     const result = respond('하이닉스 보여주고 1주 사줘', home)
     expect(result.order).toMatchObject({ symbol: '000660', side: 'BUY', quantity: 1 })
+  })
+
+  // 앞의 말에서 고른 종목은 그 종목 하나를 분명히 알아들었을 때만 이어받고, 앞의 말에 값이 있으면 채우지 않는다
+  it.each([
+    '삼성전자우 보여주고 1주 사줘',
+    '카카오뱅크 차트 열고 1주 사줘',
+    '삼성전자 말고 하이닉스 보여주고 1주 사줘',
+    '삼성 보여주고 1주 사줘',
+    '토스뱅크 일봉 보여주고 1주 사줘',
+    '하이닉스 관심 종목에 넣고 1주 사줘',
+    '삼성전자 7만원으로 지정가 바꿔줘 그리고 1주 사줘',
+    '삼성전자 7만원으로 지정가 바꿔줘 그리고 삼성전자 1주 사줘',
+  ])('"%s"는 앞의 말 때문에 다른 종목이나 값으로 채우지 않는다', (said) => {
+    expect(respond(said, home).order).toBeUndefined()
+    expect(respond(said, stock).order).toBeUndefined()
+  })
+
+  it.each([
+    ['하이닉스 차트 열고 1주 사줘', '000660'],
+    ['하이닉스 일봉으로 바꾸고 20일선 넣어줘 그리고 1주 사줘', '000660'],
+    ['어두운 화면으로 바꾸고 삼성전자 1주 사줘', '005930'],
+    ['하이닉스 20일선하고 거래량만 보여주고 1주 사줘', '000660'],
+    ['삼성전자 보여주고 하이닉스 1주 사줘', '000660'],
+  ])('"%s"는 앞의 말을 하고 채운다', (said, symbol) => {
+    expect(respond(said, home).order).toEqual({ symbol, side: 'BUY', quantity: 1 })
+  })
+
+  describe('두 종목을 나란히 볼 때', () => {
+    const pair: View = { ...stock, pair: '000660' }
+
+    it.each(['이거 1주 사줘', '1주 사줘'])('"%s"는 어느 쪽인지 묻고 화면과 주문 칸을 그대로 둔다', (said) => {
+      const { reply, order, change } = respond(said, pair)
+      expect(order).toBeUndefined()
+      expect(change ?? {}).toEqual({})
+      expect(reply.actions).toEqual([
+        { label: '삼성전자', kind: 'ask', text: '삼성전자 1주 사줘' },
+        { label: 'SK하이닉스', kind: 'ask', text: 'SK하이닉스 1주 사줘' },
+      ])
+      expect(respond('SK하이닉스 1주 사줘', pair).order).toMatchObject({ symbol: '000660' })
+    })
+
+    it.each([
+      ['하이닉스 보여주고 1주 사줘', '000660'],
+      ['삼성전자 보여주고 1주 사줘', '005930'],
+    ])('"%s"는 종목을 말했으므로 채운다', (said, symbol) => {
+      expect(respond(said, pair).order).toMatchObject({ symbol })
+    })
+
+    it.each(['이거 1주 사줘 내일', '7만원으로 일봉 바꿔줘 그리고 이거 1주 사줘', '삼성 1주 사줘 7만원 되면'])(
+      '"%s"는 조건이나 값이 빠진 채로 되묻지 않는다',
+      (said) => {
+        const { reply, order } = respond(said, pair)
+        expect(order).toBeUndefined()
+        expect(reply.actions?.some((action) => action.kind === 'ask')).toBeFalsy()
+        expect(reply.text).toContain('채우지 않았어요')
+      },
+    )
+
+    it('뒤에 붙인 값은 되묻는 단추에 남는다', () => {
+      const [first] = respond('이거 1주 사줘 7만원에', pair).reply.actions!
+      expect(respond((first as { text: string }).text, pair).order).toEqual({ symbol: '005930', side: 'BUY', quantity: 1, price: 70_000 })
+    })
+
+    it('묻고 난 뒤의 말은 하지 않는다', () => {
+      const { reply, change } = respond('이거 1주 사줘 그리고 어두운 화면으로 바꿔줘', pair)
+      expect(reply.actions?.map((action) => action.kind)).toEqual(['ask', 'ask'])
+      expect(change?.theme).toBeUndefined()
+    })
   })
 
   it('대화창에는 주문을 보내는 길이 없다', () => {

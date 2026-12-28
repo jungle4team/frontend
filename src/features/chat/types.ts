@@ -13,6 +13,8 @@ export type View = {
   under: Screen
   accountTab: 'balance' | 'report' | 'portfolio' | 'log'
   symbol: string
+  /** 상세 창이 두 종목 보기일 때의 오른쪽 종목. 있으면 "이거"가 어느 쪽인지 알 수 없다 */
+  pair?: string
   /** 분·시간봉은 대화창이 고르지는 못하지만, 지금 값과 되돌릴 값으로는 알아야 한다 */
   frame: 'day' | 'week' | 'month' | MinuteFrame
   chart: ChartSettings

@@ -8,7 +8,7 @@ import { GROUPS, isOn, parseMas, toggle, type ChartSettings } from '../chart/set
 import { SIDE_LABEL } from '../order/rules'
 import type { OrderFill } from '../order/types'
 import { quote } from '../stock/mock'
-import { parseOrder, squeeze } from './orderWords'
+import { parseOrder, screenOnly, squeeze } from './orderWords'
 import { findStocks, nameOf, withoutStock } from './stocks'
 import type { Action, Reply, Row, Screen, View } from './types'
 
@@ -298,6 +298,15 @@ const askWhich = (text: string, choices: string[], family: string): Answer => {
   return say('어느 종목인가요?', { actions })
 }
 
+// 두 종목을 나란히 볼 때는 "이거"가 어느 쪽인지 알 수 없다. 고를 때까지 화면과 주문 칸을 그대로 둔다
+const POINTED = /(?:이거|이걸|이것|이\s*종목|이\s*주식|그거|그걸|요거)(?:를|을|은|는|도|만)?\s*/g
+
+const askSide = (text: string, codes: string[]): Answer => {
+  const rest = text.replace(POINTED, '')
+  const actions = codes.map((code): Action => ({ label: nameOf(code), kind: 'ask', text: `${nameOf(code)} ${rest}` }))
+  return say('두 종목을 보고 있어요. 어느 종목인가요?', { actions })
+}
+
 // 주문은 칸을 채우기만 한다. 사람이 상세 창에서 확인하고 직접 누른다
 function orderAnswer(text: string, view: View, { symbols, choices, family }: ReturnType<typeof findStocks>): Answer {
   const target = symbols[0] ?? view.symbol
@@ -310,6 +319,7 @@ function orderAnswer(text: string, view: View, { symbols, choices, family }: Ret
   if (!symbols.length && choices.length) return askWhich(text, choices, family!)
   const symbol = symbols[0] ?? (view.screen === 'stock' ? view.symbol : undefined)
   if (!symbol) return no('어느 종목인지 말해 주세요.\n"삼성전자 1주 사줘"처럼요.')
+  if (!symbols.length && view.pair && view.pair !== view.symbol) return askSide(text, [view.symbol, view.pair])
 
   const { side, quantity, price, market } = request
   const label = SIDE_LABEL[side]
@@ -428,6 +438,15 @@ export function steps(text: string) {
 const LATER = /(되|하|오|가|지|으|르|리|원이)면(?!서)|이하|이상|때(?!문)|내일|모레|예약|나중|아침|점심|저녁|장\s*(열|시작|마감)/
 const ASKING = /(줘|주세요|줄래|주라|얼마야|얼마예요|어때|뭐야)(요)?[.!?~]*$/
 
+// 주문 앞의 말이 화면만 바꾸는 말인지. 주문 말에 종목이 없으면, 앞에서 부른 종목이 채우려는 그 종목 하나여야 한다
+function sureBefore(parts: string[], symbol: string, named: boolean) {
+  return parts.every((part) => {
+    const { symbols } = findStocks(part, true)
+    if (symbols.length > 1 || (!named && symbols.length && symbols[0] !== symbol)) return false
+    return screenOnly(squeeze(symbols.length ? withoutStock(part, symbols[0]) : part))
+  })
+}
+
 /** 두 가지 이상이면 차례로 처리하고, 앞의 것이 안 되면 뒤의 것은 하지 않는다 */
 export function respond(text: string, view: View): Answer {
   const list = steps(text)
@@ -444,22 +463,30 @@ export function respond(text: string, view: View): Answer {
     if (result.back) return result
     change = { ...change, ...result.change }
     now = { ...now, ...result.change }
-    const stop = result.reply.failed && i < list.length - 1
-    said.push(result.reply.text)
-    if (stop) {
-      said.push(`그래서 "${list.slice(i + 1).join(', ')}"는 하지 않았어요.`)
-      break
-    }
-    // 뒤에 남은 말이 따로 시키는 일이 아니면 주문의 조건이나 값일 수 있다. 문장 전체를 한 번에 읽어, 다 알아들을 때만 채운다
+    const spoken = findStocks(part, true).symbols.length > 0
+    // 종목을 말했으면 두 종목 보기에서도 어느 쪽인지 안다
+    if (spoken) now = { ...now, pair: undefined }
     const after = list.slice(i + 1)
     const apart = (next: string) => {
       const then = answer(next, now)
       return ASKING.test(next) && !then.reply.failed && !then.order
     }
-    if (result.order && (LATER.test(text) || !after.every(apart))) return answer(text, view)
+    // 뒤에 남은 말이 따로 시키는 일이 아니면 주문의 조건이나 값일 수 있다. 앞의 말에 값이나 모르는 말이 있어도 마찬가지다.
+    // 이럴 때는 문장 전체를 한 번에 읽어, 다 알아들을 때만 채우거나 되묻는다. 되묻는 단추에서 조건이 빠지면 안 된다
+    const asking = !!result.reply.actions?.some((action) => action.kind === 'ask')
+    if (result.order || (asking && ORDER.test(part))) {
+      const sure = sureBefore(list.slice(0, i), result.order?.symbol ?? '', asking || spoken)
+      if (!sure || LATER.test(text) || !after.every(apart)) return answer(text, view)
+    }
+    said.push(result.reply.text)
+    // 채우지 못했거나 되묻는 동안에는 뒤의 말을 하지 않는다
+    if ((result.reply.failed || asking) && i < list.length - 1) {
+      said.push(`그래서 "${after.join(', ')}"는 하지 않았어요.`)
+      break
+    }
     // 채운 주문 칸은 뒤의 말에 가려지거나 다른 종목으로 바뀌면 안 된다
     if (result.order && i < list.length - 1) {
-      said.push(`채운 주문 칸을 그대로 두려고 "${list.slice(i + 1).join(', ')}"는 하지 않았어요.`)
+      said.push(`채운 주문 칸을 그대로 두려고 "${after.join(', ')}"는 하지 않았어요.`)
       break
     }
   }
