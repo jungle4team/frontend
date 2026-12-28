@@ -30,14 +30,24 @@ const FAMILIES: [word: string, symbols: string[]][] = [
 
 const flat = (text: string) => text.toLowerCase().replace(/\s+/g, '')
 
-/** 말에서 그 종목(또는 회사 묶음 이름)을 부른 말을 뺀다. said는 띄어쓰기를 없앤 꼴 */
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * 말(원문)에서 그 종목(또는 회사 묶음 이름)을 부른 말을 빼고 빈칸을 남긴다. 띄어 말해도 찾는다.
+ * 종목 코드는 따로 서 있을 때만 뺀다. 1,005,930원처럼 값이나 수량 속의 숫자는 건드리지 않는다
+ */
 export function withoutStock(said: string, symbol: string): string {
   const stock = STOCKS.find((item) => item.symbol === symbol)
   const words = stock ? [stock.name, stock.symbol, ...(ALIASES[symbol] ?? [])] : [symbol]
   return words
     .map(flat)
     .sort((a, b) => b.length - a.length)
-    .reduce((left, word) => left.replace(word, ''), said)
+    .reduce((left, word) => {
+      const found = /^\d+$/.test(word)
+        ? new RegExp(`(?<![\\d,.])${word}(?![,.]?\\d|원|만|천|백|주(?![식문]))`)
+        : new RegExp([...word].map(escaped).join('\\s*'), 'i')
+      return left.replace(found, ' ')
+    }, said)
 }
 
 export const nameOf = (symbol: string) => STOCKS.find((stock) => stock.symbol === symbol)?.name ?? symbol

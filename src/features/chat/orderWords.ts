@@ -47,19 +47,19 @@ const because = (text: string) => {
 
 /**
  * 말에서 띄어쓰기와 문장 부호를 없앤 꼴. 1.5의 점은 남겨야 15로 읽지 않는다.
- * "1~2주", "1,2주"처럼 붙이면 다른 수가 되는 자리에는 |를 남겨 읽지 못하게 한다.
- * 쉼표는 72,400 같은 천 단위만 지우고, 005930 같은 종목 코드 뒤의 띄어쓰기는 그냥 지운다
+ * "1~2주", "1,2주", "100000 5원"처럼 붙이면 다른 수가 되는 자리에는 |를 남겨 읽지 못하게 한다.
+ * 쉼표는 72,400 같은 천 단위만 지운다. 종목 코드는 이 함수에 오기 전에 빼 둔다(withoutStock)
  */
 export const squeeze = (text: string) =>
   text
     .toLowerCase()
     .replace(/(?<=\d),(?=\d{3}(?!\d))/g, '')
     .replace(/(?<=[\d만천백원주한두세네])\s*[~～∼〜]+\s*(?=[\d한두세네다여일아열])/g, '|')
-    .replace(/(?<=\d)(?<!(?<!\d)\d{6})(?!\.\d)[\s,.!?…]+(?=\d)/g, '|')
+    .replace(/(?<=\d)(?!\.\d)[\s,.!?…]+(?=\d)/g, '|')
     .replace(/[\s,!?~…]+/g, '')
     .replace(/(?<!\d)\.|\.(?!\d)/g, '')
 
-/** rest는 squeeze한 말에서 종목 이름을 뺀 것 */
+/** rest는 종목 이름을 뺀 말을 squeeze한 것 */
 export function parseOrder(rest: string): OrderRequest | { problem: string } {
   let left = rest
   let side: Side | undefined

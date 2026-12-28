@@ -47,6 +47,8 @@ describe('주문 칸 채우기', () => {
     ['005930 1주 7만원에 사줘', { symbol: '005930', side: 'BUY', quantity: 1, price: 70_000 }],
     ['삼성전자 2주 더 매도해 줘.', { symbol: '005930', side: 'SELL', quantity: 2 }],
     ['이거 지정가 70000원 5주 사줘', { symbol: '005930', side: 'BUY', quantity: 5, price: 70_000 }],
+    ['삼성전자 1주 1,005,930원에 사줘', { symbol: '005930', side: 'BUY', quantity: 1, price: 1_005_930 }],
+    ['삼성 전자 005930 1주 1005930원에 사줘', { symbol: '005930', side: 'BUY', quantity: 1, price: 1_005_930 }],
   ])('"%s"는 주문 칸을 채우고 직접 누르라고 알린다', (said, order) => {
     const { reply, order: filled, change } = answer(said, stock)
     expect(filled).toEqual(order)
@@ -67,6 +69,9 @@ describe('주문 칸 채우기', () => {
     '삼성전자 1주 2주 사줘',
     '삼성전자 1~2주 사줘',
     '삼성전자 1,2주 사줘',
+    '삼성전자 1주 100000,5원에 사줘',
+    '삼성전자 1주 100000 5원에 사줘',
+    '123456 1주 사줘',
     '삼성전자 1 2주 사줘',
     '삼성전자 1... 2주 사줘',
     '삼성전자 1-2주 사줘',

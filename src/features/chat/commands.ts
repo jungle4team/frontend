@@ -267,7 +267,7 @@ function orderAnswer(text: string, view: View, { symbols, choices, family }: Ret
   const give = (why: string) => no(`${why}\n주문 칸은 채우지 않았어요.`, { actions })
   if (symbols.length > 1) return give('주문 칸은 한 번에 한 종목만 채워요.')
   const named = symbols[0] ?? family
-  const request = parseOrder(named ? withoutStock(squeeze(text), named) : squeeze(text))
+  const request = parseOrder(squeeze(named ? withoutStock(text, named) : text))
   if ('problem' in request) return give(request.problem)
   if (!symbols.length && choices.length) return askWhich(text, choices, family!)
   const symbol = symbols[0] ?? (view.screen === 'stock' ? view.symbol : undefined)
