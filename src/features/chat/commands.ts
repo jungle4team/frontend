@@ -25,7 +25,7 @@ const no = (text: string, more: Partial<Reply> = {}): Answer => say(text, { ...m
 
 const openStock = (label: string, symbol: string): Action => ({ label, kind: 'apply', change: { screen: 'stock', symbol } })
 
-const SCREEN_NAMES: Record<Screen, string> = { home: '홈', account: '내 계좌', briefing: '브리핑', my: '내 탭', settings: '설정', stock: '상세 창' }
+const SCREEN_NAMES: Record<Screen, string> = { home: '홈', account: '내 계좌', briefing: '브리핑', my: '내 탭', settings: '설정', mypage: '마이페이지', stock: '상세 창' }
 const TAB_NAMES: Record<View['accountTab'], string> = { balance: '잔고·주문', report: '성과 리포트', portfolio: '포트폴리오 점검', log: '행동 로그' }
 
 function go(view: View, screen: Screen, opened: string): Answer {
