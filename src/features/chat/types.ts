@@ -10,7 +10,8 @@ export type View = {
   under: Screen
   accountTab: 'balance' | 'report' | 'portfolio' | 'log'
   symbol: string
-  frame: 'day' | 'week' | 'month'
+  /** 대화창이 바꾸는 것은 일·주·월. 1m은 화면이 분봉일 때 */
+  frame: '1m' | 'day' | 'week' | 'month'
   chart: ChartSettings
   theme: ThemeMode
   watch: string[]
