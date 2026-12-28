@@ -32,18 +32,101 @@ describe('종목 찾기', () => {
   })
 })
 
-describe('하지 않는 일', () => {
-  it.each(['삼성전자 1주 사줘', '하이닉스 팔아줘', '10주 매수해', '주문 넣어줘', '주문 취소해줘', '삼성전자 사고 싶어', '돈 이체해줘'])(
-    '"%s"는 거절하고 아무것도 바꾸지 않는다',
-    (text) => {
-      const { reply, change } = answer(text, stock)
-      expect(reply.failed).toBe(true)
-      expect(change).toBeUndefined()
-    },
-  )
+describe('주문 칸 채우기', () => {
+  it.each([
+    ['삼성전자 1주 사줘', { symbol: '005930', side: 'BUY', quantity: 1 }],
+    ['하이닉스 팔아줘', { symbol: '000660', side: 'SELL', quantity: 0 }],
+    ['삼전 열 주 7만원에 사줘', { symbol: '005930', side: 'BUY', quantity: 10, price: 70_000 }],
+    ['삼성전자를 3주 72,400원에 매도해 주세요', { symbol: '005930', side: 'SELL', quantity: 3, price: 72_400 }],
+    ['네이버 2주 19만8천원에 매수 주문 넣어줘', { symbol: '035420', side: 'BUY', quantity: 2, price: 198_000 }],
+    ['카카오 다 팔아', { symbol: '035720', side: 'SELL', quantity: 0 }],
+    ['나 삼성전자 한 주만 더 사고 싶어', { symbol: '005930', side: 'BUY', quantity: 1 }],
+    ['10주 매수해', { symbol: '005930', side: 'BUY', quantity: 10 }],
+    ['삼성전자 1주 사 줄 수 있어?', { symbol: '005930', side: 'BUY', quantity: 1 }],
+    ['삼성전자 2주 더 매도해 줘.', { symbol: '005930', side: 'SELL', quantity: 2 }],
+    ['이거 지정가 70000원 5주 사줘', { symbol: '005930', side: 'BUY', quantity: 5, price: 70_000 }],
+  ])('"%s"는 주문 칸을 채우고 직접 누르라고 알린다', (said, order) => {
+    const { reply, order: filled, change } = answer(said, stock)
+    expect(filled).toEqual(order)
+    expect(change).toEqual({ screen: 'stock', symbol: order.symbol })
+    expect(reply.failed).toBeUndefined()
+    expect(reply.text).toContain('직접 눌러 주세요')
+  })
 
-  it('주문 요청에는 주문 칸을 여는 단추만 준다', () => {
-    const { reply } = answer('하이닉스 사줘', home)
+  // 잘못 채운 값은 그대로 눌릴 수 있어서, 다 알아듣지 못하면 아무것도 채우지 않는다
+  it.each([
+    '삼성전자 7만원 되면 1주 사줘',
+    '삼성전자 떨어지면 팔아줘',
+    '내일 삼성전자 1주 사줘',
+    '삼성전자 100만원어치 사줘',
+    '삼성전자 1주 7만원 사줘',
+    '삼성전자 1주 1000원 싸게 사줘',
+    '삼성전자 1.5주 사줘',
+    '삼성전자 1주 2주 사줘',
+    '삼성전자 1주 사지 말고 팔아줘',
+    '삼성전자 1주 사 주지 마',
+    '삼성전자우 1주 사줘',
+    '카카오뱅크 1주 사줘',
+    '삼성전자랑 하이닉스 1주씩 사줘',
+    '삼성전자 1주 시장가로 7만원에 사줘',
+    '주문 넣어줘',
+  ])('"%s"는 주문 칸을 채우지 않는다', (said) => {
+    const { reply, order, change } = answer(said, stock)
+    expect(order).toBeUndefined()
+    expect(change).toBeUndefined()
+    expect(reply.failed).toBe(true)
+  })
+
+  it('값을 말하지 않으면 지금 값을 쓰고, 시장가는 지정가로 채웠다고 알린다', () => {
+    const { reply, order } = answer('삼성전자 1주 시장가로 사줘', home)
+    expect(order).toEqual({ symbol: '005930', side: 'BUY', quantity: 1 })
+    expect(reply.rows).toContainEqual(['지정가', '72,400원 (지금 값)'])
+    expect(reply.note).toContain('지정가')
+  })
+
+  it('종목을 말하지 않으면 상세 창 밖에서는 묻는다', () => {
+    const { reply, order } = answer('1주 사줘', home)
+    expect(order).toBeUndefined()
+    expect(reply.text).toContain('어느 종목')
+  })
+
+  it('회사 묶음 이름만 말하면 고르게 한 뒤 채운다', () => {
+    const { reply, order } = answer('삼성 1주 사줘', home)
+    expect(order).toBeUndefined()
+    const first = reply.actions![0]
+    expect(first).toEqual({ label: '삼성전자', kind: 'ask', text: '삼성전자 1주 사줘' })
+    expect(answer((first as { text: string }).text, home).order).toMatchObject({ symbol: '005930' })
+  })
+
+  it('채운 뒤의 다른 말은 하지 않는다', () => {
+    const result = respond('삼성전자 1주 사줘 그리고 하이닉스 보여줘', home)
+    expect(result.order).toMatchObject({ symbol: '005930' })
+    expect(result.change).toEqual({ screen: 'stock', symbol: '005930' })
+    expect(result.reply.text).toContain('하지 않았어요')
+  })
+
+  it('앞의 말을 한 뒤에 채운다', () => {
+    const result = respond('하이닉스 보여주고 1주 사줘', home)
+    expect(result.order).toMatchObject({ symbol: '000660', side: 'BUY', quantity: 1 })
+  })
+
+  it('대화창에는 주문을 보내는 길이 없다', () => {
+    const sources = import.meta.glob(['./*.ts', './*.tsx', '!./*.test.ts'], { query: '?raw', import: 'default', eager: true })
+    expect(Object.keys(sources).length).toBeGreaterThan(5)
+    for (const source of Object.values(sources)) expect(source).not.toMatch(/order\/(api|tracked|OrderPanel|ConfirmOrderDialog)/)
+  })
+})
+
+describe('하지 않는 일', () => {
+  it.each(['주문 취소해줘', '돈 이체해줘'])('"%s"는 거절하고 아무것도 바꾸지 않는다', (text) => {
+    const { reply, change, order } = answer(text, stock)
+    expect(reply.failed).toBe(true)
+    expect(change).toBeUndefined()
+    expect(order).toBeUndefined()
+  })
+
+  it('알아듣지 못한 주문에는 주문 칸을 여는 단추를 준다', () => {
+    const { reply } = answer('하이닉스 떨어지면 사줘', home)
     expect(reply.actions).toEqual([{ label: '주문 칸 보기', kind: 'apply', change: { screen: 'stock', symbol: '000660' } }])
   })
 

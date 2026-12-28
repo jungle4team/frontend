@@ -1,4 +1,5 @@
-// 대화창이 읽고 바꿀 수 있는 것. 주문에 관한 것은 하나도 없다
+// 대화창이 읽고 바꿀 수 있는 것. 주문은 칸에 처음 값을 채우는 것만 된다
+import type { OrderFill } from '../order/types'
 import type { ThemeMode } from '../../shared/ui/theme'
 import type { ChartSettings } from '../chart/settings'
 
@@ -17,7 +18,12 @@ export type View = {
 }
 
 /** 화면 쪽(pages)이 만들어 넘겨 준다 */
-export type Controls = { read: () => View; apply: (change: Partial<View>) => void }
+export type Controls = {
+  read: () => View
+  apply: (change: Partial<View>) => void
+  /** 상세 창의 주문 칸을 채운다. 보내지는 않는다 */
+  fill: (order: OrderFill) => void
+}
 
 /** 답에 붙는 단추. apply는 그 화면 값으로, ask는 다시 물어보고, undo·redo는 AI가 바꾼 것을 되돌린다 */
 export type Action = { label: string } & (

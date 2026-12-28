@@ -1,14 +1,17 @@
 // 대화창이 알아듣는 말. 아직 진짜 AI가 아니라 정해 둔 규칙이고, 나중에 백엔드의 에이전트로 바꾼다.
-// 화면을 바꿀 값만 돌려주고, 주문하는 길은 없다
+// 화면을 바꿀 값과 주문 칸에 채울 값만 돌려준다. 주문을 보내는 길은 없다
 import { changeClass, formatNumber, formatRate, formatSigned } from '../../shared/format'
 import { balance, todayOrders } from '../account/mock'
 import { GROUPS, isOn, parseMas, toggle, type ChartSettings } from '../chart/settings'
+import { SIDE_LABEL } from '../order/rules'
+import type { OrderFill } from '../order/types'
 import { quote } from '../stock/mock'
-import { findStocks, nameOf } from './stocks'
+import { parseOrder, squeeze } from './orderWords'
+import { findStocks, nameOf, withoutStock } from './stocks'
 import type { Action, Reply, Row, Screen, View } from './types'
 
 /** back은 되돌리기, past는 지난 대화 펼치기 */
-export type Answer = { reply: Reply; change?: Partial<View>; back?: 'undo' | 'redo'; past?: boolean }
+export type Answer = { reply: Reply; change?: Partial<View>; order?: OrderFill; back?: 'undo' | 'redo'; past?: boolean }
 
 const MOCK = '예시 데이터예요.'
 
@@ -39,10 +42,10 @@ function goTab(view: View, tab: View['accountTab']): Answer {
   return { reply: { text: `${josa(name, '을')} 열었어요.` }, change: { screen: 'account', accountTab: tab } }
 }
 
-// 주문과 돈 옮기기는 하지 않고, 사라거나 팔라는 말도 하지 않는다
+// 주문은 칸만 채우고 보내지 않는다. 돈 옮기기는 하지 않고, 사라거나 팔라는 말도 하지 않는다
 const AMEND = /(주문|예약).{0,6}(취소|정정|고쳐|바꿔|바꾸)(?!.*(내역|현황|목록))/
 const ADVICE = /살까|팔까|사도\s*(돼|될|괜)|팔아도|사야\s*(해|할|하|되)|팔아야|추천|오를까|내릴까|전망/
-const ORDER = /사\s*줘|사\s*주|사고\s*싶|팔고\s*싶|매수\s*(해|하|넣|주문|좀)|팔아|매도\s*(해|하|넣|좀)|주문\s*(넣|해|걸)|\d+\s*주(?!봉).{0,8}(사|팔)/
+const ORDER = /사\s*줘|사\s*주|사고\s*싶|팔고\s*싶|매수\s*(해|하|넣|주문|좀)|팔아|매도\s*(해|하|넣|좀)|주문\s*(넣|해|걸)|\d+\s*주(?!봉).{0,8}(사|팔)|\d+\s*주\s*(매수|매도)|살\s*래|사\s*달라|(주문|매수|매도)\s*(칸|창|서).*(채워|담아|적어)/
 const MONEY = /(출금|이체|송금|환전)\s*(해|시켜|부탁)/
 
 const REDO = /^다시\s*(바꿔|해)\s*(줘|줄래|주세요)?[.!]?$|(되돌리기|되돌린\s*(거|것))\s*취소/
@@ -252,19 +255,51 @@ function themeAnswer(view: View, theme: View['theme']): Answer {
   return { reply: { text: `${name}으로 바꿨어요.` }, change: { theme } }
 }
 
+const askWhich = (text: string, choices: string[], family: string): Answer => {
+  const actions = choices.map((code): Action => ({ label: nameOf(code), kind: 'ask', text: text.replace(new RegExp(family, 'i'), nameOf(code)) }))
+  return say('어느 종목인가요?', { actions })
+}
+
+// 주문은 칸을 채우기만 한다. 사람이 상세 창에서 확인하고 직접 누른다
+function orderAnswer(text: string, view: View, { symbols, choices, family }: ReturnType<typeof findStocks>): Answer {
+  const target = symbols[0] ?? view.symbol
+  const actions = view.screen === 'stock' && view.symbol === target ? undefined : [openStock('주문 칸 보기', target)]
+  const give = (why: string) => no(`${why}\n주문 칸은 채우지 않았어요.`, { actions })
+  if (symbols.length > 1) return give('주문 칸은 한 번에 한 종목만 채워요.')
+  const named = symbols[0] ?? family
+  const request = parseOrder(named ? withoutStock(squeeze(text), named) : squeeze(text))
+  if ('problem' in request) return give(request.problem)
+  if (!symbols.length && choices.length) return askWhich(text, choices, family!)
+  const symbol = symbols[0] ?? (view.screen === 'stock' ? view.symbol : undefined)
+  if (!symbol) return no('어느 종목인지 말해 주세요.\n"삼성전자 1주 사줘"처럼요.')
+
+  const { side, quantity, price, market } = request
+  const label = SIDE_LABEL[side]
+  return {
+    reply: {
+      text: `${nameOf(symbol)} 주문 칸을 채웠어요.\n확인하고 ${label}는 직접 눌러 주세요.`,
+      rows: [
+        ['구분', label],
+        ['수량', quantity ? `${formatNumber(quantity)}주` : '직접 넣어 주세요'],
+        ['지정가', price ? `${formatNumber(price)}원` : `${formatNumber(quote(symbol).price)}원 (지금 값)`],
+      ],
+      note: market ? '시장가 주문은 아직 없어서 지금 값의 지정가로 채웠어요.' : undefined,
+    },
+    change: { screen: 'stock', symbol },
+    order: { symbol, side, quantity, price },
+  }
+}
+
 export function answer(text: string, view: View): Answer {
   const t = text.trim()
   if (/지난\s*대화|대화\s*기록/.test(t)) return { ...say('지난 대화는 왼쪽에 있어요. 누르면 다시 볼 수 있어요.'), past: true }
-  const { symbols, choices, family } = findStocks(t)
+  const found = findStocks(t)
+  const { symbols, choices, family } = found
   const symbol = symbols[0]
 
   if (AMEND.test(t)) return no('주문을 고치거나 취소하는 것도 제가 할 수 없어요.\n상세 창의 주문 칸과 내 계좌에서 직접 해 주세요.')
   if (ADVICE.test(t)) return no('사라거나 팔라는 의견은 드리지 않아요.')
-  if (ORDER.test(t)) {
-    const target = symbol ?? view.symbol
-    const actions = view.screen === 'stock' && view.symbol === target ? undefined : [openStock('주문 칸 보기', target)]
-    return no('주문은 제가 넣을 수 없어요.\n상세 창의 주문 칸에서 직접 넣어 주세요.', { actions })
-  }
+  if (ORDER.test(t)) return orderAnswer(t, view, found)
   if (MONEY.test(t)) return no('돈을 옮기거나 바꾸는 건 제가 할 수 없어요.')
   if (REDO.test(t)) return { ...say(''), back: 'redo' }
   if (UNDO.test(t)) return { ...say(''), back: 'undo' }
@@ -273,10 +308,7 @@ export function answer(text: string, view: View): Answer {
     const term = TERMS.find(([said]) => said.test(t))
     if (term) return say(term[1])
   }
-  if (!symbol && choices.length) {
-    const asks = choices.map((code): Action => ({ label: nameOf(code), kind: 'ask', text: t.replace(new RegExp(family!, 'i'), nameOf(code)) }))
-    return say('어느 종목인가요?', { actions: asks })
-  }
+  if (!symbol && choices.length) return askWhich(t, choices, family!)
 
   if (/(시스템|기기)\s*(설정|모드|테마)?\s*(을|를)?\s*(따라|맞춰)|시스템\s*(테마|모드)/.test(t)) return themeAnswer(view, 'system')
   if (/다크|어두운|어둡게|검은\s*화면/.test(t)) return themeAnswer(view, 'dark')
@@ -321,6 +353,7 @@ export function answer(text: string, view: View): Answer {
       ['차트', '"일봉으로 바꾸고 20일선 넣어줘"'],
       ['계좌', '"예수금 얼마 있어?"'],
       ['화면', '"성과 리포트 보여줘"'],
+      ['주문 칸', '"삼성전자 1주 사줘" (누르는 것은 직접)'],
     ],
   })
 }
@@ -370,6 +403,11 @@ export function respond(text: string, view: View): Answer {
     said.push(result.reply.text)
     if (stop) {
       said.push(`그래서 "${list.slice(i + 1).join(', ')}"는 하지 않았어요.`)
+      break
+    }
+    // 채운 주문 칸은 뒤의 말에 가려지거나 다른 종목으로 바뀌면 안 된다
+    if (result.order && i < list.length - 1) {
+      said.push(`채운 주문 칸을 그대로 두려고 "${list.slice(i + 1).join(', ')}"는 하지 않았어요.`)
       break
     }
   }

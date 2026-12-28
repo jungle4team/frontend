@@ -30,6 +30,16 @@ const FAMILIES: [word: string, symbols: string[]][] = [
 
 const flat = (text: string) => text.toLowerCase().replace(/\s+/g, '')
 
+/** 말에서 그 종목(또는 회사 묶음 이름)을 부른 말을 뺀다. said는 띄어쓰기를 없앤 꼴 */
+export function withoutStock(said: string, symbol: string): string {
+  const stock = STOCKS.find((item) => item.symbol === symbol)
+  const words = stock ? [stock.name, stock.symbol, ...(ALIASES[symbol] ?? [])] : [symbol]
+  return words
+    .map(flat)
+    .sort((a, b) => b.length - a.length)
+    .reduce((left, word) => left.replace(word, ''), said)
+}
+
 export const nameOf = (symbol: string) => STOCKS.find((stock) => stock.symbol === symbol)?.name ?? symbol
 
 export function findStocks(text: string): { symbols: string[]; choices: string[]; family?: string } {

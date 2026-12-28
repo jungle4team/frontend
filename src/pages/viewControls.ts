@@ -1,11 +1,11 @@
-// 대화창이 보고 바꿀 수 있는 화면 값. 주문에 관한 것은 넣지 않는다
+// 대화창이 보고 바꿀 수 있는 화면 값. 주문은 주문 칸을 채우는 것만 넣는다
 import { loadSettings, saveSettings } from '../features/chart/settings'
 import type { Controls } from '../features/chat/types'
 import { watchList } from '../features/stock/watch'
 import type { ThemeMode } from '../shared/ui/theme'
 import { accountTab, rememberAccountTab } from './accountView'
 import { goPage, pageFromHash, type TabId } from './routes'
-import { rememberStockView, stockView } from './stockView'
+import { rememberStockView, setOrderFill, stockView } from './stockView'
 
 export function viewControls(lastTab: TabId, theme: ThemeMode, setTheme: (theme: ThemeMode) => void): Controls {
   return {
@@ -28,6 +28,9 @@ export function viewControls(lastTab: TabId, theme: ThemeMode, setTheme: (theme:
       if (tab) rememberAccountTab(tab)
       if (next) setTheme(next)
       if (screen) goPage(screen)
+    },
+    fill(order) {
+      setOrderFill({ ...order, by: 'chat' })
     },
   }
 }

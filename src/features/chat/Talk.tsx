@@ -9,7 +9,7 @@ export function Talk({ messages, hello, onAct }: Props) {
       <div className="talk">
         <div className="bubble">
           <p>{hello}</p>
-          <small>주문은 제가 넣을 수 없어요.</small>
+          <small>주문은 칸만 채워 드려요. 매수·매도는 직접 눌러 주세요.</small>
         </div>
       </div>
     )

@@ -15,7 +15,7 @@ import { Watchlist } from '../features/stock/Watchlist'
 import { Segmented } from '../shared/ui/Segmented'
 import { useIsDark } from '../shared/ui/theme'
 import './StockPage.css'
-import { orderFill, rememberStockView, setOrderFill, stockView, subscribeStockView, type StockView } from './stockView'
+import { orderFill, rememberStockView, setOrderFill, stockView, subscribeOrderFill, subscribeStockView, type StockView } from './stockView'
 
 const FRAMES = [
   { value: 'day', label: '일' },
@@ -26,10 +26,15 @@ const FRAMES = [
 export function StockPage() {
   // 대화창에서 바꿔도 따라 그리도록 구독한다
   const view = useSyncExternalStore(subscribeStockView, stockView)
-  // 담아 온 초안은 처음 연 종목에만 채운다. 누르든 대화창에서든 다른 종목으로 바뀌면 버린다
-  const [fill, setFill] = useState(orderFill)
-  useEffect(() => setOrderFill(undefined), [])
-  if (fill && fill.symbol !== view.symbol) setFill(undefined)
+  // 담아 온 값은 그 종목의 주문 칸에만 채운다. 누르든 대화창에서든 다른 종목으로 바뀌면 버린다.
+  // 창을 연 채로 대화창이 채우면 새로 받아 주문 칸을 다시 만든다
+  const pending = useSyncExternalStore(subscribeOrderFill, orderFill)
+  const [fill, setFill] = useState(pending)
+  if (pending && pending.id !== fill?.id) setFill(pending)
+  else if (fill && fill.symbol !== view.symbol) setFill(undefined)
+  useEffect(() => {
+    if (pending) setOrderFill(undefined)
+  }, [pending])
   const change = (next: Partial<StockView>) => rememberStockView(next)
   const chart = useSyncExternalStore(subscribeSettings, loadSettings)
   const dark = useIsDark()
@@ -81,7 +86,7 @@ export function StockPage() {
       </section>
       <div className="stock-order">
         <OrderPanel
-          key={stock.symbol}
+          key={`${stock.symbol}:${fill?.id ?? 0}`}
           symbol={stock.symbol}
           name={stock.name}
           price={stock.price}

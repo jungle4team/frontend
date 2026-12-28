@@ -6,7 +6,7 @@ import { orderCapacity } from './mock'
 import { maxQuantity, orderProblem, parseAmount, SIDE_LABEL, stepPrice } from './rules'
 import { checkOf, isBlocking, removeOrder, saveOrder, useOrders } from './tracked'
 import { TrackedOrders } from './TrackedOrders'
-import type { OrderView, Side } from './types'
+import type { OrderFill, OrderView, Side } from './types'
 import './OrderPanel.css'
 
 type Props = {
@@ -15,20 +15,20 @@ type Props = {
   price: number
   bestAsk: number
   bestBid: number
-  /** 사람이 주문 초안의 '주문 칸에 담기'를 눌러 열었을 때의 처음 값 */
-  initial?: { side: Side; quantity: number }
+  /** 주문 초안의 '주문 칸에 담기'나 대화창이 채운 처음 값 */
+  initial?: Pick<OrderFill, 'side' | 'quantity' | 'price' | 'by'>
 }
 
 const PERCENTS = [10, 25, 50, 100]
 
 /**
  * 지정가 주문서. 사용자가 확인 창에서 눌러야만 보낸다.
- * 밖(대화창, 음성)에서 값을 바꾸거나 보내는 길을 두지 않는다. 종목이 바뀌면 key로 새로 만든다.
- * initial은 새로 만들 때의 처음 값일 뿐이고, 만든 뒤에는 밖에서 바꿀 수 없다
+ * 밖(대화창, 음성)에서는 처음 값을 채울 수만 있고 보내는 길은 두지 않는다.
+ * initial은 새로 만들 때의 처음 값일 뿐이다. 종목이 바뀌거나 다시 채우면 key로 새로 만든다
  */
 export function OrderPanel({ symbol, name, price, bestAsk, bestBid, initial }: Props) {
   const [side, setSide] = useState<Side>(initial?.side ?? 'BUY')
-  const [limit, setLimit] = useState(price)
+  const [limit, setLimit] = useState(initial?.price ?? price)
   const [quantity, setQuantity] = useState(initial?.quantity ?? 1)
   const [filled, setFilled] = useState(initial !== undefined)
   const [draft, setDraft] = useState<OrderView | null>(null)
@@ -98,10 +98,11 @@ export function OrderPanel({ symbol, name, price, bestAsk, bestBid, initial }: P
   }
 
   const warning = message || (blocked && !busy ? '접수 여부를 모르는 주문부터 확인해 주세요.' : problem)
-  const notice = warning || (filled ? '초안을 담았어요. 확인하고 직접 넣어 주세요.' : '')
+  const filledNotice = initial?.by === 'chat' ? `대화창이 채웠어요. 확인하고 ${SIDE_LABEL[side]}는 직접 눌러 주세요.` : '초안을 담았어요. 확인하고 직접 넣어 주세요.'
+  const notice = warning || (filled ? filledNotice : '')
 
   return (
-    <section className="order-panel" aria-labelledby="order-title" data-agent="off-limits">
+    <section className="order-panel" aria-labelledby="order-title" data-agent="fill-only">
       <header>
         <h2 id="order-title">주문</h2>
         <span className="order-tag">가상 주문</span>
@@ -184,7 +185,7 @@ export function OrderPanel({ symbol, name, price, bestAsk, bestBid, initial }: P
         <button ref={orderButton} type="submit" className={`order-button ${side === 'BUY' ? 'buy' : 'sell'}`} disabled={busy || blocked || !!problem}>
           {SIDE_LABEL[side]}
         </button>
-        <p className="order-ai sub">AI는 이 창을 조작할 수 없어요.</p>
+        <p className="order-ai sub">AI는 값만 채워요. 매수·매도는 직접 눌러 주세요.</p>
       </form>
 
       <TrackedOrders />
