@@ -1,5 +1,6 @@
 // 대화창이 읽고 바꿀 수 있는 것. 주문에 관한 것은 하나도 없다
 import type { ThemeMode } from '../../shared/ui/theme'
+import type { AccountData } from '../account/live'
 import type { ChartSettings } from '../chart/settings'
 
 export type Screen = 'home' | 'account' | 'briefing' | 'my' | 'settings' | 'mypage' | 'stock'
@@ -14,6 +15,8 @@ export type View = {
   chart: ChartSettings
   theme: ThemeMode
   watch: string[]
+  /** 로그인한 사람의 계좌. 없으면 예시 계좌로 답한다 */
+  account?: AccountData
 }
 
 /** 화면 쪽(pages)이 만들어 넘겨 준다 */

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import '../features/account/account.css'
 import { AccountSummary } from '../features/account/AccountSummary'
 import { HoldingsTable } from '../features/account/HoldingsTable'
+import { reloadAccount, useAccount } from '../features/account/live'
 import { balance, todayOrders } from '../features/account/mock'
 import { TodayOrders } from '../features/account/TodayOrders'
 import { ActionLog } from '../features/analysis/ActionLog'
@@ -27,15 +28,57 @@ function fillFromPlan({ symbol, side, quantity }: Plan) {
 }
 
 function Balance() {
-  const account = useMemo(() => balance(), [])
-  const orders = useMemo(() => todayOrders(), [])
+  const account = useAccount()
+  const sample = useMemo(() => ({ balance: balance(), orders: todayOrders() }), [])
 
+  if (account.kind === 'loading') {
+    return (
+      <p className="account-panel account-empty sub" role="status">
+        계좌를 불러오고 있어요
+      </p>
+    )
+  }
+  if (account.kind === 'failed') {
+    return (
+      <div className="account-panel account-empty">
+        <p role="alert">{account.text}</p>
+        <button type="button" className="account-link" onClick={() => void reloadAccount()}>
+          다시 불러오기
+        </button>
+      </div>
+    )
+  }
+  // 연결하기 전에는 모양만 흐리게 깔고, 읽거나 누르지 못하게 한다
+  if (account.kind === 'unlinked') {
+    return (
+      <div className="account-veil">
+        <div className="account-veiled" inert aria-hidden="true">
+          <AccountSummary balance={sample.balance} />
+          <HoldingsTable holdings={sample.balance.holdings} canOpen={() => false} onOpen={openStock} />
+        </div>
+        <div className="account-veil-note">
+          <p>KIS API를 연결하면 내 계좌가 보여요</p>
+          <button type="button" onClick={() => goPage('mypage')}>
+            연결하기
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  const shown = account.kind === 'live' ? account : sample
   return (
     <>
-      <AccountSummary balance={account} />
+      <AccountSummary balance={shown.balance} onRefresh={account.kind === 'live' ? reloadAccount : undefined} />
       <PlanList onUse={fillFromPlan} />
-      <HoldingsTable holdings={account.holdings} canOpen={canShowStock} onOpen={openStock} />
-      <TodayOrders orders={orders} />
+      <HoldingsTable holdings={shown.balance.holdings} canOpen={canShowStock} onOpen={openStock} />
+      {shown.orders ? (
+        <TodayOrders orders={shown.orders} />
+      ) : (
+        <p className="account-panel account-empty sub" role="alert">
+          오늘 주문을 불러오지 못했어요.
+        </p>
+      )}
     </>
   )
 }
@@ -62,6 +105,8 @@ export function AccountPage() {
       <div className="account-tabs">
         <Segmented label="내 계좌 세부 메뉴" options={ACCOUNT_TABS} value={tab} onChange={choose} />
         {hint && <span className="sub">{hint}</span>}
+        {/* 점검과 로그는 아직 실제 계좌와 이어지지 않았다 */}
+        {(tab === 'portfolio' || tab === 'log') && <span className="mock-tag">예시 데이터</span>}
       </div>
       {tab === 'report' ? (
         <Report />

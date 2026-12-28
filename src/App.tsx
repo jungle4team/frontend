@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useAccount } from './features/account/live'
 import { LoginScreen } from './features/auth/LoginScreen'
 import { logOut, refreshSession, useSession } from './features/auth/session'
 import { SignupScreen } from './features/auth/SignupScreen'
@@ -21,6 +22,8 @@ export default function App() {
   const address = usePage()
   const session = useSession()
   const [mode, setMode] = useTheme()
+  // 대화창이 계좌를 물으면 답할 수 있게 여기에서도 읽는다
+  const account = useAccount()
   const gate = address === 'login' || address === 'signup'
   // 로그인·가입 주소를 뺀 화면. 가입을 마친 사람이 그 주소로 오면 홈이다
   const page = gate ? 'home' : address
@@ -102,7 +105,7 @@ export default function App() {
           </>
         }
       />
-      <Notch controls={viewControls(lastTab, mode, setMode)} />
+      <Notch controls={viewControls(lastTab, mode, setMode, account)} />
       <main>
         {/* 상세 창이 떠 있는 동안 뒤 화면은 누르거나 초점이 가지 않는다 */}
         {/* 메뉴가 바뀌면 새로 만들어 맨 위에서 시작한다. 상세 창을 여닫을 때는 그대로라 보던 자리가 남는다 */}
