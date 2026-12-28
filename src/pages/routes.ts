@@ -9,7 +9,7 @@ export const TABS = [
 
 export type TabId = (typeof TABS)[number]['value']
 // 탭이 아닌 화면. stock은 보던 화면 위에 뜨는 종목 상세 창이고, login과 signup은 윗줄 없이 그린다
-const PAGES = ['stock', 'settings', 'login', 'signup'] as const
+const PAGES = ['stock', 'settings', 'mypage', 'login', 'signup'] as const
 export type PageId = TabId | (typeof PAGES)[number]
 
 // 라우터 라이브러리는 아직 정하지 않아 주소의 # 뒤만 읽는다
