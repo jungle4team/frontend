@@ -127,11 +127,11 @@
   border-radius: 0 0.4rem 0.4rem 0;
 }
 
-.rank tbody tr:not(.none) {
+.rank tbody tr:not(.none, .more, .more-title) {
   cursor: pointer;
 }
 
-.rank tbody tr:not(.none):hover td {
+.rank tbody tr:not(.none, .more, .more-title):hover td {
   background: var(--hover);
 }
 
@@ -176,6 +176,27 @@
   width: 4.4rem;
   height: 1.3rem;
   vertical-align: middle;
+}
+
+.rank .more-title td {
+  padding-top: 1rem;
+  text-align: left;
+  font-size: 0.82rem;
+  color: var(--sub);
+}
+
+.rank .more td {
+  color: var(--sub);
+}
+
+.rank .more b {
+  color: var(--ink);
+}
+
+.rank .more .rank-name {
+  align-items: baseline;
+  gap: 0.45rem;
+  padding-left: 1.75rem;
 }
 
 .rank .none td {
