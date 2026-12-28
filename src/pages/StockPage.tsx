@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { recordView } from '../features/analysis/log'
 import { CandleChart } from '../features/chart/CandleChart'
 import { DrawingMenu } from '../features/chart/DrawingMenu'
@@ -15,7 +15,7 @@ import { Watchlist } from '../features/stock/Watchlist'
 import { Segmented } from '../shared/ui/Segmented'
 import { useIsDark } from '../shared/ui/theme'
 import './StockPage.css'
-import { rememberStockView, stockView, subscribeStockView, type StockView } from './stockView'
+import { orderFill, rememberStockView, setOrderFill, stockView, subscribeStockView, type StockView } from './stockView'
 
 const FRAMES = [
   { value: 'day', label: '일' },
@@ -26,6 +26,10 @@ const FRAMES = [
 export function StockPage() {
   // 대화창에서 바꿔도 따라 그리도록 구독한다
   const view = useSyncExternalStore(subscribeStockView, stockView)
+  // 담아 온 초안은 처음 연 종목에만 채운다. 누르든 대화창에서든 다른 종목으로 바뀌면 버린다
+  const [fill, setFill] = useState(orderFill)
+  useEffect(() => setOrderFill(undefined), [])
+  if (fill && fill.symbol !== view.symbol) setFill(undefined)
   const change = (next: Partial<StockView>) => rememberStockView(next)
   const chart = useSyncExternalStore(subscribeSettings, loadSettings)
   const dark = useIsDark()
@@ -83,6 +87,7 @@ export function StockPage() {
           price={stock.price}
           bestAsk={book.asks[0].price}
           bestBid={book.bids[0].price}
+          initial={fill?.symbol === stock.symbol ? fill : undefined}
         />
       </div>
     </div>

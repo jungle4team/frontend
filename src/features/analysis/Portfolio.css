@@ -12,6 +12,11 @@
   color: var(--warn);
 }
 
+.an-made {
+  margin-top: 0.5rem;
+  font-weight: 600;
+}
+
 .an-button.an-main,
 .an-button.an-main:hover:not(:disabled) {
   background: var(--ink);

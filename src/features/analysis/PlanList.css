@@ -1,0 +1,24 @@
+.plan-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.8rem;
+  padding: 0.35rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.plan-buttons {
+  display: flex;
+  gap: 0.3rem;
+  margin-left: auto;
+}
+
+.plan-buttons button {
+  padding: 0.2rem 0.7rem;
+  border-radius: 0.4rem;
+  background: var(--well);
+}
+
+.plan-buttons button:hover:not(:disabled) {
+  background: var(--hover);
+}
