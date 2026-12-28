@@ -13,17 +13,21 @@ const MIN = 60_000;
 const DAY = 86_400_000;
 export const OPEN = 9 * 60; // 정규장 09:00~15:30
 export const SESSION = 390; // 분
+// 하루 장의 시작(자정부터 센 분)과 길이(분). 대체거래소와 통합 시세는 프리·애프터마켓까지 08:00~20:00
+export type Session = { open: number; minutes: number };
+export const REGULAR: Session = { open: OPEN, minutes: SESSION };
+export const EXTENDED: Session = { open: 8 * 60, minutes: 720 };
 const MINUTES: Partial<Record<Frame, number>> = { '1m': 1, '3m': 3, '5m': 5, '10m': 10, '15m': 15, '30m': 30, '1h': 60, '2h': 120, '4h': 240 };
 
 export const isIntraday = (f: Frame) => f in MINUTES;
-export const perDay = (f: Frame) => Math.ceil(SESSION / MINUTES[f]!);
+export const perDay = (f: Frame, s: Session = REGULAR) => Math.ceil(s.minutes / MINUTES[f]!);
 
 // 시각 → 몇 번째 봉 칸인지. 장이 없는 시간은 건너뛰므로 칸 번호는 항상 1씩 이어짐.
 // 날짜만 있는 시각(일봉에서 찍은 점, 사건)은 분·시간봉에서 그날 첫 봉이 됨
-export function slotOf(f: Frame, t: number): number {
+export function slotOf(f: Frame, t: number, s: Session = REGULAR): number {
   const day = Math.floor(t / DAY);
   const m = MINUTES[f];
-  if (m) return day * perDay(f) + Math.min(perDay(f) - 1, Math.max(0, Math.floor(((t - day * DAY) / MIN - OPEN) / m)));
+  if (m) return day * perDay(f, s) + Math.min(perDay(f, s) - 1, Math.max(0, Math.floor(((t - day * DAY) / MIN - s.open) / m)));
   if (f === 'day') return day;
   if (f === 'week') return Math.floor((day + 3) / 7); // 월요일 시작
   const d = new Date(t);
@@ -31,28 +35,28 @@ export function slotOf(f: Frame, t: number): number {
 }
 
 // 칸 번호 → 그 봉이 시작하는 시각
-export function timeOf(f: Frame, slot: number): number {
+export function timeOf(f: Frame, slot: number, s: Session = REGULAR): number {
   const m = MINUTES[f];
   if (m) {
-    const n = perDay(f);
+    const n = perDay(f, s);
     const day = Math.floor(slot / n);
-    return day * DAY + (OPEN + (slot - day * n) * m) * MIN;
+    return day * DAY + (s.open + (slot - day * n) * m) * MIN;
   }
   if (f === 'day') return slot * DAY;
   if (f === 'week') return (slot * 7 - 3) * DAY;
   return f === 'month' ? Date.UTC(Math.floor(slot / 12), slot % 12, 1) : Date.UTC(slot, 0, 1);
 }
 
-export const merge = (a: Bar, b: Bar): Bar => ({ time: a.time, open: a.open, high: Math.max(a.high, b.high), low: Math.min(a.low, b.low), close: b.close, volume: a.volume + b.volume });
+export const merge = (a: Bar, b: Bar): Bar => ({ time: a.time, open: a.open, high: Math.max(a.high, b.high), low: Math.min(a.low, b.low), close: b.close, volume: a.volume + b.volume, pending: a.pending || b.pending });
 
 // 작은 봉들을 모아 큰 봉으로
-export function aggregate(bars: Bar[], f: Frame): Bar[] {
+export function aggregate(bars: Bar[], f: Frame, session: Session = REGULAR): Bar[] {
   const out: Bar[] = [];
   let cur = NaN;
   for (const b of bars) {
-    const s = slotOf(f, b.time);
+    const s = slotOf(f, b.time, session);
     if (s === cur) out[out.length - 1] = merge(out[out.length - 1], b);
-    else out.push({ ...b, time: timeOf(f, s) });
+    else out.push({ ...b, time: timeOf(f, s, session) });
     cur = s;
   }
   return out;

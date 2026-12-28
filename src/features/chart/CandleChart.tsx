@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ChartEngine, setTheme } from './ChartEngine'
 import { DrawingLayer } from './DrawingLayer'
 import { extrasOf, type ExtraKey } from './extras'
-import type { Frame } from './frames'
+import { REGULAR, type Frame, type Session } from './frames'
 import { CHART_THEME } from './palette'
 import type { Bar, ChartType, IndicatorKey } from './types'
 import type { Drawer } from './useDrawing'
@@ -28,12 +28,16 @@ type Props = {
   stream?: string
   /** 봉이 적어도 이만큼 들어갈 너비로 시작한다 */
   minBars?: number
+  /** 분봉의 하루 장 시간 */
+  session?: Session
+  /** 가진 봉의 맨 앞까지 봤을 때 */
+  onEdge?: () => void
   /** 주면 차트에 그림을 그리고 고칠 수 있다 */
   drawing?: Drawer
 }
 
 /** 직접 만든 캔버스 차트. 크기는 감싼 요소를 따라간다. */
-export function CandleChart({ label, bars, frame = 'day', type = 'candle', indicators = INDICATORS, extras = NO_EXTRAS, mas = MAS, dark = false, stream, minBars = 0, drawing }: Props) {
+export function CandleChart({ label, bars, frame = 'day', type = 'candle', indicators = INDICATORS, extras = NO_EXTRAS, mas = MAS, dark = false, stream, minBars = 0, session = REGULAR, onEdge, drawing }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const chart = useRef<ChartEngine | null>(null)
   const shown = useRef<string | undefined>(undefined)
@@ -57,15 +61,20 @@ export function CandleChart({ label, bars, frame = 'day', type = 'candle', indic
     chart.current?.repaint()
   }, [dark])
 
+  useEffect(() => {
+    if (chart.current) chart.current.onEdge = onEdge
+  }, [onEdge])
+
   // 새 자료를 넣으면 확대·이동 위치가 처음으로 돌아간다. 같은 실시간 흐름은 위치를 두고 이어 그린다
   useEffect(() => {
     const engine = chart.current
     if (!engine) return
     engine.fitBars = minBars
+    engine.session = session
     if (stream !== undefined && stream === shown.current) engine.sync(bars, frame)
     else engine.setData(bars, frame)
     shown.current = stream
-  }, [bars, frame, stream, minBars])
+  }, [bars, frame, stream, minBars, session])
 
   useEffect(() => {
     chart.current?.setType(type)

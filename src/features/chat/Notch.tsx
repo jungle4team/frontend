@@ -29,9 +29,9 @@ const ASKS: Record<Screen, string[]> = {
   stock: ['일봉으로 바꾸고 20일선 넣어줘', 'RSI 보여줘', '주봉으로 바꿔줘', '볼린저밴드랑 MACD 보여줘', '지표 다 꺼줘', 'SK하이닉스 보여줘', '창 닫아줘'],
 }
 
-export function Notch({ controls }: { controls: Controls }) {
+export function Notch({ controls, owner }: { controls: Controls; owner?: number }) {
   const [mode, setMode] = useState<Mode>('')
-  const [chats, setChats] = useState(loadChats)
+  const [chats, setChats] = useState(() => loadChats(owner))
   const [currentId, setCurrentId] = useState<string | null>(null)
   // 펼칠 때의 화면. 제목과 추천 말에 쓴다
   const [view, setView] = useState<View>(controls.read)
@@ -84,7 +84,7 @@ export function Notch({ controls }: { controls: Controls }) {
       : { id: `c${at.toString(36)}`, at, symbol: now.screen === 'stock' ? now.symbol : undefined, messages: said }
     const next = [chat, ...chats.filter((other) => other.id !== chat.id)]
     setChats(next)
-    saveChats(next)
+    saveChats(next, owner)
     setCurrentId(chat.id)
   }
 
@@ -144,7 +144,7 @@ export function Notch({ controls }: { controls: Controls }) {
   const remove = (id: string) => {
     const next = chats.filter((chat) => chat.id !== id)
     setChats(next)
-    saveChats(next)
+    saveChats(next, owner)
     if (id === currentId) setCurrentId(null)
   }
 

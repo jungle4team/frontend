@@ -3,7 +3,7 @@ import { DEFAULT_STYLE, PANE_KEYS, pointsOf } from './types';
 import * as I from './indicators';
 import type { Series } from './indicators';
 import { tickSize } from '../../shared/format';
-import { fmtBar, fmtTick, slotOf, timeOf, type Frame } from './frames';
+import { fmtBar, fmtTick, REGULAR, slotOf, timeOf, type Frame } from './frames';
 import { axisOf, hits, shapeOf, type LineStyle, type Surface, type XY } from './shapes';
 import type { Pen } from './drawings';
 
@@ -151,6 +151,7 @@ export class ChartEngine {
   private dirtyFrom = 0; // 이 인덱스부터 지표를 다시 계산해야 함 (Infinity면 최신 상태)
   private type: ChartType = 'candle';
   private frame: Frame = 'day';
+  session = REGULAR; // 분봉의 시각을 칸으로 셀 때의 하루 장 시간
   private fitted = false;
   onView?: (v: View, cross: Cross | null) => void; // 확대·이동하거나 봉을 가리킬 때 (ChartSync가 다른 차트에 전함)
   compact = false; // 비교용 작은 차트: 왼쪽 위 글자 자리를 비워 둠
@@ -678,16 +679,16 @@ export class ChartEngine {
     const last = this.bars.length - 1;
     if (i >= 0 && i <= last) return this.bars[i].time;
     const edge = i < 0 ? 0 : last;
-    return timeOf(this.frame, slotOf(this.frame, this.bars[edge].time) + i - edge);
+    return timeOf(this.frame, slotOf(this.frame, this.bars[edge].time, this.session) + i - edge, this.session);
   }
   private idxAt(t: number): number {
     const last = this.bars.length - 1;
-    const slot = slotOf(this.frame, t);
-    const first = slotOf(this.frame, this.bars[0].time);
-    const end = slotOf(this.frame, this.bars[last].time);
+    const slot = slotOf(this.frame, t, this.session);
+    const first = slotOf(this.frame, this.bars[0].time, this.session);
+    const end = slotOf(this.frame, this.bars[last].time, this.session);
     if (slot < first) return slot - first;
     if (slot >= end) return last + slot - end;
-    const at = timeOf(this.frame, slot);
+    const at = timeOf(this.frame, slot, this.session);
     let lo = 0;
     let hi = last;
     while (lo < hi) {

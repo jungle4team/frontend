@@ -99,6 +99,21 @@
   min-height: 14rem;
 }
 
+.frame-more {
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--sub);
+  background: var(--well);
+  border: 0;
+  border-radius: 0.5rem;
+  padding: 0.3rem 0.4rem;
+}
+
+.frame-more[data-on] {
+  color: var(--ink);
+  font-weight: 700;
+}
+
 .pair-button {
   background: var(--well);
   border-radius: 0.5rem;
