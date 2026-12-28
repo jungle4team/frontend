@@ -7,8 +7,9 @@ import './market.css'
 export function LiveQuote({ state, name }: { state: MarketState; name?: string }) {
   const { tick } = state
   const change = tick?.changePercent ?? null
-  const strength = tick?.tradeStrengthPercent ?? null
   const old = tick !== null && referencePrice(state) === null
+  // 체결강도는 참고가를 쓸 수 있을 때만 보인다. 늦거나 끊기면 대시
+  const strength = old ? null : (tick?.tradeStrengthPercent ?? null)
 
   return (
     <div className="live-quote" data-old={old || undefined}>
@@ -24,7 +25,7 @@ export function LiveQuote({ state, name }: { state: MarketState; name?: string }
           <small>원</small>
         </strong>
         <span className={change === null ? '' : changeClass(change)}>{change === null ? '–' : `${formatSigned(change, 2)}%`}</span>
-        <span className="mock-tag">{state.source === 'REPLAY' ? '재생 데이터' : '실시간'}</span>
+        {state.source && <span className="mock-tag">{state.source === 'REPLAY' ? '재생 데이터' : '실시간'}</span>}
       </header>
       <dl className="live-numbers">
         <div>

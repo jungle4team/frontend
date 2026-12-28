@@ -108,11 +108,9 @@ export function StockPage() {
               </button>
             )}
           </div>
-          {live && (
-            <div className="stock-note">
-              <FeedStatus market={market} />
-            </div>
-          )}
+          <div className="stock-note">
+            <FeedStatus market={market} />
+          </div>
           {live && !minute && <p className="stock-note sub">일·주·월봉은 예시 값이에요.</p>}
           {missing.length > 0 && (
             <p className="stock-note sub" role="status">

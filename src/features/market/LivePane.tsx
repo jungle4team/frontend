@@ -44,7 +44,7 @@ export function LivePane({ market, onSymbol, onVenue, chart, children }: Props) 
       <div className="pane-chart">
         <LiveChart {...chart} state={state} label={`${name} 1분봉 차트`} />
       </div>
-      {!state.unavailable && <PairBook book={visibleBook(state)} name={name} />}
+      {!state.unavailable && state.link !== 'off' && <PairBook book={visibleBook(state)} name={name} />}
     </section>
   )
 }

@@ -69,6 +69,7 @@ export class MarketFeed {
     this.io.cancel(this.timer)
     this.drop()
     this.retries = 0
+    if (this.state.link === 'off') this.publish({ ...this.state, link: 'connecting' })
     this.connect()
   }
 
@@ -103,12 +104,11 @@ export class MarketFeed {
       if (socket !== this.socket) return
       this.socket = null
       this.asked = null
-      // 한 번도 시세 서버를 만나지 못했으면 예시 화면으로 둔다
-      if (this.state.source === null) return this.publish({ ...this.state, link: 'off' })
+      const again = RETRY_CODES.includes(code) && this.retries < MAX_RETRIES
+      if (again) this.timer = this.io.later(() => this.connect(), 1000 * 2 ** this.retries++)
+      // 한 번도 시세 서버를 만나지 못했으면, 다시 붙어 보는 동안은 기다리고 끝내 안 되면 off
+      if (this.state.source === null) return this.publish({ ...this.state, link: again ? 'connecting' : 'off' })
       this.publish({ ...this.state, link: 'lost', subscribed: false })
-      if (RETRY_CODES.includes(code) && this.retries < MAX_RETRIES) {
-        this.timer = this.io.later(() => this.connect(), 1000 * 2 ** this.retries++)
-      }
     }
   }
 

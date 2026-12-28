@@ -11,7 +11,7 @@ export const VENUES: readonly { value: Venue; label: string }[] = [
 
 /** 차트의 시각은 한국 시간을 UTC 칸에 그대로 적은 값이다 */
 export const toBars = (tradingDay: string, candles: Candle[]): Bar[] =>
-  candles.map(({ start, open, high, low, close, volume }) => ({ time: Date.parse(`${tradingDay}T${start}Z`), open, high, low, close, volume }))
+  candles.map(({ start, open, high, low, close, volume, state }) => ({ time: Date.parse(`${tradingDay}T${start}Z`), open, high, low, close, volume, pending: state === 'PROVISIONAL' }))
 
 /** 전일 종가는 오지 않아서 등락률로 거꾸로 센다. 색을 정할 때만 쓴다 */
 export function prevCloseOf(tick: Tick | null): number | null {

@@ -22,6 +22,8 @@ export const orderFill = () => filled
 
 export function setOrderFill(next: OrderFill | undefined) {
   filled = next
+  // 주문 칸은 한 종목 보기에만 있다. 담아 올 때는 두 종목 보기를 푼다
+  if (next) rememberStockView({ pair: undefined })
 }
 
 const remembered = createStore<StockView>(() => ({ symbol: STOCKS[0].symbol, venue: 'KRX' }))

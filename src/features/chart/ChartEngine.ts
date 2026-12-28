@@ -88,7 +88,7 @@ interface Calc {
 type CalcKey = 'ma' | 'bb' | 'ichi' | 'macd' | 'rsi' | 'stoch' | 'obv' | 'volMa';
 const FIELD: Partial<Record<IndicatorKey, CalcKey>> = { ma: 'ma', bb: 'bb', ichimoku: 'ichi', macd: 'macd', rsi: 'rsi', stoch: 'stoch', obv: 'obv', vol: 'volMa' };
 const emptyCalc = (): Calc => ({ src: [], close: [], vol: [] });
-const sameBar = (a: Bar, b: Bar) => a.time === b.time && a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume;
+const sameBar = (a: Bar, b: Bar) => a.time === b.time && a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume && a.pending === b.pending;
 const fmtPrice = (v: number) => Math.round(v).toLocaleString('ko-KR');
 const fmtBig = (v: number) => {
   const a = Math.abs(v);
@@ -1740,6 +1740,7 @@ export class ChartEngine {
       ...(this.W < 460 ? [] : [[`시 ${this.price(d.open)}`, C.text], [`고 ${this.price(d.high)}`, C.text], [`저 ${this.price(d.low)}`, C.text]] as [string, string][]), // 좁으면 종가만
       [`종 ${this.price(d.close)}`, col],
       ...(prev ? [[`${chg > 0 ? '+' : chg < 0 ? '−' : ''}${Math.abs(chg).toFixed(2)}%`, col]] as [string, string][] : []), // 견줄 앞 봉이 없으면 적지 않음
+      ...(d.pending ? [['진행 중', C.muted]] as [string, string][] : []),
     ]);
     this.legendW[1] = 0;
     if (lines.length) this.legendW[1] = this.legend(8, 32, lines.map((l): [string, string] => [`${l.name} ${val(l.data, this.price)}`, l.color]));

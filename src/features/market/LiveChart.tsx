@@ -10,6 +10,6 @@ type Props = Omit<ComponentProps<typeof CandleChart>, 'bars' | 'frame' | 'stream
 export function LiveChart({ state, ...chart }: Props) {
   const bars = useMemo(() => toBars(state.tradingDay, state.candles), [state.tradingDay, state.candles])
   // 빈 차트는 띄우지 않는다
-  if (!bars.length) return <p className="live-empty sub">{state.unavailable ? '' : '분봉을 기다리는 중이에요.'}</p>
+  if (!bars.length) return <p className="live-empty sub">{state.unavailable || state.link === 'off' ? '' : '분봉을 기다리는 중이에요.'}</p>
   return <CandleChart {...chart} bars={bars} frame="1m" stream={`${state.want.symbol}:${state.want.venue}`} minBars={60} />
 }
