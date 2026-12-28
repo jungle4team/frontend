@@ -24,7 +24,7 @@ export function LiveChart({ state, frame = '1m', onOlder, ...chart }: Props) {
   }, [frame, state.candles, state.older, onOlder])
 
   // 빈 차트는 띄우지 않는다
-  if (!bars.length) return <p className="live-empty sub">{state.unavailable ? '' : '분봉을 기다리는 중이에요.'}</p>
+  if (!bars.length) return <p className="live-empty sub">{state.unavailable || state.link === 'off' ? '' : '분봉을 기다리는 중이에요.'}</p>
   // 처음 너비는 1분봉은 한 시간, 여러 분 봉은 하루가 들어가게 잡는다
   return <CandleChart {...chart} bars={bars} frame={frame} session={session} stream={`${symbol}:${venue}`} minBars={Math.min(60, perDay(frame, session))} onEdge={onOlder} />
 }

@@ -47,7 +47,7 @@ export function timeOf(f: Frame, slot: number, s: Session = REGULAR): number {
   return f === 'month' ? Date.UTC(Math.floor(slot / 12), slot % 12, 1) : Date.UTC(slot, 0, 1);
 }
 
-export const merge = (a: Bar, b: Bar): Bar => ({ time: a.time, open: a.open, high: Math.max(a.high, b.high), low: Math.min(a.low, b.low), close: b.close, volume: a.volume + b.volume });
+export const merge = (a: Bar, b: Bar): Bar => ({ time: a.time, open: a.open, high: Math.max(a.high, b.high), low: Math.min(a.low, b.low), close: b.close, volume: a.volume + b.volume, pending: a.pending || b.pending });
 
 // 작은 봉들을 모아 큰 봉으로
 export function aggregate(bars: Bar[], f: Frame, session: Session = REGULAR): Bar[] {

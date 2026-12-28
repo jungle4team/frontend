@@ -85,10 +85,29 @@ describe('MarketFeed', () => {
     expect(t.feed.snapshot().tick?.price).toBe(70200)
   })
 
-  it('한 번도 못 붙으면 off로 두고 다시 시도하지 않는다', () => {
+  it('처음 연결에 실패해도 세 번까지 다시 붙어 보고, 그래도 안 되면 off로 둔다', () => {
     const t = setup()
     t.feed.start()
+    for (let i = 0; i < 3; i++) {
+      t.drop(1006)
+      expect(t.feed.snapshot().link).toBe('connecting')
+      t.timers.at(-1)!.run()
+    }
     t.drop(1006)
+    expect(t.feed.snapshot().link).toBe('off')
+    expect(t.timers.map((timer) => timer.ms)).toEqual([1000, 2000, 4000])
+
+    // 사람이 누르면 처음부터 다시 붙어 본다
+    t.feed.reconnect()
+    expect(t.feed.snapshot().link).toBe('connecting')
+    t.push('connected')
+    expect(t.sockets.at(-1)!.sent).toEqual([{ type: 'subscribe', symbol: '005930', venue: 'KRX' }])
+  })
+
+  it('처음부터 1008이면 다시 붙지 않는다', () => {
+    const t = setup()
+    t.feed.start()
+    t.drop(1008)
     expect(t.feed.snapshot().link).toBe('off')
     expect(t.timers).toEqual([])
   })

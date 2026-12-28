@@ -12,7 +12,7 @@ export const VENUES: readonly { value: Venue; label: string }[] = [
 
 /** 차트의 시각은 한국 시간을 UTC 칸에 그대로 적은 값이다 */
 export const toBars = (tradingDay: string, candles: Candle[]): Bar[] =>
-  candles.map(({ start, open, high, low, close, volume }) => ({ time: Date.parse(`${tradingDay}T${start}Z`), open, high, low, close, volume }))
+  candles.map(({ start, open, high, low, close, volume, state }) => ({ time: Date.parse(`${tradingDay}T${start}Z`), open, high, low, close, volume, pending: state === 'PROVISIONAL' }))
 
 /** 1분봉을 묶어 만들 수 있는 분·시간봉 */
 export const MINUTE_FRAMES = [

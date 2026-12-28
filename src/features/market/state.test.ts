@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parseMessage } from './parse'
 import { initialState, mergeCandle, receive, referencePrice, selectState, visibleBook, type MarketState } from './state'
 import type { Candle, ServerMessage, Venue } from './types'
-import { prevCloseOf, toBars } from './view'
+import { minuteBars, prevCloseOf, toBars } from './view'
 
 // 모두 지어낸 값이다
 const day = '2026-12-28'
@@ -127,6 +127,11 @@ describe('서버 글 읽기', () => {
 describe('화면 값', () => {
   it('분봉 시각은 한국 시간을 UTC 칸에 적는다', () => {
     expect(toBars(day, [candle('09:15:00', 1, 'CONFIRMED')])[0].time).toBe(Date.parse('2026-12-28T09:15:00Z'))
+    // 값은 같고 확정만 돼도 화면이 다시 그려지도록 상태를 봉에 담는다
+    expect(toBars(day, [candle('09:15:00', 1, 'PROVISIONAL')])[0].pending).toBe(true)
+    expect(toBars(day, [candle('09:15:00', 1, 'CONFIRMED')])[0].pending).toBe(false)
+    // 묶은 봉도 덜 확정된 분이 들어 있으면 진행 중이다
+    expect(minuteBars(day, [candle('09:15:00', 1, 'CONFIRMED'), candle('09:16:00', 1, 'PROVISIONAL')], '5m', 'KRX')[0].pending).toBe(true)
   })
 
   it('전일 종가는 등락률로 세어 호가 단위에 맞춘다', () => {

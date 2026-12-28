@@ -21,6 +21,13 @@ export function FeedStatus({ market }: { market: Market }) {
     </button>
   )
 
+  if (state.link === 'off') {
+    return (
+      <p className="feed-status" data-tone="warn" role="status">
+        실시간 시세에 연결하지 못했어요 {button('다시 연결', market.reconnect)}
+      </p>
+    )
+  }
   if (state.link === 'lost') {
     return (
       <p className="feed-status" data-tone="warn" role="status">
