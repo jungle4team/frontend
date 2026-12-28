@@ -32,6 +32,13 @@ const flat = (text: string) => text.toLowerCase().replace(/\s+/g, '')
 
 export const nameOf = (symbol: string) => STOCKS.find((stock) => stock.symbol === symbol)?.name ?? symbol
 
+/** 모델이 보낸 단일 종목명은 부분 일치로 추측하지 않는다. */
+export function exactSymbol(name: string) {
+  const key = flat(name).replace(/^에스케이하이닉스$/, 'sk하이닉스')
+  return STOCKS.find(stock => [stock.name, stock.symbol, ...(ALIASES[stock.symbol] ?? [])]
+    .some(alias => flat(alias) === key))?.symbol
+}
+
 export function findStocks(text: string): { symbols: string[]; choices: string[]; family?: string } {
   const said = flat(text)
   const hits = STOCKS.flatMap((stock) =>

@@ -1,52 +1,84 @@
-import { respond, type Answer } from './commands'
-import { findStocks, nameOf } from './stocks'
+import { GROUPS, toggle } from '../chart/settings'
+import type { Answer } from './commands'
+import { exactSymbol, findStocks, nameOf } from './stocks'
 import type { View } from './types'
 
-const unsupported = (): Answer => ({
-  reply: { failed: true, text: '차트 명령만 알아들을 수 있어요. “하이닉스 주봉 보여 줘”처럼 말씀해 주세요.' },
-})
-
-function daysInKorean(original: string, value: string) {
-  const digits = '영일이삼사오육칠팔구'
-  const parts = /^(?:([일이삼사]?)백)?(?:([일이삼사오육칠팔구]?)십)?([일이삼사오육칠팔구]?)$/.exec(value.replace(/\s/g, ''))
-  if (!parts) return original
-  const factor = (n?: string) => n === undefined ? 0 : digits.indexOf(n || '일')
-  const days = 100 * factor(parts[1]) + 10 * factor(parts[2]) + digits.indexOf(parts[3])
-  return days >= 2 && days <= 400 ? days + '일선' : original
+export type ChartAction = {
+  type: 'update_chart'
+  params: {
+    stock_name: string | null
+    frame: 'day' | 'week' | 'month' | null
+    enable: string[]
+    disable: string[]
+    clear_all: boolean
+    ma_mode: 'add' | 'remove' | 'replace' | null
+    periods: number[]
+  }
 }
 
-function normalize(text: string) {
-  return text
-    .replace(/알\s*에스\s*아이|r\s*s\s*i/gi, 'RSI')
-    .replace(/엠\s*에이\s*씨\s*디|맥\s*디|m\s*a\s*c\s*d/gi, 'MACD')
-    .replace(/([일주월])\s+봉/g, '$1봉')
-    .replace(/([일이삼사오육칠팔구십백]+(?:\s+[일이삼사오육칠팔구십백]+)*)\s*일\s*선/g, daysInKorean)
-}
+const items = GROUPS.flatMap(group => group.items)
+const frames = { day: '일봉', week: '주봉', month: '월봉' }
+const modes = { add: '추가', remove: '제거', replace: '교체' }
+const fail = (text = '차트 변경 내용을 다시 말씀해 주세요.'): Answer => ({ reply: { failed: true, text } })
 
-// "삼전 일봉, 아니 주봉"은 종목을, "삼전 주봉 말고 하닉"은 봉 주기를 유지한다.
-// 정정 표시가 없는 "삼전이랑 하닉"은 기존처럼 한 종목을 다시 묻는다.
-function corrected(text: string) {
-  const parts = text.split(/말고|아니(?:야|요|고|라)?|정정할게|잠깐(?:만)?/).map(s => s.trim())
-  const latest = parts.pop()!
-  if (!parts.length || !latest) return latest
-  const current = findStocks(latest)
-  const previous = parts.reverse()
-  const stock = previous.map(findStocks).find(s => s.symbols.length || s.choices.length)
-  const frame = previous.map(s => s.match(/[일주월]봉/)?.[0]).find(Boolean)
-  const keepStock = !current.symbols.length && !current.choices.length && stock?.symbols.length === 1
-    && /[일주월]봉|일선|이평|이동\s*평균|지표|RSI|MACD|볼린저|거래량/i.test(latest)
-  const keepFrame = frame && !/[일주월]봉/.test(latest) && current.symbols.length === 1
-  return [keepStock ? nameOf(stock.symbols[0]) : '', keepFrame ? frame : '', latest].join(' ').trim()
-}
+/** 서버가 선택한 차트 동작만 적용한다. 잘못된 설정은 일부도 반영하지 않는다. */
+export function voiceChart(action: ChartAction, view: View, transcript: string): Answer {
+  if (action?.type !== 'update_chart' || !action.params) return fail()
+  const { stock_name: stock, frame, enable, disable, clear_all: clear, ma_mode: mode, periods } = action.params
+  if ((stock !== null && (typeof stock !== 'string' || !stock.trim())) ||
+      (frame !== null && (typeof frame !== 'string' || !Object.hasOwn(frames, frame))) ||
+      typeof clear !== 'boolean' || !Array.isArray(enable) || !Array.isArray(disable) ||
+      !Array.isArray(periods) || periods.length > 5 || new Set(periods).size !== periods.length ||
+      periods.some(n => !Number.isInteger(n) || n < 2 || n > 400) ||
+      (mode !== null && (typeof mode !== 'string' || !Object.hasOwn(modes, mode))) || Boolean(mode) !== Boolean(periods.length)) return fail()
 
-/** 음성 시연에서는 기존 응답에서 차트 변경만 가져온다. */
-export function voiceChart(text: string, view: View): Answer {
-  const command = corrected(normalize(text))
-  if (!command) return unsupported()
-  const { symbols, choices } = findStocks(command)
-  if (symbols.length > 1 || choices.length) return { reply: { failed: true, text: '종목 하나를 정확히 말씀해 주세요.' } }
-  const { change, reply } = respond(command, view)
-  if (change?.screen !== 'stock' || reply.failed ||
-      Object.keys(change).some(key => !['screen', 'symbol', 'frame', 'chart'].includes(key))) return unsupported()
-  return { reply: { text: reply.text }, change }
+  const names = [...enable, ...disable]
+  if (new Set(names).size !== names.length || (mode && names.includes('이동평균선')) ||
+      (clear && (disable.length || mode === 'remove'))) return fail()
+
+  const change: Partial<View> = { screen: 'stock' }
+  const did: string[] = []
+  // 정정한 경우 마지막으로 명시한 종목과 비교한다. 모델이 임의로 고른 종목은 열지 않는다.
+  const mentioned = transcript.split(/말고|아니|정정할게|잠깐/).reverse().map(findStocks)
+    .find(hit => hit.symbols.length || hit.choices.length)
+  const symbol = stock ? exactSymbol(stock) : undefined
+  if ((stock && !symbol) || (mentioned && (mentioned.symbols.length !== 1 || mentioned.symbols[0] !== symbol))) {
+    return fail('종목 하나를 정확히 말씀해 주세요.')
+  }
+  if (symbol) {
+    change.symbol = symbol
+    did.push(nameOf(symbol))
+  } else if (view.screen !== 'stock') {
+    return fail('먼저 차트를 열 종목을 말씀해 주세요.')
+  }
+  if (frame) {
+    change.frame = frame
+    did.push(frames[frame])
+  }
+
+  let chart = view.chart
+  if (clear) {
+    chart = { ...chart, on: [], extras: [] }
+    did.push('지표 전체 해제')
+  }
+  for (const name of names) {
+    const item = items.find(item => item.name === name)
+    if (!item) return fail()
+    const on = enable.includes(name)
+    chart = toggle(chart, item, on)
+    did.push(name + (on ? ' 켜기' : ' 끄기'))
+  }
+  if (mode) {
+    const current = chart.on.includes('ma') ? chart.mas : []
+    const next = mode === 'remove' ? current.filter(n => !periods.includes(n))
+      : mode === 'replace' ? [...periods] : [...new Set([...current, ...periods])]
+    if (next.length > 5) return fail('이동평균선은 다섯 개까지 그릴 수 있어요.')
+    if (mode === 'remove' && next.length === current.length) return fail('요청한 이동평균선은 켜져 있지 않아요.')
+    chart = toggle(chart, { key: 'ma', name: '이동평균선' }, next.length > 0)
+    if (next.length) chart.mas = next.sort((a, b) => a - b)
+    did.push(periods.map(n => n + '일선').join(', ') + ' ' + modes[mode])
+  }
+  if (!did.length) return fail()
+  if (chart !== view.chart) change.chart = chart
+  return { change, reply: { text: '차트에 반영했어요. ' + did.join(', ') } }
 }

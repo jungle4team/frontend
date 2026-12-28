@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { ChartAction } from '../chat/voiceChart'
 import { startLive, voiceSession } from './live'
 import './voice.css'
 
-type Props = { command: (text: string) => string; close: () => void }
+type Props = { command: (text: string, action: ChartAction) => string; close: () => void }
 
 export function VoiceBar({ command, close }: Props) {
   const [phase, setPhase] = useState<'check' | 'idle' | 'connecting' | 'live' | 'error'>('check')
@@ -49,7 +50,7 @@ export function VoiceBar({ command, close }: Props) {
         setPhase('live')
         setCaption('“하이닉스 주봉 보여주고 RSI 켜 줘”')
       },
-      command: text => latest.current(text),
+      command: (text, action) => latest.current(text, action),
       caption: setCaption,
       blocked: setBlocked,
       ended(error) {

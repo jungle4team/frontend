@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { sideScroll } from '../../shared/ui/sideScroll'
 import { VoiceBar } from '../voice/VoiceBar'
-import { voiceChart } from './voiceChart'
+import { voiceChart, type ChartAction } from './voiceChart'
 import { before, changed, respond, type Answer } from './commands'
 import { countUse, LIMIT, loadChats, saveChats, usedToday } from './history'
 import './Notch.css'
@@ -110,12 +110,12 @@ export function Notch({ controls }: { controls: Controls }) {
       : { text: '바꾸기 전으로 되돌렸어요.', actions: [{ label: '다시 바꾸기', kind: 'redo' }] }
   }
 
-  const run = (text: string, voice = false) => {
+  const run = (text: string, voice?: ChartAction) => {
     const now = controls.read()
     let answer: Answer = { reply: { text: `오늘 쓸 수 있는 ${LIMIT}번을 모두 썼어요.\n시세와 주문은 그대로 쓸 수 있어요.`, failed: true } }
     if (usedToday() < LIMIT) {
       setUsed(countUse())
-      answer = voice ? voiceChart(text, now) : respond(text, now)
+      answer = voice ? voiceChart(voice, now, text) : respond(text, now)
     }
     let reply = answer.back ? stepBack(answer.back === 'redo') : answer.reply
     if (!answer.back && apply(now, answer.change)) reply = { ...reply, actions: [{ label: '되돌리기', kind: 'undo' }, ...(reply.actions ?? [])] }
@@ -247,7 +247,7 @@ export function Notch({ controls }: { controls: Controls }) {
       onMouseLeave={leave}
       onClickCapture={early}
     >
-      {mode === 'voice' && <VoiceBar command={text => run(text, true)} close={open} />}
+      {mode === 'voice' && <VoiceBar command={run} close={open} />}
       <div className="notch-bar" inert={mode === 'msg' || mode === 'voice'}>
         <span className="wave" aria-hidden="true">
           <b />

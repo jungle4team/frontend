@@ -1,9 +1,9 @@
-import { chartTurns, repeatRequest } from './turns'
+import type { ChartAction } from '../chat/voiceChart'
 
 type UI = {
   ready: (deadline: number) => void
   caption: (text: string) => void
-  command: (text: string) => string
+  command: (text: string, action: ChartAction) => string
   ended: (error?: string) => void
   blocked: (value: boolean) => void
 }
@@ -24,7 +24,9 @@ export async function voiceSession(signal: AbortSignal, sdp?: string): Promise<{
     body: sdp,
     signal,
   })
-  const data = await response.json()
+  const data = await response.json().catch(() => {
+    throw Error('AI 음성 서버 연결을 확인해 주세요.')
+  })
   if (!response.ok || !data.limit || (sdp && !data.sdp)) throw Error(data.error ?? '로컬 음성 서버를 확인해 주세요.')
   return data
 }
@@ -43,7 +45,7 @@ function gatherIce(pc: RTCPeerConnection, signal: AbortSignal) {
   })
 }
 
-/** 한 번의 클릭으로 시작한 세션에만 마이크와 전사 버퍼를 묶는다. */
+/** 한 번의 클릭으로 시작한 세션에만 마이크와 이벤트 연결를 묶는다. */
 export function startLive(ui: UI) {
   const abort = new AbortController()
   const { signal } = abort
@@ -56,23 +58,48 @@ export function startLive(ui: UI) {
   let lastResult = ''
   let limit: ReturnType<typeof setTimeout>
   const timeout = setTimeout(() => stop('음성 연결 시간이 초과됐어요.'), 45000)
-  const turns = chartTurns(ui.caption, (text, id) => {
+  let events: WebSocket | undefined
+
+  function handleTurn(message: { type: string; text: string; delegation_id?: string | null; repeat?: boolean; action?: ChartAction; answer?: string }) {
     if (signal.aborted || !started || channel?.readyState !== 'open') return
-    const repeat = repeatRequest(text)
-    const content = repeat ? lastResult || '아직 안내한 차트 결과가 없어요.' : ui.command(text)
-    if (!repeat) lastResult = content
+    const { type, text, delegation_id: id, repeat } = message
+    if (type === 'caption') return ui.caption(text)
+    if (type !== 'command' || !text) return
+    let content = '차트 변경 내용을 다시 말씀해 주세요.'
+    if (repeat) content = lastResult || '아직 안내한 차트 결과가 없어요.'
+    else if (message.action?.type === 'update_chart') {
+      content = ui.command(text, message.action)
+      lastResult = content
+    } else if (typeof message.answer === 'string') content = message.answer
     ui.caption(content)
     try {
       channel.send(JSON.stringify({ type: 'session.commentary.append', event_id: crypto.randomUUID(), delegation_id: id, content }))
     } catch { stop('음성 응답을 전달하지 못했어요.') }
-  })
+  }
+
+  function connectEvents() {
+    return new Promise<void>((resolve, reject) => {
+      const socket = new WebSocket('/__jay/voice/events')
+      events = socket
+      const lost = () => {
+        reject(Error('AI 음성 서버 연결을 확인해 주세요.'))
+        stop('AI 음성 서버 연결이 끊겼어요.')
+      }
+      socket.onopen = () => resolve()
+      socket.onerror = socket.onclose = lost
+      socket.onmessage = ({ data }) => {
+        try { handleTurn(JSON.parse(data)) }
+        catch { stop('음성 명령을 처리하지 못했어요.') }
+      }
+    })
+  }
 
   function stop(error?: string) {
     if (signal.aborted) return
     abort.abort()
     clearTimeout(timeout)
     clearTimeout(limit)
-    turns.close()
+    events?.close()
     mic?.getTracks().forEach(track => track.stop())
     audio.pause()
     audio.srcObject = null
@@ -123,12 +150,18 @@ export function startLive(ui: UI) {
           ui.ready(deadline)
         } else if (event.type === 'session.closed') stop('음성 세션이 종료됐어요.')
         else if (event.type === 'session.error' || event.type === 'error') stop(liveError(event.error ?? event))
-        else if (started) turns.accept(event)
+        else if (started && (event.type === 'session.input_transcript.delta' || event.type === 'session.delegation.created')) {
+          const { type, event_id, delta, start_ms, end_ms, offset_ms, delegation } = event
+          events?.send(JSON.stringify({ type, event_id, delta, start_ms, end_ms, offset_ms,
+            delegation: delegation && { id: delegation.id, target: delegation.target } }))
+        }
       } catch { stop('음성 이벤트를 읽지 못했어요.') }
     }
     await pc.setLocalDescription(await pc.createOffer())
     signal.throwIfAborted()
     await gatherIce(pc, signal)
+    signal.throwIfAborted()
+    await connectEvents()
     signal.throwIfAborted()
     const start = Date.now()
     const answer = await voiceSession(signal, pc.localDescription!.sdp)
