@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { changeClass, formatNumber, formatRate, formatSigned } from '../../shared/format'
 import { Segmented } from '../../shared/ui/Segmented'
 import { Spark } from '../../shared/ui/Spark'
+import { splitFound, useStockSearch } from '../stock/search'
 import { StarButton } from '../stock/StarButton'
 import { ConditionBar, type Screen } from './ConditionBar'
 import { CONDITIONS, passes } from './conditions'
@@ -83,6 +84,7 @@ export function RankTable({ rows, sector, onClearSector, watched, mine, onToggle
   const [query, setQuery] = useState('')
   const searching = query.trim() !== ''
   const screening = mode === 'screen' && !searching
+  const found = useStockSearch(query)
 
   const columns = screening
     ? [...COLUMNS, ...EXTRA.filter((column) => screen.conditions.some((c) => CONDITIONS[c.key].column === column.key))]
@@ -93,14 +95,15 @@ export function RankTable({ rows, sector, onClearSector, watched, mine, onToggle
   const used = screening ? screen.conditions.map((c) => CONDITIONS[c.key].column) : []
   const cellClass = (key: SortKey) => `c-${key}${(used as SortKey[]).includes(key) ? ' keep' : ''}`
 
-  const shown = useMemo(() => {
+  const { shown, others } = useMemo(() => {
     let list = filterRows(rows, { market, sector, query })
     if (screening) {
       if (screen.onlyMine) list = list.filter((row) => mine.includes(row.symbol))
       list = list.filter((row) => passes(row, screen.conditions, screen.any))
     }
-    return sortRows(list, sort.key, sort.descending)
-  }, [rows, market, sector, query, screening, screen, mine, sort.key, sort.descending])
+    const merged = splitFound(list, rows, found.stocks)
+    return { shown: sortRows(merged.rows, sort.key, sort.descending), others: merged.others }
+  }, [rows, market, sector, query, screening, screen, mine, sort.key, sort.descending, found.stocks])
 
   const sortBy = (key: SortKey) =>
     setSort({ key, descending: sort.key === key ? !sort.descending : !LOW_FIRST.has(key) })
@@ -113,16 +116,17 @@ export function RankTable({ rows, sector, onClearSector, watched, mine, onToggle
           종목 순위와 조건검색
         </h2>
         <Segmented label="보기 고르기" options={MODES} value={mode} onChange={setMode} />
-        <span className="sub">{searching ? '검색 결과' : SAY[sort.key][sort.descending ? 0 : 1]}</span>
+        <span className="sub">{searching ? (found.state === 'failed' ? '예시 종목에서만 찾았어요' : '검색 결과') : SAY[sort.key][sort.descending ? 0 : 1]}</span>
         {sector && !searching && (
           <button type="button" className="rank-tag" aria-label={`${sector} 거르기 지우기`} onClick={onClearSector}>
             {sector} ×
           </button>
         )}
-        <span className="sub">{shown.length}종목</span>
+        <span className="sub">{shown.length + others.length}종목</span>
         <input
           type="search"
           value={query}
+          maxLength={100}
           placeholder="종목 이름이나 코드"
           aria-label="종목 찾기"
           autoComplete="off"
@@ -166,9 +170,9 @@ export function RankTable({ rows, sector, onClearSector, watched, mine, onToggle
             </tr>
           </thead>
           <tbody>
-            {shown.length === 0 && (
+            {shown.length + others.length === 0 && (
               <tr className="none">
-                <td colSpan={columns.length + 3}>{searching ? '찾는 종목이 없어요' : '맞는 종목이 없어요'}</td>
+                <td colSpan={columns.length + 3}>{found.state === 'loading' ? '찾는 중이에요' : searching ? '찾는 종목이 없어요' : '맞는 종목이 없어요'}</td>
               </tr>
             )}
             {shown.map((row, i) => (
@@ -197,6 +201,31 @@ export function RankTable({ rows, sector, onClearSector, watched, mine, onToggle
                 <td className="c-spark">
                   <Spark values={row.closes} />
                 </td>
+              </tr>
+            ))}
+            {others.length > 0 && (
+              <tr className="more-title">
+                <td colSpan={2}>시세 연결 전인 종목</td>
+              </tr>
+            )}
+            {others.map((stock) => (
+              // 시세가 없는 종목은 열지 않는다. 지어낸 값을 진짜 종목에 붙이지 않는다
+              <tr key={stock.symbol} className="more">
+                <td className="c-n" />
+                <td className="c-name">
+                  <span className="rank-name">
+                    <b>{stock.name}</b>
+                    <small className="sub">
+                      {stock.symbol} {stock.sector?.name}
+                    </small>
+                  </span>
+                </td>
+                {columns.map((column) => (
+                  <td key={column.key} className={cellClass(column.key)}>
+                    –
+                  </td>
+                ))}
+                <td className="c-spark" />
               </tr>
             ))}
           </tbody>
