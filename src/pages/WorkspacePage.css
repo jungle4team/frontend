@@ -240,9 +240,14 @@
   width: min(46rem, calc(100vw - 2rem));
   border: 0;
   border-radius: 0.7rem;
-  padding: 1.1rem;
+  padding: 0;
   background: var(--float);
   color: var(--ink);
+}
+
+/* 여백은 안쪽에 둔다. 창 자체를 누른 것은 바깥(뒷배경)을 누른 것만 되게 */
+.my-dialog form {
+  padding: 1.1rem;
 }
 
 .my-dialog::backdrop {

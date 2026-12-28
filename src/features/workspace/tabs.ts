@@ -38,10 +38,10 @@ export function parseTabs(text: string | null): Tabs {
   }
 }
 
-/** 같은 이름이 있으면 번호를 붙인다 */
+/** 같은 이름이 있으면 번호를 붙인다. 번호까지 넣어 정한 길이를 넘지 않는다 */
 export function freeName(list: Tab[], name: string) {
   let made = name
-  for (let n = 2; list.some((tab) => tab.name === made); n++) made = `${name} ${n}`
+  for (let n = 2; list.some((tab) => tab.name === made); n++) made = `${name.slice(0, NAME_LENGTH - ` ${n}`.length).trimEnd()} ${n}`
   return made
 }
 

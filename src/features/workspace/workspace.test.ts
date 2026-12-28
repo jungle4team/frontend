@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { blockInfo, GX, GY, nextId, overlaps, pack, PRESETS, presetItems, rowsOf, spot, type Item, type PresetId } from './layout'
-import { addTab, freeName, MAX_TABS, parseTabs, removeTab, type Tabs } from './tabs'
+import { addTab, freeName, MAX_TABS, NAME_LENGTH, parseTabs, removeTab, type Tabs } from './tabs'
 
 const item = (id: string, x: number, y: number, w: number, h: number): Item => ({ id, type: 'chart', x, y, w, h })
 
@@ -45,6 +45,13 @@ describe('탭 목록', () => {
     expect(tabs.list.map((tab) => tab.name)).toEqual(['아침', '아침 2'])
     expect(tabs.current).toBe(2)
     expect(freeName(tabs.list, '아침')).toBe('아침 3')
+  })
+
+  it('긴 이름은 번호까지 넣어 정한 길이 안에 둔다. 다시 읽어도 번호가 남는다', () => {
+    const long = '가'.repeat(NAME_LENGTH + 3)
+    const tabs = addTab(addTab({ list: [], current: 0, next: 1 }, long, []), long, [])
+    expect(tabs.list[1].name).toBe(`${'가'.repeat(NAME_LENGTH - 2)} 2`)
+    expect(parseTabs(JSON.stringify(tabs)).list.map((tab) => tab.name)).toEqual(tabs.list.map((tab) => tab.name))
   })
 
   it('지금 탭을 지우면 앞 탭을 보고, 다 지우면 아무것도 안 고른다', () => {
