@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { changeClass, formatNumber, formatRate } from '../../shared/format'
 import type { StockPrice } from './types'
 import './Watchlist.css'
@@ -11,9 +12,10 @@ type Props = {
 }
 
 export function Watchlist({ items, selected, onSelect, note }: Props) {
+  const title = useId()
   return (
-    <section className="watchlist" aria-labelledby="watchlist-title">
-      <h2 id="watchlist-title">
+    <section className="watchlist" aria-labelledby={title}>
+      <h2 id={title}>
         관심 종목 {note && <span className="mock-tag">{note}</span>}
       </h2>
       {items.length === 0 ? (

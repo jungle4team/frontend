@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest'
+import { blockInfo, GX, GY, nextId, overlaps, pack, PRESETS, presetItems, rowsOf, spot, type Item, type PresetId } from './layout'
+import { addTab, freeName, MAX_TABS, parseTabs, removeTab, type Tabs } from './tabs'
+
+const item = (id: string, x: number, y: number, w: number, h: number): Item => ({ id, type: 'chart', x, y, w, h })
+
+describe('자리', () => {
+  it('겹친 블록만 아래로 밀고 첫 블록은 둔다', () => {
+    const moved = item('a', 0, 0, 10, 10)
+    const items = [moved, item('b', 5, 5, 10, 10), item('c', 30, 0, 10, 10)]
+    pack(items, moved)
+    expect(items.map((i) => [i.x, i.y])).toEqual([[0, 0], [5, 10], [30, 0]])
+  })
+
+  it('빈 곳을 먼저 쓰고 없으면 맨 아래', () => {
+    expect(spot([item('a', 0, 0, 24, 24)], 12, 8)).toEqual({ x: 24, y: 0, w: 12, h: 8 })
+    expect(spot([item('a', 0, 0, GX, GY)], 12, 8)).toEqual({ x: 0, y: GY, w: 12, h: 8 })
+  })
+
+  it('둘째 블록부터 번호를 붙이고, 넘치면 줄이 늘어난다', () => {
+    expect(nextId([item('chart', 0, 0, 1, 1), item('chart~2', 0, 0, 1, 1)], 'chart')).toBe('chart~3')
+    expect(rowsOf([item('a', 0, 20, 1, 10)])).toBe(30)
+    expect(rowsOf([])).toBe(GY)
+  })
+
+  it('준비해 둔 배치는 화면 안에 있고, 최소 크기를 지키고, 겹치지 않는다', () => {
+    for (const id of Object.keys(PRESETS) as PresetId[]) {
+      const items = presetItems(id)
+      for (const [n, a] of items.entries()) {
+        const [w, h] = blockInfo(a.type).min
+        expect(a.x + a.w, id).toBeLessThanOrEqual(GX)
+        expect(a.y + a.h, id).toBeLessThanOrEqual(GY)
+        expect([a.w >= w, a.h >= h], `${id} ${a.id}`).toEqual([true, true])
+        for (const b of items.slice(n + 1)) expect(overlaps(a, b), `${id} ${a.id}/${b.id}`).toBe(false)
+      }
+    }
+  })
+})
+
+describe('탭 목록', () => {
+  const two = (): Tabs => addTab(addTab({ list: [], current: 0, next: 1 }, '아침', []), '아침', presetItems('watch'))
+
+  it('만들면 그 탭을 보고, 같은 이름에는 번호가 붙는다', () => {
+    const tabs = two()
+    expect(tabs.list.map((tab) => tab.name)).toEqual(['아침', '아침 2'])
+    expect(tabs.current).toBe(2)
+    expect(freeName(tabs.list, '아침')).toBe('아침 3')
+  })
+
+  it('지금 탭을 지우면 앞 탭을 보고, 다 지우면 아무것도 안 고른다', () => {
+    const one = removeTab(two(), 2)
+    expect([one.current, one.list.length, one.next]).toEqual([1, 1, 3])
+    expect(removeTab(one, 1).current).toBe(0)
+  })
+
+  it('탭은 정해진 수까지만 만든다', () => {
+    let tabs: Tabs = { list: [], current: 0, next: 1 }
+    for (let i = 0; i < MAX_TABS + 2; i++) tabs = addTab(tabs, '탭', [])
+    expect(tabs.list).toHaveLength(MAX_TABS)
+  })
+
+  it('저장한 값이 깨졌으면 그 블록만 버린다', () => {
+    const bad = { list: [{ id: 3, name: '아침', items: [item('chart', 0, 0, 10, 10), { id: 'x', type: 'none', x: 0, y: 0, w: 1, h: 1 }, item('b', 45, 0, 10, 10)] }, { id: 4 }], current: 9, next: 1 }
+    const tabs = parseTabs(JSON.stringify(bad))
+    expect(tabs.list.map((tab) => [tab.id, tab.items.length])).toEqual([[3, 1]])
+    expect([tabs.current, tabs.next]).toEqual([3, 4])
+    expect(parseTabs('{').list).toEqual([])
+    expect(parseTabs(null).list).toEqual([])
+  })
+})
