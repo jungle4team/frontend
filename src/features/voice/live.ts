@@ -69,8 +69,8 @@ export function startLive(ui: UI) {
     if (repeat) content = lastResult || '아직 안내한 차트 결과가 없어요.'
     else if (message.action?.type === 'update_chart') {
       content = ui.command(text, message.action)
-      lastResult = content
     } else if (typeof message.answer === 'string') content = message.answer
+    if (!repeat) lastResult = content
     ui.caption(content)
     try {
       channel.send(JSON.stringify({ type: 'session.commentary.append', event_id: crypto.randomUUID(), delegation_id: id, content }))

@@ -32,6 +32,10 @@ export function voiceChart(action: ChartAction, view: View, transcript: string):
       periods.some(n => !Number.isInteger(n) || n < 2 || n > 400) ||
       (mode !== null && (typeof mode !== 'string' || !Object.hasOwn(modes, mode))) || Boolean(mode) !== Boolean(periods.length)) return fail()
 
+  if (view.isPair && frame) {
+    return fail('두 종목 보기에서는 일봉, 주봉, 월봉을 지원하지 않아요. 한 종목 보기로 전환해 주세요.')
+  }
+
   const names = [...enable, ...disable]
   if (new Set(names).size !== names.length || (mode && names.includes('이동평균선')) ||
       (clear && (disable.length || mode === 'remove'))) return fail()

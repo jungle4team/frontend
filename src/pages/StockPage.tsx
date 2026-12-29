@@ -22,7 +22,7 @@ import { Watchlist } from '../features/stock/Watchlist'
 import { Segmented } from '../shared/ui/Segmented'
 import { useIsDark } from '../shared/ui/theme'
 import './StockPage.css'
-import { orderFill, rememberStockView, setOrderFill, showFrame, stockView, subscribeStockView, type StockView } from './stockView'
+import { orderFill, pairDisplay, rememberStockView, setOrderFill, showFrame, stockView, subscribeStockView, type StockView } from './stockView'
 
 const FRAMES = [
   { value: 'day', label: '일' },
@@ -61,10 +61,13 @@ export function StockPage() {
   useEffect(() => recordView(view.symbol), [view.symbol])
   const frame = live ? (view.frame ?? '1m') : view.frame && !isIntraday(view.frame) ? view.frame : 'day'
   const minute = isIntraday(frame)
+  const display = pairDisplay(view, live)
+  const visibleFrame = display?.frame ?? frame
+  const isPair = Boolean(display)
   useEffect(() => {
-    showFrame(frame)
+    showFrame(visibleFrame, isPair)
     return () => showFrame(undefined)
-  }, [frame])
+  }, [visibleFrame, isPair])
   const daily = useMemo(() => dailyBars(view.symbol), [view.symbol])
   const bars = useMemo(() => (minute ? [] : aggregate(daily, frame)), [daily, frame, minute])
   const sampleBook = useMemo(() => orderBook(view.symbol), [view.symbol])
@@ -81,8 +84,8 @@ export function StockPage() {
   const bestAsk = live ? liveBook?.asks[0].price || null : sampleBook.asks[0].price
   const bestBid = live ? liveBook?.bids[0].price || null : sampleBook.bids[0].price
 
-  if (live && view.pair) {
-    return <Pair market={market} frame={minute ? (frame as MinuteFrame) : '1m'} pair={view.pair} chart={chartProps} />
+  if (display) {
+    return <Pair market={market} frame={display.frame} pair={display.pair} chart={chartProps} />
   }
 
   return (
@@ -159,12 +162,12 @@ export function StockPage() {
 }
 
 /** 두 종목을 나란히. 어느 종목의 주문인지 헷갈리지 않게 주문 칸은 두지 않는다 */
-function Pair({ market, frame, pair, chart }: { market: Market; frame: MinuteFrame; pair: NonNullable<StockView['pair']>; chart: Parameters<typeof LivePane>[0]['chart'] }) {
+function Pair({ market, frame, pair, chart }: { market: Market; frame: MinuteFrame; pair: NonNullable<StockView['pair']> & { frame: MinuteFrame }; chart: Parameters<typeof LivePane>[0]['chart'] }) {
   const other = useMarket(pair.symbol, pair.venue)
   return (
     <div className="stock-pair">
       <LivePane market={market} chart={chart} frame={frame} onFrame={(next) => rememberStockView({ frame: next })} onSymbol={(symbol) => rememberStockView({ symbol })} onVenue={(venue) => rememberStockView({ venue })} />
-      <LivePane market={other} chart={chart} frame={pair.frame ?? '1m'} onFrame={(next) => rememberStockView({ pair: { ...pair, frame: next } })} onSymbol={(symbol) => rememberStockView({ pair: { ...pair, symbol } })} onVenue={(venue) => rememberStockView({ pair: { ...pair, venue } })}>
+      <LivePane market={other} chart={chart} frame={pair.frame} onFrame={(next) => rememberStockView({ pair: { ...pair, frame: next } })} onSymbol={(symbol) => rememberStockView({ pair: { ...pair, symbol } })} onVenue={(venue) => rememberStockView({ pair: { ...pair, venue } })}>
         <button type="button" className="pair-button" onClick={() => rememberStockView({ pair: undefined })}>
           하나로 보기
         </button>

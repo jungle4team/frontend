@@ -10,6 +10,7 @@ export type View = {
   screen: Screen
   /** 종목 상세 창이 떠 있을 때 그 뒤에 남아 있는 화면 */
   under: Screen
+  isPair: boolean
   accountTab: 'balance' | 'report' | 'portfolio' | 'log'
   symbol: string
   /** 분·시간봉은 대화창이 고르지는 못하지만, 지금 값과 되돌릴 값으로는 알아야 한다 */

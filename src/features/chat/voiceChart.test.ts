@@ -1,8 +1,14 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { pairDisplay, rememberStockView, showFrame, stockView } from '../../pages/stockView'
 import { viewControls } from '../../pages/viewControls'
 import { voiceChart, type ChartAction } from './voiceChart'
 
-afterEach(() => { vi.unstubAllGlobals() })
+const initial = stockView()
+afterEach(() => {
+  showFrame(undefined)
+  rememberStockView({ ...initial, frame: initial.frame, pair: initial.pair })
+  vi.unstubAllGlobals()
+})
 
 function action(params: Partial<ChartAction['params']>): ChartAction {
   return { type: 'update_chart', params: {
@@ -61,4 +67,37 @@ it.each([
   const result = voiceChart(action({ stock_name }), setup().read(), text)
   expect(result.change?.symbol).toBe(expected)
   if (!expected) expect(result.change).toBeUndefined()
+})
+
+function setupPair(live = true) {
+  const controls = setup()
+  rememberStockView({ symbol: '005930', frame: '5m', pair: { symbol: '000660', venue: 'KRX', frame: '5m' } })
+  const display = pairDisplay(stockView(), live)
+  showFrame(display?.frame ?? 'day', Boolean(display))
+  return controls
+}
+
+it.each(['day', 'week', 'month'] as const)('두 종목 보기에서 %s 요청은 양쪽 5분봉과 지표를 그대로 둔다', frame => {
+  const controls = setupPair()
+  const before = controls.read()
+  const result = voiceChart(action({ frame, enable: ['RSI'] }), before, '봉 주기 바꾸고 RSI 켜 줘')
+  if (result.change) controls.apply(result.change)
+  expect(result.reply.failed).toBe(true)
+  expect(result.reply.text).toContain('두 종목 보기')
+  expect(result.change).toBeUndefined()
+  expect(controls.read()).toEqual(before)
+  expect(stockView().frame).toBe('5m')
+  expect(pairDisplay(stockView(), true)).toMatchObject({ frame: '5m', pair: { frame: '5m' } })
+})
+
+it('두 종목 보기에서 주기 변경 없이 RSI를 켤 수 있다', () => {
+  const controls = setupPair()
+  const result = voiceChart(action({ enable: ['RSI'] }), controls.read(), 'RSI 켜 줘')
+  expect(result.change?.chart?.on).toContain('rsi')
+})
+
+it('두 종목 설정이 남아도 실시간 시세가 없어 한 종목만 보이면 주봉을 허용한다', () => {
+  const controls = setupPair(false)
+  const result = voiceChart(action({ frame: 'week' }), controls.read(), '주봉으로')
+  expect(result.change?.frame).toBe('week')
 })

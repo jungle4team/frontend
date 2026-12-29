@@ -6,7 +6,7 @@ import { watchList } from '../features/stock/watch'
 import type { ThemeMode } from '../shared/ui/theme'
 import { accountTab, rememberAccountTab } from './accountView'
 import { goPage, pageFromHash, type TabId } from './routes'
-import { rememberStockView, shownFrame, stockView } from './stockView'
+import { isPairShown, rememberStockView, shownFrame, stockView } from './stockView'
 
 export function viewControls(lastTab: TabId, theme: ThemeMode, setTheme: (theme: ThemeMode) => void, account?: AccountData): Controls {
   return {
@@ -16,6 +16,7 @@ export function viewControls(lastTab: TabId, theme: ThemeMode, setTheme: (theme:
       const screen = page === 'login' || page === 'signup' ? 'home' : page
       return {
         screen,
+        isPair: isPairShown(),
         under: screen === 'stock' ? lastTab : screen,
         accountTab: accountTab(),
         symbol: stockView().symbol,

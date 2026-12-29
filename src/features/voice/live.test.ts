@@ -153,3 +153,22 @@ it('다른 동작과 서버 오류를 차트 명령으로 재해석하지 않는
   expect(JSON.parse(dc.send.mock.calls[1][0])).toMatchObject({ delegation_id: 'b', content: '모델 설정이 필요해요.' })
   call.stop()
 })
+
+it('성공 뒤 서버가 실패를 안내하면 연속 다시 듣기도 그 실패를 읽는다', async () => {
+  const { receive, emit, ui, dc } = setup()
+  const call = startLive(ui)
+  await vi.advanceTimersByTimeAsync(0)
+  emit({ type: 'session.started' })
+  receive({ type: 'command', action, text: '주봉으로' })
+  const answer = '차트 요청을 처리하지 못했어요.'
+  receive({ type: 'command', answer, text: '월봉으로' })
+  for (const id of ['first', 'second']) {
+    receive({ type: 'command', text: '다시 말해 줘', repeat: true, delegation_id: id })
+    expect(JSON.parse(dc.send.mock.calls.at(-1)![0])).toMatchObject({
+      type: 'session.commentary.append', delegation_id: id, content: answer,
+    })
+    expect(ui.caption).toHaveBeenLastCalledWith(answer)
+  }
+  expect(ui.command).toHaveBeenCalledOnce()
+  call.stop()
+})
