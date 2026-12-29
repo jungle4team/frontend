@@ -37,7 +37,7 @@ let oldOn = false;
 function state() {
   const ph = market(), s = M.feed.status(), old = oldAt(), t = $('#openTag'), o = old ? `시세 ${s.word}` : ph, last = s.at && new Date(s.at + 9 * 36e5).toISOString().slice(11, 19);
   /* 위 줄의 장 상태. 끊기면 그 자리에서 바로 알리고, 평소에는 마우스를 올렸을 때 연결 상태와 마지막 수신 시각을 보여 줌 */
-  const say2 = [{ 정상: '시세 연결 정상', 끊김: '시세가 끊겼어요', 지연: '시세가 늦게 오고 있어요', '장 닫힘': '장이 닫혔어요' }[s.word], last ? `마지막 수신 ${last}` : ''];
+  const say2 = [{ 정상: '시세 연결 정상', 끊김: '시세가 끊겼어요', 지연: '시세가 늦게 오고 있어요', '복구 중': '실시간 시세를 다시 잇는 중이에요', '장 닫힘': '장이 닫혔어요' }[s.word], last ? `마지막 수신 ${last}` : ''];
   const h = `<span>${o}${old ? ` ${old}` : ''}</span><span class="tip2" id="feedTip" role="tooltip"><b>${say2[0]}</b>${say2[1]}${S.linked ? `<b>${BANK.feed ? '개인 체결통보 연결됨' : '개인 체결통보 미연결'}</b>${BANK.feed ? '' : '체결 알림이 늦을 수 있어요'}` : ''}</span>`; if (t.innerHTML !== h) t.innerHTML = h; t.dataset.on = !old && ph === '장중'; t.dataset.bad = old ? s.word : '';
   if (!!old !== oldOn) { oldOn = !!old; $('#app').classList.toggle('old', oldOn); look(); redraw('order') } link(s, ph === '장중'); // 마지막 값을 지금 가격처럼 보이지 않게
   const on = S.linked, n = on ? box.filter(b => !b.read).length : 0, B = $('#inboxBtn b'); B.hidden = !n; B.textContent = n; $('#stopbar').hidden = !on || !A.now.stopped; 

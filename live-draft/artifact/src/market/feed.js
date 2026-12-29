@@ -327,8 +327,9 @@ export class Feed {
   trading = () => ['장중', '애프터마켓'].includes(this.phase());
   closedAt = () => lastClose('KR');
   shift = () => 0;
+  /* 실시간 연결이 끊긴 동안은 주문도 막히므로, 현재가를 따로 받고 있어도 정상으로 적지 않음 */
   status() {
-    const on = this.link.state === 'on', shut = !live(), quiet = Date.now() - Math.max(this.heard ?? 0, this.born), word = shut ? '장 닫힘' : quiet > (on ? 30_000 : 15_000) ? (on ? '지연' : '끊김') : '정상';
+    const on = this.link.state === 'on', shut = !live(), cut = ['off', 'wait'].includes(this.link.state) ? (this.cutAt ||= Date.now()) : (this.cutAt = 0), quiet = Date.now() - Math.max(this.heard ?? 0, this.born), word = shut ? '장 닫힘' : cut && Date.now() - cut > 6000 ? '복구 중' : quiet > (on ? 30_000 : 15_000) ? (on ? '지연' : '끊김') : '정상';
     return { name: '팀 백엔드', live: on && !shut, word, at: this.heard, note: this.why || (word === '지연' ? '시세가 늦어지고 있어요. 받는 대로 바로 바꿀게요.' : shut ? '장이 닫혀 있어서 마지막 값이에요.' : on ? '백엔드의 실시간 시세예요.' : '실시간 연결을 다시 잇는 중이에요.') };
   }
   /* 처음 화면. 시세가 안 와도 계좌는 볼 수 있게 화면은 바로 엶 */
