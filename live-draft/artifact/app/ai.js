@@ -1,7 +1,7 @@
 // 위쪽 가운데 노치에서 펼쳐지는 AI 대화. 크게 펼치면 왼쪽에 새 대화, 지난 대화, 오늘 쓴 횟수가 있음. 크게 펼친 것은 밖을 눌러야 닫힘(접기, Esc 포함).
 // 화면을 바꾸는 말은 정해 둔 규칙으로 알아들음. 화면은 단추와 똑같은 함수로만 바꾸고, 바꾼 것은 되돌리기 단추로 되돌림.
 // 마이크와 주문하는 말은 localhost에서 AI 서버를 켰을 때만 진짜 AI가 들음 (voice.js). 주문은 칸을 채우고 확인 단계를 여는 데까지만 하고, 넣는 것은 사람이 누름
-import { findSyms, search, sym, isUS, ratios, checks, paper, limitsOf } from '../src/market/index.js';
+import { findSyms, missedSym, search, sym, isUS, ratios, checks, paper, limitsOf } from '../src/market/index.js';
 import { EXAMPLES } from '../src/chart/extras.js';
 import { ranked } from './blocks.js';
 import { S, A, M, $, josa, similar, NAME, esc, won, pct, cls, signed, uk, big, fp, money, md, span, kst, q, p, load, save, go, movesOf, REAL, stat, worth, todayGain, dayOf, fx, times, moveNow, lastDays, buyers, ACCT, dayWord, STOCK, HANDS } from './core.js';
@@ -116,10 +116,14 @@ function mic() {
     end(why) { if (V !== v) return; V = null; N.classList.remove('hear', 'busy'); $('.nend', N).hidden = true; title(); if (why) say({ t: why, fail: 1 }) },
   }).stop;
 }
+const notFound = w => ({ t: `${josa(w, '을')} 찾지 못했어요.\n종목 이름이나 여섯 자리 코드로 다시 말해 주세요.`, own: 1, fail: 1, stay: 1 });
 /* AI 서버가 읽은 주문 조건으로 확인 단계를 엶. 그사이 새로 말했으면(live가 거짓) 아무것도 하지 않음 */
 async function openOrder(m, text, live = () => true) {
   const p = m.action?.params ?? {}, ok = m.status === 'success' && /^(BUY|SELL)$/.test(p.side) && Number.isSafeInteger(p.quantity) && p.quantity > 0; if (!ok) return { t: '주문 조건을 읽지 못해 주문을 열지 않았어요.', own: 1, fail: 1 };
   if (p.order_type !== 'LIMIT' || !(Number.isSafeInteger(p.limit_price) && p.limit_price > 1)) return { t: '말로 하는 주문은 지정가만 돼요. 한 주에 얼마인지 함께 말해 주세요.', own: 1, stay: 1 };
+  /* 말한 종목과 AI가 읽은 종목이 다르면 열지 않음. 종목을 말하지 않았으면("한 주 사 줘") AI가 앞 대화에서 고른 것을 씀 */
+  const said = findSyms(text), lost = missedSym(text); if (lost && !said.includes(p.symbol)) return notFound(lost);
+  if (said.length && !said.includes(p.symbol)) return { t: `말한 종목은 ${sym(said[0]).name}인데 AI가 ${josa(sym(p.symbol).code === p.symbol ? sym(p.symbol).name : p.symbol, '으로')} 읽어서 주문을 열지 않았어요.\n종목 이름을 또박또박 다시 말해 주세요.`, own: 1, fail: 1, stay: 1 };
   if (!S.linked) return { ...needKis(), own: 1 }; const no = await orderByAI({ code: p.symbol, side: p.side === 'BUY' ? 'buy' : 'sell', qty: p.quantity, price: p.limit_price }, text, live);
   return no === null ? null : no ? { t: no, own: 1, fail: 1, stay: 1 } : { t: m.answer, note: '주문은 아직 나가지 않았어요. 주문 블록에서 직접 눌러 주세요.', own: 1 };
 }
@@ -325,7 +329,8 @@ function alertOf(t, L) {
 
 async function answer(t) {
   if (pend) { const z = pend; pend = null; if (z.make && Date.now() - z.at < 18e4) { const s = z.make(t); if (s) return answer(tidy(s)) } }
-  const L = findSyms(t), k0 = L[0] ?? S.sym, off = /꺼|숨겨|닫아|빼|없애|지워/.test(t);
+  const L = findSyms(t), k0 = L[0] ?? S.sym, off = /꺼|숨겨|닫아|빼|없애|지워/.test(t), lost = missedSym(t);
+  if (lost) return notFound(lost); // 비슷한 다른 종목으로 짐작하지 않음
   /* "하이닉스는?"처럼 종목만 바꿔 물으면 앞의 물음을 이어받음 */
   if (L.length === 1 && lastQ && /^\S+(은|는|도)\s*(요|어때|어떤데|어때요)?\s*[?.]?$/.test(t.replace(/\s+(?=(은|는|도)\b)/g, '').trim()) && t.replace(/\s/g, '').length <= sym(L[0]).name.length + 7) { let s = lastQ; for (const c of findSyms(lastQ)) for (const a of [sym(c).name, ...sym(c).alias]) s = s.replace(new RegExp(a.split('').map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*'), 'gi'), ''); return answer(`${sym(L[0]).name} ${s.replace(/^\s*(은|는|이|가|을|를|의|랑|하고)\s/, '').trim()}`) }
   if (/지난 ?대화|대화 ?기록|전에 ?(물|한)/.test(t)) { setTimeout(() => { set('open'); draw(); X.find.focus() }, 30); return { t: '지난 대화는 왼쪽에 있어요. 누르면 다시 볼 수 있어요.' } }

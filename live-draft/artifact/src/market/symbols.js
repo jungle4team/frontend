@@ -21,6 +21,7 @@ const KR = [
   ['272210', '한화시스템', 31250, '방산', 1.89, '방산 전자 장비와 정보기술 서비스를 해요.'],
   ['064350', '현대로템', 98700, '방산', 1.09, '철도 차량과 방산 장비를 만들어요.'],
   ['042660', '한화오션', 52800, '조선', 3.06, '선박과 해양 설비를 만들어요.'],
+  ['010140', '삼성중공업', 15790, '조선', 8.8, 'LNG 운반선과 해양 플랜트를 만들어요.', ['삼성중공']],
   ['329180', 'HD현대중공업', 318500, '조선', 0.89, '선박과 엔진을 만들어요.', ['현대중공업']],
   ['034020', '두산에너빌리티', 24350, '원전', 6.4, '발전 설비와 원전 기자재를 만들어요.', ['두에빌', '두빌', '두산에너빌']],
   ['086520', '에코프로', 71400, '2차전지', 1.33, '2차전지 소재 회사를 거느린 지주회사예요.', [], { board: '코스닥' }],
@@ -42,6 +43,7 @@ const make = (region, board) => ([code, name, base, sector, shares, about, alias
 
 export const SYMS = [...KR.map(make('KR', '코스피')), ...US.map(make('US', 'NASDAQ'))];
 const map = new Map(SYMS.map((s) => [s.code, s]));
+const BASE = new Set(map.keys()); // 처음부터 있던 종목. map에는 한 번 찾아본 종목도 쌓이므로 둘을 섞지 않음
 
 // 모든 종목 목록 (실제 시세를 쓸 때만). 한 줄은 [코드, 이름, 시장, 종류, 업종 번호, 상장주식수(억 주)]
 // type Line = [code: string, name: string, board: string, group: string, sector: string, shares?: number];
@@ -87,13 +89,25 @@ export const WATCH_US = ['NVDA', 'AAPL', 'TSLA'];
 
 // 말에 섞인 종목 찾기. 긴 이름부터 맞춰서 "한화시스템"이 다른 이름에 걸리지 않게 함.
 // 전체 목록에서는 다른 말과 헷갈리지 않게 세 글자가 넘는 국내 회사 이름만 찾음
+// 이름 뒤에 이런 말이 바로 붙으면 다른 회사임. '삼성중공업'의 앞 두 글자만 듣고 삼성전자로 정하지 않게 함.
+// 전체 목록이 있으면 긴 이름이 먼저 맞아서 여기까지 오지 않음
+const KIN = '중공업|생명|화재|물산|카드|증권(?!사|가)|투자증권|전기(?!차)|sdi|sds|에스디아이|에스디에스|바이오(?!주)|에피스|엔지니어링|e&a|이앤에이|제약|공조|뱅크|페이|게임즈|모빌리티|머티|에이치엔|기술(?!적|주)|kps|산업(?!용)';
+const OTHER = Object.fromEntries(['삼성', '현대차', '현대자동차', '카카오', '에코프로', '셀트리온', '한전', '한국전력'].map((a) => [a, new RegExp(`${a}(?:${KIN})`)]));
+const plain = (text) => text.toLowerCase().replace(/차트/g, '|').replace(/\s/g, ''); // "현대 차트"가 현대차로 들리지 않게
+// 종목 이름 같은데 목록에서 못 찾은 말. 없으면 ''
+export function missedSym(text) {
+  let t = plain(text);
+  for (const c of findSyms(text)) for (const a of [sym(c).name.toLowerCase().replace(/\s/g, ''), ...sym(c).alias]) if (!OTHER[a]?.test(t)) t = t.replaceAll(a, '|');
+  for (const re of Object.values(OTHER)) { const m = re.exec(t); if (m) return m[0]; }
+  return '';
+}
 export function findSyms(text) {
-  let t = text.toLowerCase().replace(/차트/g, '|').replace(/\s/g, ''); // "현대 차트"가 현대차로 들리지 않게
+  let t = plain(text);
   const out = [];
   const names = SYMS.flatMap((s) => [...s.alias, s.code.toLowerCase()].map((a) => [a, s.code]));
-  for (const [code, name, , group] of lines.values()) if (group === 'ST' && /^\d/.test(code) && !map.has(code) && name.length > 2) { const a = name.toLowerCase().replace(/\s/g, ''); if (t.includes(a)) names.push([a, code]); }
+  for (const [code, name, , group] of lines.values()) if (group === 'ST' && /^\d/.test(code) && !BASE.has(code) && name.length > 2) { const a = name.toLowerCase().replace(/\s/g, ''); if (t.includes(a)) names.push([a, code]); }
   for (const [a, code] of names.sort((x, y) => y[0].length - x[0].length))
-    if (t.includes(a)) {
+    if (t.includes(a) && !OTHER[a]?.test(t)) {
       if (!out.includes(code)) out.push(code);
       t = t.replaceAll(a, '|');
     }
