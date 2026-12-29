@@ -32,8 +32,11 @@ import { MarketOrderPanel } from '../order/MarketOrderPanel'
 import { dailyBars, orderBook, quote } from '../stock/mock'
 import { OrderBookTable } from '../stock/OrderBookTable'
 import { useList, watchList } from '../stock/watch'
-import { Watchlist } from '../stock/Watchlist'
 import type { Item } from './layout'
+import { LineBlock, TextBlock } from './DecoBlock'
+import { newPanes } from './layout'
+import { PaneBlock } from './PaneBlock'
+import { WatchBlock } from './WatchBlock'
 
 type Props = {
   item: Item
@@ -44,6 +47,13 @@ type Props = {
   onFrame: (frame: Frame) => void
   /** 그림은 종목마다 한 차트에서만 그린다. 두 곳에서 그리면 서로 덮어쓴다 */
   drawable: boolean
+  /** 편집 중에 고른 블록인지, 그리고 글을 적으면 저장할 곳 */
+  selected?: boolean
+  onText?: (text: string) => void
+  /** 탭 나누기: 지금 탭이 비었는지, 안쪽 탭을 열기, 밖의 블록 넣기 */
+  empty?: boolean
+  onPane?: (pane: number) => void
+  onTake?: () => void
 }
 
 const DAY_FRAMES = [
@@ -128,16 +138,18 @@ function OrderBlock({ market }: { market: Market }) {
   return <MarketOrderPanel market={market} symbol={symbol} showName />
 }
 
-function WatchBlock({ market, onOpenStock }: { market: Market; onOpenStock: Props['onOpenStock'] }) {
+function LiveWatchBlock({ market, account, onOpenStock }: Props & { market: Market }) {
   const symbol = useSymbol()
-  const watched = useList(watchList)
   const { tick } = market.state
-  const prevClose = prevCloseOf(tick)
-  const items = watched.map((code) => {
-    const item = quote(code)
-    return market.live && tick && code === symbol ? { ...item, price: tick.price, prevClose: prevClose ?? item.prevClose } : item
-  })
-  return <Watchlist items={items} selected={symbol} onSelect={onOpenStock} note={!market.live ? undefined : tick ? '다른 종목은 예시' : '예시'} />
+  return (
+    <WatchBlock
+      selected={symbol}
+      live={market.live && tick ? { price: tick.price, prevClose: prevCloseOf(tick) } : undefined}
+      note={!market.live ? undefined : tick ? '다른 종목은 예시' : '예시'}
+      account={account}
+      onSelect={onOpenStock}
+    />
+  )
 }
 
 function IssueBlock({ account, onOpenStock }: Props) {
@@ -208,9 +220,15 @@ function OwnFeed({ symbol, children }: { symbol: string; children: (market: Mark
 }
 
 export function Block(props: Props) {
-  const { item, market, onOpenStock } = props
+  const { item, market } = props
   const feed = (render: (feed: Market) => ReactNode) => (item.symbol ? <OwnFeed symbol={item.symbol}>{render}</OwnFeed> : market && render(market))
   switch (item.type) {
+    case 'txt':
+      return <TextBlock deco={item.deco ?? {}} onText={props.onText} focused={props.selected} />
+    case 'line':
+      return <LineBlock deco={item.deco ?? {}} />
+    case 'tabs':
+      return <PaneBlock panes={item.panes ?? newPanes()} empty={props.empty} onPane={props.onPane!} onTake={props.onTake} />
     case 'chart':
       return feed((own) => <ChartBlock key={String(props.drawable)} {...props} market={own} />)
     case 'book':
@@ -218,7 +236,7 @@ export function Block(props: Props) {
     case 'order':
       return market && <OrderBlock market={market} />
     case 'watch':
-      return market && <WatchBlock market={market} onOpenStock={onOpenStock} />
+      return market && <LiveWatchBlock {...props} market={market} />
     case 'brIdx':
       return <IndexGrid indexes={INDEXES} lastDay={LAST_DAY} />
     case 'brFlow':

@@ -1,5 +1,7 @@
 // 내 탭 블록의 자리. 화면을 가로 48칸, 세로 24칸으로 나눠 x, y, w, h로 적는다. 넘치면 아래로 길어진다
 
+import type { Deco } from './deco'
+
 export const GX = 48
 export const GY = 24
 
@@ -7,7 +9,7 @@ type Size = readonly [width: number, height: number]
 type Info = {
   name: string
   about: string
-  group: '종목' | '브리핑' | '내 계좌'
+  group: '꾸미기' | '종목' | '브리핑' | '내 계좌'
   min: Size
   /** 처음 놓을 때의 크기 */
   size: Size
@@ -16,8 +18,11 @@ type Info = {
 }
 
 export const BLOCKS = {
+  txt: { name: '글', about: '제목과 메모. 크기, 색, 정렬', group: '꾸미기', min: [3, 1], size: [16, 2], many: true },
+  line: { name: '구분선', about: '가로·세로 선으로 나누기', group: '꾸미기', min: [1, 1], size: [24, 1], many: true },
+  tabs: { name: '탭 나누기', about: '탭을 누르면 안의 블록이 바뀜', group: '꾸미기', min: [12, 5], size: [24, 14], many: true },
   chart: { name: '차트', about: '봉 차트, 지표, 그리기', group: '종목', min: [14, 9], size: [24, 14], many: true },
-  watch: { name: '관심 종목', about: '담아 둔 종목', group: '종목', min: [6, 5], size: [10, 12] },
+  watch: { name: '관심 종목', about: '관심·보유·최근·순위', group: '종목', min: [6, 5], size: [10, 12] },
   book: { name: '호가', about: '팔려는 값과 사려는 값', group: '종목', min: [6, 7], size: [11, 12], many: true },
   order: { name: '주문', about: '지정가로 사고팔기', group: '종목', min: [9, 12], size: [12, 16] },
   brIdx: { name: '시장 지표', about: '코스피, 환율, 금리', group: '브리핑', min: [12, 4], size: [48, 4] },
@@ -45,7 +50,44 @@ export type Item = Rect & {
   symbol?: string
   /** 차트의 봉 주기 */
   frame?: string
+  /** 글과 구분선의 내용과 모양 */
+  deco?: Deco
+  /** 탭 나누기의 안쪽 탭 */
+  panes?: Panes
+  /** 탭 나누기 안에 담긴 블록. x, y는 그 영역의 왼쪽 위부터 센다 */
+  inside?: { id: string; pane: number }
 }
+
+export type Panes = { names: string[]; current: number; color?: string }
+
+export const PANE_MAX = 6
+export const PANE_NAME = 10
+export const PANE_COLORS = [
+  { value: '', label: '영역 회색' },
+  { value: 'blue', label: '영역 파랑' },
+  { value: 'green', label: '영역 초록' },
+  { value: 'yellow', label: '영역 노랑' },
+  { value: 'pink', label: '영역 분홍' },
+]
+export const newPanes = (): Panes => ({ names: ['탭 1', '탭 2'], current: 0 })
+
+/** 주문과 관련된 블록은 가려지지 않게 영역 밖에만 둔다 */
+const OUTSIDE = new Set<BlockType>(['order', 'acOrd', 'tabs'])
+export const canGoInside = (type: BlockType) => !OUTSIDE.has(type)
+
+export const areaOf = (items: Item[], item: Item) => (item.inside ? items.find((each) => each.id === item.inside!.id) : undefined)
+export const childrenOf = (items: Item[], id: string) => items.filter((item) => item.inside?.id === id)
+/** 겹침은 같은 영역의 같은 탭끼리만 따진다 */
+export const groupKey = (item: Item) => (item.inside ? `${item.inside.id}:${item.inside.pane}` : '')
+
+/** 화면 격자에서의 자리 */
+export function absOf(items: Item[], item: Item): Rect {
+  const area = areaOf(items, item)
+  return area ? { x: area.x + item.x, y: area.y + item.y, w: item.w, h: item.h } : item
+}
+
+/** 열어 둔 탭에 있어 지금 보이는지 */
+export const isShown = (items: Item[], item: Item) => !item.inside || areaOf(items, item)?.panes?.current === item.inside.pane
 
 /** 종목을 따로 고를 수 있는 블록. 주문은 늘 지금 보는 종목이다 */
 export const ownable = (type: BlockType) => type === 'chart' || type === 'book'
@@ -68,16 +110,16 @@ export function pack<T extends Rect>(items: T[], first?: T): T[] {
   return items
 }
 
-/** 새 블록이 들어갈 첫 빈자리. 다른 블록은 밀지 않고, 없으면 맨 아래 */
-export function spot(items: Rect[], w: number, h: number): Rect {
-  const width = Math.min(w, GX)
-  const end = Math.max(0, ...items.map((item) => item.y + item.h))
-  for (let y = 0; y < end; y++)
-    for (let x = 0; x + width <= GX; x++) {
-      const rect = { x, y, w: width, h }
+/** 새 블록이 들어갈 첫 빈자리. 다른 블록은 밀지 않고, 없으면 맨 아래. width와 top은 놓일 판의 너비와 맨 윗줄 */
+export function spot(items: Rect[], w: number, h: number, width = GX, top = 0): Rect {
+  const wide = Math.min(w, width)
+  const end = Math.max(top, ...items.map((item) => item.y + item.h))
+  for (let y = top; y < end; y++)
+    for (let x = 0; x + wide <= width; x++) {
+      const rect = { x, y, w: wide, h }
       if (!items.some((item) => overlaps(rect, item))) return rect
     }
-  return { x: 0, y: end, w: width, h }
+  return { x: 0, y: end, w: wide, h }
 }
 
 export function nextId(items: Item[], type: BlockType): string {
@@ -86,11 +128,17 @@ export function nextId(items: Item[], type: BlockType): string {
   return id
 }
 
-/** 화면에 필요한 줄 수. 24줄보다 적게는 줄지 않는다 */
-export const rowsOf = (items: Rect[]) => Math.max(GY, ...items.map((item) => item.y + item.h))
+/** 화면에 필요한 줄 수. 24줄보다 적게는 줄지 않는다. 영역 안의 블록은 영역 안에 들어 있다 */
+export const rowsOf = (items: Item[]) => Math.max(GY, ...items.filter((item) => !item.inside).map((item) => item.y + item.h))
 
-/** 좁은 화면에서 쌓는 순서 */
-export const inReadingOrder = <T extends Rect>(items: T[]) => [...items].sort(byPosition)
+/** 좁은 화면에서 쌓는 순서. 영역 안의 블록은 그 영역 바로 뒤에 */
+export function inReadingOrder(items: Item[]): Item[] {
+  const inner = (id: string) => childrenOf(items, id).sort(byPosition)
+  return items
+    .filter((item) => !item.inside)
+    .sort(byPosition)
+    .flatMap((item) => (item.type === 'tabs' ? [item, ...inner(item.id)] : [item]))
+}
 
 const at = (type: BlockType, x: number, y: number, w: number, h: number): Item => ({ id: type, type, x, y, w, h })
 
