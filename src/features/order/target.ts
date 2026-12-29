@@ -5,6 +5,7 @@ import { readApiResponse, type ApiResult } from '../../shared/api/response'
 import { createStore } from '../../shared/store'
 import { onAccountLinked } from '../auth/kisAccount'
 import { currentSession, refreshSession, useSession } from '../auth/session'
+import { setOrderAccount } from './tracked'
 
 export type Blocked =
   | 'LOGIN_REQUIRED'
@@ -98,6 +99,8 @@ export async function orderTarget(): Promise<OrderTarget> {
   store.set({ userId, target })
   // 세션이 끝났거나 동의가 필요하면 로그인 상태를 다시 읽어 그 화면으로 보낸다
   if (!target.ready && (target.reason === 'LOGIN_REQUIRED' || target.reason === 'CONSENT_REQUIRED') && userId !== undefined) void refreshSession()
+  // 주문 목록을 지금 계좌의 것으로 본다. 확인하지 못했을 때는 앞에서 안 대로 둔다
+  if (userId !== undefined && (target.ready || target.reason !== 'UNKNOWN')) setOrderAccount(userId, target.accountId)
   return target
 }
 

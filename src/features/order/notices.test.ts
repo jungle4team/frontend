@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { reloadAccount } from '../account/live'
 import { currentNotices, loadOlder, markRead, noticeText, parseNotice, waitingSymbols, watchNotices, type Stream } from './notices'
-import { applyLookup, currentOrders, removeOrder, saveOrder, statusText, type Tracked } from './tracked'
+import { applyLookup, canCancel, currentOrders, noteFill, removeOrder, saveOrder, settleSubmit, statusText, type Tracked } from './tracked'
 import type { OrderState, OrderView } from './types'
 
 const refresh = vi.hoisted(() => vi.fn())
@@ -223,5 +223,55 @@ describe('체결·거부 알림', () => {
     expect(waitingSymbols([tracked('FILLED')], 7, '2026-12-29')).toEqual([])
     expect(waitingSymbols([tracked()], 8, '2026-12-29')).toEqual([])
     expect(waitingSymbols([tracked()], 7, '2026-12-30')).toEqual([])
+  })
+})
+
+describe('늦게 온 제출 응답', () => {
+  const sending = () => saveOrder({ ...tracked('DRAFT'), check: 'sending' })
+  const held = () => currentOrders()[0]
+
+  afterEach(() => currentOrders().forEach((order) => removeOrder(order.view.id)))
+
+  it('체결을 먼저 알았으면 접수 응답이 되돌리지 않는다', () => {
+    sending()
+    noteFill('o-1', 5)
+    applyLookup('o-1', { view: tracked('FILLED').view, manual: false })
+    settleSubmit('o-1', tracked('OPEN').view)
+    expect(held().view).toMatchObject({ state: 'FILLED', filledQuantity: 5, remainingQuantity: 0 })
+    expect(canCancel(held())).toBe(false)
+  })
+
+  it('알림만 받고 조회는 아직이어도 모두 체결된 주문은 취소할 수 없다', () => {
+    sending()
+    noteFill('o-1', 5)
+    settleSubmit('o-1', tracked('OPEN').view)
+    expect(held().view).toMatchObject({ state: 'FILLED', filledQuantity: 5 })
+    expect(canCancel(held())).toBe(false)
+  })
+
+  it('일부 체결을 알면 접수 응답과 늦은 조회가 접수 상태로 돌리지 않는다', () => {
+    sending()
+    noteFill('o-1', 2)
+    settleSubmit('o-1', tracked('OPEN').view)
+    applyLookup('o-1', { view: tracked('OPEN').view, manual: false })
+    expect(held().view).toMatchObject({ state: 'PARTIALLY_FILLED', filledQuantity: 2, remainingQuantity: 3 })
+    expect(canCancel(held())).toBe(false)
+  })
+
+  it('응답을 잃어도 이미 확인한 체결은 모르는 주문이 되지 않는다', () => {
+    sending()
+    noteFill('o-1', 2)
+    settleSubmit('o-1', null)
+    expect(held()).toMatchObject({ check: 'ok', view: { state: 'PARTIALLY_FILLED', filledQuantity: 2 } })
+  })
+
+  it('알림이 없었으면 응답대로 적고, 응답이 없으면 모르는 주문으로 둔다', () => {
+    sending()
+    settleSubmit('o-1', tracked('OPEN').view)
+    expect(held()).toMatchObject({ check: 'ok', view: { state: 'OPEN' } })
+    removeOrder('o-1')
+    sending()
+    settleSubmit('o-1', null)
+    expect(held().check).toBe('unknown')
   })
 })

@@ -250,6 +250,34 @@ describe('AI 서버에 묻는 말', () => {
     },
   )
 
+  it.each([
+    '삼성전자 10주 보유 중인데 내 매수 평단 얼마야?',
+    '삼성전자 몇 주야?',
+    '삼성전자 몇 주 있지',
+    '삼전 매수 평균 단가 알려줘',
+    '매수한 삼성전자 평단가가 얼마야?',
+    '삼성전자 보유 수량 확인해 줘',
+    '내 삼성전자 매수 평단 조회해 줘',
+    '삼성전자 10주 매수했는데 내 평단 조회해 줘',
+    '삼성전자 10주 매수했는데 내 수익률 얼마야?',
+    '삼성전자 10주 보유 중인데 매수 단가 알려줘',
+    '삼성전자 매수 단가 알려줘',
+  ])('평단과 보유 수량은 주문 낱말이 섞이거나 되묻는 중이어도 여기에서 답한다: %s', (text) => {
+    expect(forAgent(text, home)).toBe(false)
+    expect(forAgent(text, home, true)).toBe(false)
+    expect(respond(text, home).reply.text).not.toContain('주문은')
+  })
+
+  it('종목 이름 없이 평단을 물으면 종목을 묻고, 상세 창에서는 보고 있는 종목으로 답한다', () => {
+    expect(forAgent('내 매수 평단 얼마야?', home)).toBe(false)
+    expect(respond('내 매수 평단 얼마야?', home).reply.text).toContain('어느 종목')
+    expect(respond('내 평단 알려줘', stock).reply.text).toContain('삼성전자')
+  })
+
+  it.each(['10주', '평단에 10주 팔아줘', '평단 확인하고 삼성전자 10주 팔아줘', '삼성전자 10주 매수해 줘', '수익 났으니까 삼성전자 10주 매도해 줘', '삼성전자 몇 주 있어? 다 팔아', '삼성전자 10주 매수'])('수량 답과 매수·매도 지시는 되묻는 중에도 AI에게 보낸다: %s', (text) => {
+    expect(forAgent(text, home, true)).toBe(true)
+  })
+
   it.each(['갖고 있는 거 다', '보유 수량만큼', '평단에', '예수금으로 10주', '10주'])('되물은 수량과 가격에 하는 답은 AI에게 보낸다: %s', (text) => {
     expect(forAgent(text, home, true)).toBe(true)
   })

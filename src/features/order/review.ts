@@ -6,7 +6,7 @@ import { reloadAccount } from '../account/live'
 import { createLiveCancel, createLiveDraft, forgetCapacity, liveCapacity, liveErrorText, submitLive } from './live'
 import { orderProblem } from './rules'
 import { blockedText, orderTarget } from './target'
-import { checkOf, currentOrders, isBlocking, markCanceling, removeOrder, saveOrder, type Tracked } from './tracked'
+import { checkOf, currentOrders, isBlocking, markCanceling, removeOrder, saveOrder, settleSubmit, type Tracked } from './tracked'
 import type { OrderView, Side } from './types'
 
 export type ReviewParams = {
@@ -73,7 +73,6 @@ export async function startOrderReview({ symbol, side, quantity, orderType, limi
   const byAgent = by === 'agent'
   if (!byAgent) userStarts.forEach((listener) => listener())
   if (store.get().busy === 'send') return fail('앞의 주문을 보내는 중이에요.')
-  if (currentOrders().some(isBlocking)) return fail('접수 여부를 모르는 주문부터 확인해 주세요.')
   const mine = ++turn
   // 열려 있던 확인 창은 닫는다. 옛 조건으로 누를 수 없게 한다
   store.set(IDLE)
@@ -87,6 +86,11 @@ export async function startOrderReview({ symbol, side, quantity, orderType, limi
     if (!target.ready) {
       store.set(IDLE)
       return fail(blockedText(target.reason))
+    }
+    // 계좌를 확인한 뒤에 본다. 다른 계좌의 모르는 주문이 이 계좌의 주문을 막지 않는다
+    if (currentOrders().some(isBlocking)) {
+      store.set(IDLE)
+      return fail('접수 여부를 모르는 주문부터 확인해 주세요.')
     }
     const capacity = await liveCapacity(target.accountId, symbol, limitPrice)
     if (mine !== turn) return fail(STALE)
@@ -138,9 +142,12 @@ export async function confirmReview() {
   const { review, busy } = store.get()
   if (!review || busy) return
   const { name, draft } = review
+  const mine = turn
   store.set({ ...IDLE, review, busy: 'send' })
   // 검토하는 사이에 계좌나 상태가 바뀌었으면 보내지 않는다
   const target = await orderTarget()
+  // 확인하는 동안 로그아웃하거나 계정이 바뀌었으면 보내지도, 화면에 적지도 않는다
+  if (mine !== turn) return
   if (!target.ready || target.accountId !== draft.live.accountId) {
     const why = target.ready ? '주문 계좌가 바뀌었어요.' : blockedText(target.reason)
     store.set({ ...IDLE, refused: { symbol: draft.terms.symbol, message: `${why} 주문은 보내지 않았어요.` } })
@@ -156,16 +163,18 @@ export async function confirmReview() {
     removeOrder(draft.id)
     markCanceling(draft, true)
   } else if (outcome.kind === 'done') {
-    saveOrder({ name, view: outcome.view, check: checkOf(outcome.view, Date.now()) })
+    // 보내는 동안 체결 알림이 먼저 올 수 있다
+    settleSubmit(draft.id, outcome.view)
   } else if (outcome.kind === 'unknown') {
-    saveOrder({ name, view: draft, check: 'unknown' })
+    settleSubmit(draft.id, null)
     if (cancel) markCanceling(draft, true)
   } else {
     removeOrder(draft.id)
     refused = { symbol: draft.terms.symbol, message: outcome.message }
   }
   void reloadAccount()
-  store.set({ ...IDLE, refused })
+  // 보내는 동안 로그아웃하거나 계정이 바뀌었으면 이 결과는 지금 화면의 것이 아니다
+  if (mine === turn) store.set({ ...IDLE, refused })
 }
 
 export function cancelReview() {
