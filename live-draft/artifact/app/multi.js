@@ -3,7 +3,7 @@
 import { S, M, cv, NAME, go, esc, won, pct, cls, signed, fp, q, firstRange } from './core.js';
 import { VIEW } from './blocks.js';
 import { SYMS, sym, tickOf } from '../src/market/index.js';
-import { hasVenues, venueBar } from '../src/market/venue.js';
+import { hasVenues, venueBar, frameOf } from '../src/market/venue.js';
 import { ChartEngine } from '../src/chart/ChartEngine.js';
 import { family, loadFont } from './fonts.js';
 
@@ -64,18 +64,19 @@ export function syncCharts(changed) {
   if (S.tab !== 'my') return;
   for (const [id, c] of XC) {
     if (!item(id) || !c.n.clientHeight) continue;
-    const o = opt(id), code = o.s || S.sym, tf = o.tf || 'day', venue = hasVenues(code) ? S.venue : 'KRX', x = q(code), d = x.price - x.prev;
+    const o = opt(id), code = o.s || S.sym, tf = o.tf || 'day', venue = hasVenues(code) ? S.venue : 'KRX', x = M.feed.quote(code, venue), d = x.price - x.prev;
     put(c, 'head', c.n.children[0], `<b>차트</b>${stockPick(id)}<span class="mc-tf" role="group" aria-label="봉">${TF.map(([v, n]) => `<button data-mtf="${v}" aria-pressed="${v === tf}">${n}</button>`).join('')}</span>`);
     const pick = c.n.querySelector('[data-ms]'); if (pick && pick.value !== (o.s ?? '')) pick.value = o.s ?? '';
-    put(c, 'px', c.n.children[1], `<b>${fp(code, x.price)}<small>원</small></b><span class="${cls(d)}">${signed(d)} (${pct((x.price / x.prev - 1) * 100)})</span><span class="sub">${esc(sym(code).name)}${venue === 'KRX' ? '' : ' · ' + venue}</span>`);
+    put(c, 'px', c.n.children[1], `<b>${fp(code, x.price)}<small>원</small></b><span class="${cls(d)}">${signed(d)} (${pct(x.prev ? (x.price / x.prev - 1) * 100 : 0)})</span><span class="sub">${esc(sym(code).name)}${venue === 'KRX' ? '' : ' · ' + venue}</span>`);
     const key = [code, tf, venue, S.look.type, S.look.ma, S.dark].join('|');
     if (c.key !== key) {
+      const g = M.feed.bars(code, tf, venue); if (g.state !== 'ok') continue; // 아직 받는 중이면 다음에
       c.E ??= new ChartEngine(c.n.children[2]);
       c.E.price = v => v ? fp(code, v) : '0'; c.E.tick = v => tickOf(code, v);
-      c.E.setData(M.feed.bars(code, tf).data.map(b => venueBar(b, venue, tickOf(code, b.close))), tf);
+      c.E.setData(g.data.map(b => venueBar(b, venue, tickOf(code, b.close))), frameOf(tf, venue));
       c.E.setType(S.look.type); c.E.setMas(S.look.ma.slice(0, 3).map((n, k) => ({ n, color: ['#c99a2e', '#4a4f57', '#8b5cf6'][k] }))); c.E.setIndicators(['vol']); c.E.repaint();
       c.key = key;
-    } else if (changed?.has(code)) { const last = M.feed.last(code, tf); if (last) c.E.update(venueBar(last, venue, tickOf(code, last.close))) }
+    } else if (changed?.has(code)) { const last = M.feed.last(code, tf, venue); if (last) c.E.update(venueBar(last, venue, tickOf(code, last.close))) }
   }
 }
 

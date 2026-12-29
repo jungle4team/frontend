@@ -266,7 +266,7 @@ go.stage = stage;
 go.bank = settle;
 /* 실제 시세를 쓸 때는 첫 화면에 필요한 것을 받은 다음에 그림. 예시 값이 잠깐 보였다가 바뀌지 않게 */
 async function connect() {
-  setMaster(await fetch('/local/market/symbols').then(r => { if (!r.ok) throw Error('종목 목록을 받지 못했어요.'); return r.json() })); venues.on = false;
+  setMaster(await fetch('/local/market/symbols').then(r => { if (!r.ok) throw Error('종목 목록을 받지 못했어요.'); return r.json() })); venues.real = true;
   const real = c => known(c) && !sym(c).demo; S.list = { KR: S.list.KR.filter(real), US: S.list.US.filter(real) }; S.recent = S.recent.filter(real); if (!real(S.sym)) S.sym = '005930';
   const { KisFeed } = await import('../src/market/kis.js'), late = new Promise((_, no) => setTimeout(() => no(Error('한국투자증권의 답이 늦어지고 있어요.')), 20000));
   M.feed = await Promise.race([KisFeed.start(S.sym, [...new Set([...S.list.KR, ...S.list.US])]), late]); await first();

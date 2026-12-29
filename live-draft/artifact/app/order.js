@@ -2,7 +2,7 @@
 // 스크립트는 이 블록을 누를 수 없음 (main.js의 guard가 사람이 직접 한 입력만 통과시킴).
 // AI가 할 수 있는 것은 orderByAI 하나로, 칸을 채우고 확인 단계를 여는 데까지임. 넣는 단추는 사람만 누름
 import { sym, isUS, paper, tickOf, snap, nextOpen, whenText } from '../src/market/index.js';
-import { S, A, M, josa, esc, won, pct, cls, ownFp as fp, ownMoney as money, mark, q, fx, worth, setAccount, go, ACCT, oldAt, REAL, BANK } from './core.js';
+import { S, A, M, josa, esc, won, pct, cls, ownFp as fp, ownMoney as money, mark, fx, worth, setAccount, go, ACCT, oldAt, REAL, BANK } from './core.js';
 import * as bank from './bank.js';
 
 const moneyS = (c, v) => mark(v) + money(c, Math.abs(v)); // 주문은 미국 종목도 달러로 적음
@@ -18,10 +18,12 @@ const DAYS = [['0', '오늘까지'], ['7', '1주 동안'], ['30', '1달 동안']
 const day = t => new Date(t + 9 * 36e5).toISOString().slice(0, 10), untilOf = (n, us) => day(Date.now() + (+n + (us && n === '0' ? 1 : 0)) * 864e5), dayText = s => `${+s.slice(5, 7)}월 ${+s.slice(8)}일`; // 미국 장은 자정을 넘겨 끝나서 '오늘까지'가 다음 날
 const fresh = c => ({ code: c, side: sym(c).noBuy ? 'sell' : 'buy', kind: '지정가', tif: '없음', price: q(c).price, qty: 1, by: '수량', amt: 0, op: '이하', at: q(c).price, days: '30', step: 'edit', avg: false, target: null, memo: false, msg: '', amend: null, list: '대기', ack: '' });
 export const F = { now: null };
-export const form = () => F.now?.code === S.sym ? F.now : (F.now = fresh(S.sym));
+export const form = () => { const o = F.now?.code === S.sym ? F.now : (F.now = fresh(S.sym)); if (!o.price && !o.touched && !o.said) o.price = o.at = q(o.code).price; return o }; // 가격을 아직 못 받았으면 받는 대로 채움
 export const resetForm = c => { F.now = fresh(c) };
 const blank = c => ({ ...fresh(c), touched: false }); // touched: 사람이 직접 적거나 고른 것이 있음
-const book = c => { const b = M.feed.book(c); return b.state === 'ok' ? b.data : null };
+/* 주문이 나가는 거래소. 애프터마켓이면 NXT, 아니면 KRX (서버의 account.mjs와 같음). 주문 칸의 가격과 호가는 그곳의 것을 씀 */
+const spot = c => REAL && M.feed.phase(c) === '애프터마켓' ? 'NXT' : 'KRX', q = c => M.feed.quote(c, spot(c));
+const book = c => { const b = M.feed.book(c, spot(c)); return b.state === 'ok' ? b.data : null };
 const now = c => ({ open: M.feed.trading(c), next: whenText(nextOpen(isUS(c) ? 'US' : 'KR')) });
 const spec = o => ({ code: o.code, side: o.side, kind: o.kind, tif: o.kind === '지정가' ? o.tif : '없음', price: o.price, qty: o.qty, ...(o.kind === '예약 주문' && { when: { op: o.op, price: o.at }, until: o.days === 'keep' ? o.until : untilOf(o.days, isUS(o.code)) }) });
 const kv = (a, b, x = '') => `<div class="kv"${x}><span class="sub">${a}</span><span>${b}</span></div>`;
@@ -30,7 +32,7 @@ const lock = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 function calc(o) {
   const k = o.code, x = q(k), B = book(k), price = paper.priceFor(o, x, B); if (o.by === '금액' && o.step === 'edit') o.qty = price > 0 ? Math.floor((o.amt || 0) / price + 1e-9) : 0;
   const sp = spec(o), N = now(k), skip = o.step === 'sending' ? undefined : o.amend ?? undefined, few = o.by === '금액' && o.amt > 0 && !o.qty;
-  return { k, x, B, price, sp, N, skip, few, why: REAL && notYet(sp) || (few ? `한 주에 ${josa(money(k, price), '이라')} 그 금액으로는 ${o.side === 'buy' ? '살' : '팔'} 수 없어요.` : paper.check(A.now, sp, x, price, fx(), skip, N)) };
+  return { k, x, B, price, sp, N, skip, few, why: REAL && (notYet(sp) || !(x.price && x.prev) && '지금 가격을 받는 중이에요. 잠시 뒤에 다시 눌러 주세요.') || (few ? `한 주에 ${josa(money(k, price), '이라')} 그 금액으로는 ${o.side === 'buy' ? '살' : '팔'} 수 없어요.` : paper.check(A.now, sp, x, price, fx(), skip, N)) };
 }
 /* 실제 계좌에서 아직 안 되는 주문의 까닭 */
 const notYet = z => !BANK.order ? BANK.why : sym(z.code).demo ? '지어낸 종목이라 주문할 수 없어요.' : isUS(z.code) ? '미국 주식 주문은 아직 연결하지 않았어요.' : z.kind !== '지정가' || z.tif !== '없음' ? '실제 계좌에서는 조건 없는 지정가로만 주문할 수 있어요.' : '';
@@ -58,6 +60,7 @@ export async function orderByAI({ code, side, qty, price }, said, live) {
   if (confirming()) return BUSY;
   if (o?.touched) return '주문 칸에 직접 적던 것이 있어서 바꾸지 않았어요.\n그 주문을 마친 뒤 다시 말해 주세요.';
   await go.sym(code); if (!live()) return null; if (S.sym !== code) return '종목을 열지 못했어요. 다시 말해 주세요.';
+  for (let i = 0; REAL && i < 30 && !(q(code).price && q(code).prev); i++) await new Promise(r => setTimeout(r, 200)); if (!live()) return null; // 막 연 종목은 주문할 거래소의 가격이 조금 뒤에 옴
   if (S.tab !== 'my' || !go.toggle('order', true)) { if (S.tab !== 'stock') go.tab('stock'); go.toggle('order', true) }
   const n = F.now = { ...blank(code), side, qty, price, said, tried: true }; let why = calc(n).why; if (!why) { if (REAL) { why = await toConfirm(n); if (why === null || !live()) return null } else Object.assign(n, { step: 'confirm', made: Date.now(), seen: q(code).price, ack: '' }) }
   go.redraw('order'); re(); return why ? `주문 칸은 채웠는데 넣을 수 없어요.\n${why}` : '';
@@ -80,7 +83,7 @@ export function orderView(s) { const html = formView(s); return S.linked ? html 
 function formView(s) {
   const o = form(), C = calc(o), { k, x, B, price, sp, N, skip, why } = C, y = sym(k), a = A.now, mk = o.kind === '시장가', rsv = o.kind === '예약 주문', buy = o.side === 'buy', amt = price * o.qty, fee = paper.feeOf(k, amt, o.side), max = paper.maxQty(a, sp, price, fx(), skip), h = a.holdings[k], v = paper.after(a, sp, price, x), u = s.u, col = buy ? 'var(--up)' : 'var(--dn)', roomy = s.h >= 38;
   const ask = B?.asks[0]?.price ?? x.price, bid = B?.bids[0]?.price ?? x.price, live = a.orders.filter(z => z.state === '대기' || z.state === '예약' || z.state === '확인 중'), ended = a.orders.filter(z => z.state === '만료' && z.when && z.until >= day(Date.now() - 7 * 864e5)), done = a.orders.filter(z => z.day === paper.today() && !live.includes(z) && !ended.includes(z));
-  const head = `<h2><b>주문</b><span class="tagv${ACCT === '실계좌' ? ' real' : ''}">${ACCT}</span><span class="meta">${buy ? `쓸 수 있는 돈 <b>${money(k, Math.floor(paper.freeCash(a, k, skip) * 100) / 100)}</b>` : `팔 수 있는 수량 <b>${paper.sellable(a, k, skip)}주</b>`}</span></h2>`;
+  const head = `<h2><b>주문</b><span class="tagv${ACCT === '실계좌' ? ' real' : ''}">${ACCT}</span>${REAL && !isUS(k) ? `<span class="tagv">${spot(k)}</span>` : ''}<span class="meta">${buy ? `쓸 수 있는 돈 <b>${money(k, Math.floor(paper.freeCash(a, k, skip) * 100) / 100)}</b>` : `팔 수 있는 수량 <b>${paper.sellable(a, k, skip)}주</b>`}</span></h2>`;
   if (y.blocked) return head + `<p class="none">${y.blocked}</p>` + lists();
   if (y.noBuy && !h) return head + `<p class="none">${y.noBuy.split('. ')[0].replace(/\.$/, '')}.</p>` + lists(); // 가진 것도 없으면 팔 것도 없음
   const side = `<div class="side"><button data-o="side" data-v="sell" aria-pressed="${!buy}" style="--c:var(--dn);--s:var(--dnS)">팔기<b>${fp(k, bid)}</b></button><button data-o="side" data-v="buy" aria-pressed="${buy}" ${y.noBuy ? `disabled title="${y.noBuy}"` : ''} style="--c:var(--up);--s:var(--upS)">사기<b>${fp(k, ask)}</b></button></div>`;

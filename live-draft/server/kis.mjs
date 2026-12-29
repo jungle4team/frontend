@@ -23,10 +23,8 @@ const MASTER = 'https://new.real.download.dws.co.kr/common/master/';
 
 const KR = '/uapi/domestic-stock/v1/';
 const US = '/uapi/overseas-price/v1/quotations/';
-const j = (a) => ({ FID_COND_MRKT_DIV_CODE: 'J', FID_INPUT_ISCD: a.code });
-// 지금 거래되는 곳의 값. KRX가 끝나고 NXT 애프터마켓(15시 40분~20시)이 열려 있으면 NXT
-const after = () => { const d = new Date(Date.now() + 9 * 3_600_000); const m = d.getUTCHours() * 60 + d.getUTCMinutes(); return d.getUTCDay() % 6 > 0 && m >= 940 && m < 1200; };
-const nowAt = (a) => ({ ...j(a), FID_COND_MRKT_DIV_CODE: after() ? 'NX' : 'J' });
+// m은 거래소: 없으면 KRX, NX는 NXT, UN은 KRX와 NXT를 합친 것
+const j = (a) => ({ FID_COND_MRKT_DIV_CODE: a.m ?? 'J', FID_INPUT_ISCD: a.code });
 const fin = (a) => ({ FID_DIV_CLS_CODE: a.kind, fid_cond_mrkt_div_code: 'J', fid_input_iscd: a.code });
 const us = (a) => ({ AUTH: '', EXCD: a.ex, SYMB: a.code });
 const SEC = 1000;
@@ -35,10 +33,10 @@ const HOUR = 60 * MIN;
 
 // 이름: [주소, 거래 번호, 넣는 값, 같은 질문의 답을 기억해 두는 시간]
 const READ = {
-  price: [`${KR}quotations/inquire-price`, 'FHKST01010100', nowAt, SEC],
+  price: [`${KR}quotations/inquire-price`, 'FHKST01010100', j, SEC],
   many: [`${KR}quotations/intstock-multprice`, 'FHKST11300006', (a) => Object.fromEntries(a.codes.split('.').flatMap((c, i) => [[`FID_COND_MRKT_DIV_CODE_${i + 1}`, 'J'], [`FID_INPUT_ISCD_${i + 1}`, c]])), SEC],
-  book: [`${KR}quotations/inquire-asking-price-exp-ccn`, 'FHKST01010200', nowAt, SEC],
-  prints: [`${KR}quotations/inquire-ccnl`, 'FHKST01010300', nowAt, SEC],
+  book: [`${KR}quotations/inquire-asking-price-exp-ccn`, 'FHKST01010200', j, SEC],
+  prints: [`${KR}quotations/inquire-ccnl`, 'FHKST01010300', j, SEC],
   bars: [`${KR}quotations/inquire-daily-itemchartprice`, 'FHKST03010100', (a) => ({ ...j(a), FID_INPUT_DATE_1: a.from, FID_INPUT_DATE_2: a.to, FID_PERIOD_DIV_CODE: a.unit, FID_ORG_ADJ_PRC: '0' }), 10 * MIN],
   minutes: [`${KR}quotations/inquire-time-dailychartprice`, 'FHKST03010230', (a) => ({ ...j(a), FID_INPUT_HOUR_1: a.time, FID_INPUT_DATE_1: a.date, FID_PW_DATA_INCU_YN: 'Y', FID_FAKE_TICK_INCU_YN: '' }), 20 * SEC],
   today: [`${KR}quotations/inquire-time-itemchartprice`, 'FHKST03010200', (a) => ({ ...j(a), FID_INPUT_HOUR_1: a.time, FID_PW_DATA_INCU_YN: 'Y', FID_ETC_CLS_CODE: '' }), 20 * SEC],
@@ -79,7 +77,7 @@ const READ = {
 // 화면이 보낼 수 있는 값의 모양. 여기에 맞지 않으면 부르지 않음
 const SHAPE = {
   code: /^[0-9A-Z.@/]{1,10}$/, codes: /^[0-9A-Z]{6}(\.[0-9A-Z]{6}){0,29}$/, from: /^\d{8}$/, to: /^\d{8}$/, date: /^\d{8}$/, time: /^\d{6}$/, at: /^\d{14}$/,
-  unit: /^[DWMY]$/, kind: /^([0-4]|N|X|I|K|Q)$/, ex: /^(NAS|NYS|AMS)$/, n: /^\d{1,3}$/,
+  m: /^(NX|UN)$/, unit: /^[DWMY]$/, kind: /^([0-4]|N|X|I|K|Q)$/, ex: /^(NAS|NYS|AMS)$/, n: /^\d{1,3}$/,
 };
 
 // 지난 날짜의 봉과 기사는 바뀌지 않으므로 이 PC의 임시 폴더에 두고 다시 받지 않음 (프로젝트 폴더에는 두지 않음)

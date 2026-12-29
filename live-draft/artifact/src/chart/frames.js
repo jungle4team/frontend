@@ -12,17 +12,22 @@ const MIN = 60_000;
 const DAY = 86_400_000;
 export const OPEN = 9 * 60; // 정규장 09:00~15:30
 export const SESSION = 390; // 분
+// 봉 주기 뒤에 '+'가 붙으면 NXT와 통합의 긴 하루(08:00~20:00)로 칸을 나눔. 예: '5m+'
+export const longOf = (f) => (f in MINUTES ? `${f}+` : f);
+const base = (f) => (f.endsWith('+') ? f.slice(0, -1) : f);
+export const openOf = (f) => (f.endsWith('+') ? 8 * 60 : OPEN);
+export const sessionOf = (f) => (f.endsWith('+') ? 720 : SESSION);
 const MINUTES = { '1m': 1, '3m': 3, '5m': 5, '10m': 10, '15m': 15, '30m': 30, '1h': 60, '2h': 120, '4h': 240 };
 
-export const isIntraday = (f) => f in MINUTES;
-export const perDay = (f) => Math.ceil(SESSION / MINUTES[f]);
+export const isIntraday = (f) => base(f) in MINUTES;
+export const perDay = (f) => Math.ceil(sessionOf(f) / MINUTES[base(f)]);
 
 // 시각 → 몇 번째 봉 칸인지. 장이 없는 시간은 건너뛰므로 칸 번호는 항상 1씩 이어짐.
 // 날짜만 있는 시각(일봉에서 찍은 점, 사건)은 분·시간봉에서 그날 첫 봉이 됨
 export function slotOf(f, t) {
   const day = Math.floor(t / DAY);
-  const m = MINUTES[f];
-  if (m) return day * perDay(f) + Math.min(perDay(f) - 1, Math.max(0, Math.floor(((t - day * DAY) / MIN - OPEN) / m)));
+  const m = MINUTES[base(f)];
+  if (m) return day * perDay(f) + Math.min(perDay(f) - 1, Math.max(0, Math.floor(((t - day * DAY) / MIN - openOf(f)) / m)));
   if (f === 'day') return day;
   if (f === 'week') return Math.floor((day + 3) / 7); // 월요일 시작
   const d = new Date(t);
@@ -31,11 +36,11 @@ export function slotOf(f, t) {
 
 // 칸 번호 → 그 봉이 시작하는 시각
 export function timeOf(f, slot) {
-  const m = MINUTES[f];
+  const m = MINUTES[base(f)];
   if (m) {
     const n = perDay(f);
     const day = Math.floor(slot / n);
-    return day * DAY + (OPEN + (slot - day * n) * m) * MIN;
+    return day * DAY + (openOf(f) + (slot - day * n) * m) * MIN;
   }
   if (f === 'day') return slot * DAY;
   if (f === 'week') return (slot * 7 - 3) * DAY;

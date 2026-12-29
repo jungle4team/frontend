@@ -6,7 +6,7 @@ import { TEXT_SIZES } from '../src/chart/shapes.js';
 import { EXAMPLES, extrasOf, formula, srLevels, supports } from '../src/chart/extras.js';
 import { sym, tickOf, snap } from '../src/market/index.js';
 import { slotOf } from '../src/chart/frames.js';
-import { VENUES, hasVenues, venueBar, venueVolume } from '../src/market/venue.js';
+import { VENUES, hasVenues, venueBar, venueVolume, frameOf } from '../src/market/venue.js';
 import { S, A, M, $, $$, esc, won, pct, cls, signed, fp, q, p, movesOf, moveNow, stat, load, save, key as store, REAL, inWon, fx, go, keepLook, mark, isUSD, md, josa, badges, oldAt, money } from './core.js';
 
 const FR = Object.fromEntries(FRAME_GROUPS.flatMap(g => g.items.map(i => [i.key, i.label]))), QUICK = ['1m', '5m', 'day', 'week', 'month'];
@@ -50,7 +50,7 @@ export function undo() { const h = hist.pop(); if (!h) return false; if (h.sym !
 
 /* ───────── 엔진에 지금 설정을 넣음 ───────── */
 // 고른 시장의 봉. 해외 종목과 ETF는 KRX뿐
-const venueNow = () => hasVenues(S.sym) ? S.venue : 'KRX', venued = b => venueBar(b, venueNow(), tickOf(S.sym, b?.close));
+const venueNow = () => hasVenues(S.sym) ? S.venue : 'KRX', venued = b => venueBar(b, venueNow(), tickOf(S.sym, b?.close)), frameNow = () => frameOf(S.look.frame, venueNow());
 function theme() { const c = pal(); setTheme(c); setShift(M.feed.shift?.(S.sym) ?? 0); E.axisScale = inWon(S.sym) ? fx() : 1; E.price = v => v ? fp(S.sym, v) : '0'; E.tick = v => tickOf(S.sym, v) }
 function extras() { const L = S.look, mine = S.formulas.filter(f => L.mine.includes(f.id)), c = pal(), x = rows.length ? extrasOf(rows, L.more, mine, { a: c.fast, b: c.slow, up: c.up, down: c.down, soft: c.soft }) : { lines: [], panes: [] }; E.setExtras(x.lines, x.panes) }
 export function levels() {
@@ -60,8 +60,8 @@ export function levels() {
   if (S.look.sr) { const D = M.feed.days(S.sym), s = supports(D, S.look.sr, v => snap(S.sym, v)); L.push(...srLevels(s, c.up, c.down)) } E.setLevels(L);
 }
 export function fills() {
-  const L = new Map(), f = S.look.frame; for (const o of S.linked ? A.now.orders : []) if (o.code === S.sym) for (const x of o.fills) {
-    const day = Date.parse((x.day ?? o.day) + 'T00:00:00Z'), t = isIntraday(f) ? day + (+x.time.slice(0, 2) * 60 + +x.time.slice(3, 5) - (M.feed.shift?.(S.sym) ?? 0)) * 6e4 : day, k = slotOf(f, t) + o.side, z = L.get(k) ?? { time: t, side: o.side, qty: 0, sum: 0, day }; z.qty += x.qty; z.sum += x.qty * x.price; L.set(k, z);
+  const L = new Map(), f = frameNow(); for (const o of S.linked ? A.now.orders : []) if (o.code === S.sym) for (const x of o.fills) {
+    const day = Date.parse((x.day ?? o.day) + 'T00:00:00Z'), t = isIntraday(f) ? day + (+x.time.slice(0, 2) * 60 + +x.time.slice(3, 5) - (M.feed.shift?.(S.sym) ?? 0)) * 6e4 : day, late = isIntraday(f) && !f.endsWith('+') && x.time > '15:30:59' && !M.feed.shift?.(S.sym), k = slotOf(f, t) + o.side, z = L.get(k) ?? { time: t, side: o.side, qty: 0, sum: 0, day }; if (late) continue; /* 정규장 뒤의 체결은 KRX 분봉에 자리가 없음 */ z.qty += x.qty; z.sum += x.qty * x.price; L.set(k, z);
   }
   E.setFills([...L.values()].map(z => ({ time: z.time, side: z.side, text: `${md(z.day)} ${z.side === 'buy' ? '매수' : '매도'} ${won(z.qty)}주, ${fp(S.sym, z.sum / z.qty)}` })));
 }
@@ -69,7 +69,7 @@ export function fills() {
 const NEED = { ichimoku: 52, bb: 20, macd: 34, rsi: 15, stoch: 18, env: 20, adx: 28, cci: 20, atr: 14 }, UNIT = { day: '일', week: '주', month: '개월', year: '년' };
 export const maName = n => `${n}${UNIT[S.look.frame] ?? '봉 평균'}선`;
 export function fewText() {
-  const n = rows.length, L = S.look; if (!n || !M.feed.whole(S.sym, L.frame)) return ''; const no = [...(L.on.includes('ma') ? L.ma.filter(m => m > n).map(maName) : []), ...[...L.on, ...L.more].filter(k => NEED[k] > n).map(k => INAME[k])]; if (!no.length) return '';
+  const n = rows.length, L = S.look; if (!n || !M.feed.whole(S.sym, L.frame, venueNow())) return ''; const no = [...(L.on.includes('ma') ? L.ma.filter(m => m > n).map(maName) : []), ...[...L.on, ...L.more].filter(k => NEED[k] > n).map(k => INAME[k])]; if (!no.length) return '';
   const a = n < 260 && L.frame === 'day' ? M.feed.about(S.sym) : null, d = a?.state === 'ok' ? a.data.listed : null; return `${d && Date.now() - d < 400 * 864e5 ? `${md(d)}에 상장해서 ` : ''}봉이 ${n}개예요. ${josa(no.join(', '), '은')} 봉이 더 쌓이면 그려져요.`;
 }
 const few = () => { const t = fewText(); if (H.few.textContent !== t) H.few.textContent = t };
@@ -79,17 +79,19 @@ export function marks() {
 }
 export function look(fresh = false) {
   if (typing && typing.sym !== S.sym) endText(true);
-  const L = S.look; theme(); const key = S.sym + '|' + L.frame + '|' + venueNow(), g = M.feed.bars(S.sym, L.frame);
+  const L = S.look; theme(); const key = S.sym + '|' + L.frame + '|' + venueNow(), g = M.feed.bars(S.sym, L.frame, venueNow());
   if (g.state !== 'ok') { H.over.hidden = false; H.over.innerHTML = g.state === 'load' ? '<div class="wait"><i></i><i></i><i></i><span>차트를 불러오는 중이에요</span></div>' : `<div class="none">${g.why}${g.state === 'fail' ? '<button data-act="retry">다시 불러오기</button>' : ''}</div>`; if (key !== shown) { rows = []; E.setData([], L.frame); shown = '' } H.few.textContent = ''; ctl(); return }
-  H.over.hidden = true; if (fresh || key !== shown) { rows = g.data.map(venued); shown = key; E.setData(rows, L.frame); E.unpick() }
+  H.over.hidden = true; if (fresh || key !== shown) { rows = g.data.map(venued); shown = key; E.setData(rows, frameNow()); E.unpick(); fillUp() }
   E.base = rows.length === 1 && L.frame === 'day' ? q().prev || null : null; E.setType(L.type); const c = pal(); E.setMas(L.ma.map((n, i) => ({ n, color: c.mas[i % c.mas.length] }))); E.setIndicators(L.on.filter(k => INNER.includes(k))); extras(); levels(); fills(); marks(); E.setDrawings(draws[S.sym] ?? []); E.repaint(); head(); ctl(); few();
 }
 /* 시세가 움직일 때마다 끝 봉만 바꿈 */
 export function tick() {
-  if (!shown || shown !== S.sym + '|' + S.look.frame + '|' + venueNow()) return look(); const b = venued(M.feed.last(S.sym, S.look.frame)); if (!b) return; const n = rows.length - 1; if (n >= 0 && rows[n].time === b.time) rows[n] = b; else if (n < 0 || b.time > rows[n].time) rows.push(b); else return;
+  if (!shown || shown !== S.sym + '|' + S.look.frame + '|' + venueNow()) return look(); const b = venued(M.feed.last(S.sym, S.look.frame, venueNow())); if (!b) return; const n = rows.length - 1; if (n >= 0 && rows[n].time === b.time) rows[n] = b; else if (n < 0 || b.time > rows[n].time) rows.push(b); else return;
   E.update(b); head(); const t = performance.now(); if (t - exT > 1000) { exT = t; few(); if (S.look.more.length || S.look.mine.length) extras(); if (A.now.holdings[S.sym]) levels() }
 }
-E.onEdge = async () => { if (busy || !rows.length) return; busy = true; const key = shown, L = await M.feed.older(S.sym, S.look.frame); if (L && key === shown) { rows = L.map(venued); E.extend(rows); extras(); marks() } few(); setTimeout(() => busy = false, L ? 0 : 3000) };
+/* 실제 분봉은 한 번에 두 시간씩만 와서, 처음에는 화면이 찰 만큼 이어서 받음 */
+const fillUp = () => { if (REAL && isIntraday(S.look.frame) && rows.length && rows.length < 130) setTimeout(() => E.onEdge(), 60) };
+E.onEdge = async () => { if (busy || !rows.length) return; busy = true; const key = shown, L = await M.feed.older(S.sym, S.look.frame, venueNow()); if (L && key === shown) { const n = rows.length; rows = L.map(venued); E.extend(rows); extras(); marks(); if (rows.length > n) setTimeout(fillUp, 60) } few(); setTimeout(() => busy = false, L ? 0 : 3000) };
 
 /* ───────── 머리글과 도구줄 ───────── */
 /* 머리줄이 넘치면 고가, 저가, 거래량을 먼저 접고, 그래도 넘치면 단추를 아랫줄로 내림. 끝의 단추가 잘리지 않게 */
@@ -98,8 +100,8 @@ function fitHead() {
   node.classList.add('hd-lean'); if (hd.scrollWidth > hd.clientWidth) node.classList.add('hd-two');
 }
 function head() {
-  const x = q(), y = sym(S.sym), d = x.price - x.prev, id = `<b>${y.name}</b><small>${S.sym}${wide ? ' ' + y.board : ''}</small>${badges(y).map(b => `<em title="${b[1]}">${b[0]}</em>`).join('')}`; if (H.id.innerHTML !== id) H.id.innerHTML = id;
-  const us = isUSD(S.sym) && !inWon(S.sym); H.px.innerHTML = `<b>${fp(S.sym, x.price)}${us ? '' : '<small>원</small>'}</b><span class="${cls(d)}">${us ? mark(d) + Math.abs(d).toFixed(2) : signed(inWon(S.sym) ? d * fx() : d)} (${pct(p())})</span>${oldAt() ? `<span class="oldv">${oldAt()} 가격</span>` : ''}${isUSD(S.sym) ? `<span class="seg cur" role="group" aria-label="돈 단위" style="--n:2;--i:${S.won ? 1 : 0}"><i></i><button data-act="cur" data-v="달러" aria-pressed="${!S.won}">달러</button><button data-act="cur" data-v="원" aria-pressed="${S.won}">원</button></span>` : ''}${wide ? `<span class="sub ex">고가 <b>${fp(S.sym, x.high)}</b> 저가 <b>${fp(S.sym, x.low)}</b> 거래량 <b>${won(venueVolume(x.volume, venueNow(), M.feed.days(S.sym).at(-1).time) / 1e4)}만</b></span>` : ''}`; fitHead();
+  const x = M.feed.quote(S.sym, venueNow()), y = sym(S.sym), d = x.price - x.prev, id = `<b>${y.name}</b><small>${S.sym}${wide ? ' ' + y.board : ''}</small>${badges(y).map(b => `<em title="${b[1]}">${b[0]}</em>`).join('')}`; if (H.id.innerHTML !== id) H.id.innerHTML = id;
+  const us = isUSD(S.sym) && !inWon(S.sym); H.px.innerHTML = `<b>${fp(S.sym, x.price)}${us ? '' : '<small>원</small>'}</b><span class="${cls(d)}">${us ? mark(d) + Math.abs(d).toFixed(2) : signed(inWon(S.sym) ? d * fx() : d)} (${pct(x.prev ? (x.price / x.prev - 1) * 100 : 0)})</span>${oldAt() ? `<span class="oldv">${oldAt()} 가격</span>` : ''}${isUSD(S.sym) ? `<span class="seg cur" role="group" aria-label="돈 단위" style="--n:2;--i:${S.won ? 1 : 0}"><i></i><button data-act="cur" data-v="달러" aria-pressed="${!S.won}">달러</button><button data-act="cur" data-v="원" aria-pressed="${S.won}">원</button></span>` : ''}${wide ? `<span class="sub ex">고가 <b>${fp(S.sym, x.high)}</b> 저가 <b>${fp(S.sym, x.low)}</b> 거래량 <b>${won(venueVolume(x.volume, venueNow(), M.feed.days(S.sym).at(-1).time) / 1e4)}만</b></span>` : ''}`; fitHead();
 }
 const chk = (k, n, on, note = '', tail = '') => `<label><input type="checkbox" data-c="ind" data-v="${k}" ${on ? 'checked' : ''}>${n}${note ? `<small>${note}</small>` : ''}${tail}</label>`;
 let open = '';

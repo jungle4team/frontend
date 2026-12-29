@@ -1,6 +1,6 @@
 // 두 종목 나란히 보기. 상세 창 위에 덮어 그림. 어느 종목의 주문인지 헷갈리지 않게 주문 칸은 두지 않음
 import { SYMS, sym, tickOf } from '../src/market/index.js';
-import { VENUES, hasVenues, venueBar, venueBook, venueVolume } from '../src/market/venue.js';
+import { VENUES, hasVenues, venueBar, venueBook, venueVolume, frameOf } from '../src/market/venue.js';
 import { ChartEngine } from '../src/chart/ChartEngine.js';
 import { S, M, $, cv, go, won, pct, cls, signed, fp, q } from './core.js';
 
@@ -22,8 +22,8 @@ function bar(i) {
   const select = $('select', panes[i].bar); if (select.value !== code) select.value = code;
 }
 function numbers(i) {
-  const P = panes[i], code = codeOf(i), venue = venueOf(i), x = q(code), d = x.price - x.prev, B = M.feed.book(code).data, b = venueBook(B, venue), word = M.feed.status().word;
-  html(P.px, `<b>${fp(code, x.price)}<small>원</small></b><span class="${cls(d)}">${signed(d)} (${pct((x.price / x.prev - 1) * 100)})</span><span class="sub">거래량 ${won(venueVolume(x.volume, venue, M.feed.days(code).at(-1).time))}</span><span class="sub">체결강도 ${B.strength?.toFixed(0) ?? '–'}%</span><span class="sub">시세 ${word}</span>`);
+  const P = panes[i], code = codeOf(i), venue = venueOf(i), x = M.feed.quote(code, venue), d = x.price - x.prev, B = M.feed.book(code, venue).data ?? { asks: [], bids: [] }, b = venueBook(B, venue), word = M.feed.status().word;
+  html(P.px, `<b>${fp(code, x.price)}<small>원</small></b><span class="${cls(d)}">${signed(d)} (${pct(x.prev ? (x.price / x.prev - 1) * 100 : 0)})</span><span class="sub">거래량 ${won(venueVolume(x.volume, venue, M.feed.days(code).at(-1)?.time ?? 0))}</span><span class="sub">체결강도 ${B.strength?.toFixed(0) ?? '–'}%</span><span class="sub">시세 ${word}</span>`);
   const max = Math.max(1, ...[...b.asks, ...b.bids].map(r => r.qty)), sum = L => L.reduce((a, r) => a + r.qty, 0), at = sum(b.asks), bt = sum(b.bids), part = at + bt ? Math.round(bt / (at + bt) * 100) : 50;
   const w = r => `style="--w:${(r.qty / max * 100).toFixed(0)}%"`;
   html(P.book, `<table aria-label="${sym(code).name} 호가"><tr><th>매수 잔량</th><th>매수</th><th>매도</th><th>매도 잔량</th></tr>${b.bids.map((bid, k) => { const ask = b.asks[k]; return `<tr><td class="bq" ${w(bid)}>${won(bid.qty)}</td><td class="${cls(bid.price - x.prev)}">${fp(code, bid.price)}</td><td class="${cls(ask.price - x.prev)}">${fp(code, ask.price)}</td><td class="aq" ${w(ask)}>${won(ask.qty)}</td></tr>` }).join('')}</table><p class="pair-sum" style="--p:${part}%"><span class="up">매수 ${won(bt)} <b>${part}%</b></span><span class="dn"><b>${100 - part}%</b> ${won(at)} 매도</span></p>`);
@@ -31,10 +31,11 @@ function numbers(i) {
 function chart(i) {
   const P = panes[i], code = codeOf(i), venue = venueOf(i), key = code + '|' + venue + '|' + JSON.stringify([S.look.type, S.look.ma]) + S.dark;
   if (P.key === key) return;
+  const g = M.feed.bars(code, '1m', venue); if (g.state !== 'ok') return; // 아직 받는 중이면 다음에
   P.E ??= new ChartEngine(P.box);
-  const bars = M.feed.bars(code, '1m').data.map(b => venueBar(b, venue, tickOf(code, b.close)));
+  const bars = g.data.map(b => venueBar(b, venue, tickOf(code, b.close)));
   P.E.price = v => v ? fp(code, v) : '0'; P.E.tick = v => tickOf(code, v);
-  P.E.setData(bars, '1m'); P.E.setType(S.look.type); P.E.setMas(S.look.ma.slice(0, 3).map((n, k) => ({ n, color: ['#c99a2e', '#4a4f57', '#8b5cf6'][k] }))); P.E.setIndicators(['vol']); P.E.repaint();
+  P.E.setData(bars, frameOf('1m', venue)); P.E.setType(S.look.type); P.E.setMas(S.look.ma.slice(0, 3).map((n, k) => ({ n, color: ['#c99a2e', '#4a4f57', '#8b5cf6'][k] }))); P.E.setIndicators(['vol']); P.E.repaint();
   P.key = key;
 }
 /* 상태에 맞춰 열고 닫음. 탭이나 종목이 바뀌어도 여기서 맞춰짐 */
@@ -49,7 +50,7 @@ export function syncPair() {
 export function pairTick(changed) {
   if (!pairOn()) return;
   [0, 1].forEach(i => {
-    const code = codeOf(i); if (!changed.has(code)) return; const venue = venueOf(i), last = M.feed.last(code, '1m');
+    const code = codeOf(i); if (!changed.has(code)) return; const venue = venueOf(i), last = M.feed.last(code, '1m', venue); chart(i);
     if (last) panes[i].E?.update(venueBar(last, venue, tickOf(code, last.close)));
     numbers(i);
   });
