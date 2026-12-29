@@ -28,7 +28,9 @@ const stopRunning = () => runs.forEach(({ stop }) => stop?.())
 
 /** 보내기 전에 적는다. 가장 나중에 적은 요청의 동작만 실행하고, 앞 요청이 하던 일은 멈춘다 */
 export function trackRequest(requestId: string) {
-  if (requestId !== latest) stopRunning()
+  // 같은 ID가 또 적히면 밀려난 옛 요청이 다시 최신이 되므로 처음 적은 것만 받는다
+  if (sent.has(requestId)) return
+  stopRunning()
   sent.add(requestId)
   latest = requestId
 }

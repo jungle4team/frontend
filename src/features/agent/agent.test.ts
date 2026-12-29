@@ -92,6 +92,15 @@ describe('action 처리', () => {
     expect(run).not.toHaveBeenCalled()
   })
 
+  it('이미 적은 ID를 다시 적어도 옛 요청이 최신이 되지 않는다', async () => {
+    trackRequest('dup-a')
+    trackRequest('dup-b')
+    trackRequest('dup-a')
+    expect((await handleResponse(response('dup-a'))).kind).toBe('skipped')
+    expect((await handleResponse(response('dup-b'))).kind).toBe('done')
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+
   it('화면에서 못 한 까닭을 돌려준다', async () => {
     run.mockResolvedValueOnce('가격을 넣어 주세요.')
     trackRequest('bad')
