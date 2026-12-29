@@ -182,4 +182,9 @@ export const clearPicked = () => {
 }
 
 export const useTabs = () => useSyncExternalStore(store.subscribe, store.get)
+
+// 윗줄의 '+ 내 탭'이 내 탭 화면에 새 탭 창을 열어 달라고 적는다
+const newTab = createStore<boolean>(() => false)
+export const askNewTab = (on: boolean) => newTab.set(on)
+export const useNewTabAsked = () => useSyncExternalStore(newTab.subscribe, newTab.get)
 export const currentTab = (tabs: Tabs) => tabs.list.find((tab) => tab.id === tabs.current)

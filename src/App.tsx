@@ -4,6 +4,7 @@ import { LoginScreen } from './features/auth/LoginScreen'
 import { logOut, refreshSession, useSession } from './features/auth/session'
 import { SignupScreen } from './features/auth/SignupScreen'
 import { Notch } from './features/chat/Notch'
+import { TabStrip } from './features/workspace/TabStrip'
 import { AccountPage } from './pages/AccountPage'
 import { BriefingPage } from './pages/BriefingPage'
 import { HomePage } from './pages/HomePage'
@@ -17,6 +18,9 @@ import { WorkspacePage } from './pages/WorkspacePage'
 import { Segmented } from './shared/ui/Segmented'
 import { useTheme } from './shared/ui/theme'
 import { TopBar } from './shared/ui/TopBar'
+
+// 내 탭은 메뉴 옆에 사용자가 만든 탭을 그대로 늘어놓는다
+const MENU = TABS.filter((item) => item.value !== 'my')
 
 export default function App() {
   const address = usePage()
@@ -85,7 +89,8 @@ export default function App() {
             </button>
           ) : (
             <nav aria-label="메뉴">
-              <Segmented label="메뉴" className="menu" options={TABS} value={underTab} onChange={goPage} />
+              <Segmented label="메뉴" className="menu" options={MENU} value={underTab} onChange={goPage} />
+              <TabStrip on={underTab === 'my'} onOpen={() => goPage('my')} />
             </nav>
           )
         }

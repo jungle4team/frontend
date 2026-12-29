@@ -22,22 +22,37 @@ export type SetActions = {
   onSave: (name: string) => void
 }
 
-export function SetList({ items, sets }: { items: Item[]; sets: SetActions }) {
+type ListProps = {
+  items: Item[]
+  sets: SetActions
+  /** 블록 찾기에 적은 말 */
+  word: string
+  open: boolean
+  onToggle: (open: boolean) => void
+}
+
+export function SetList({ items, sets, word, open, onToggle }: ListProps) {
   const box = useRef<HTMLDetailsElement>(null)
   const { own, fresh } = sets
+  const shown = [...own, ...SETS].filter((set) => `블록 모음 ${set.name} ${set.about ?? ''}`.toLowerCase().includes(word))
 
   // 저장하면 어디에 생겼는지 보여 준다
   useEffect(() => {
-    if (!fresh) return
-    box.current!.open = true
-    box.current!.querySelector('[data-fresh]')?.scrollIntoView({ block: 'nearest' })
+    // 찾는 말에 걸려 묶음이 없을 수 있다
+    if (!fresh || !box.current) return
+    box.current.open = true
+    box.current.querySelector('[data-fresh]')?.scrollIntoView({ block: 'nearest' })
   }, [fresh])
 
+  if (!shown.length) return null
   return (
-    <details ref={box} open>
-      <summary>블록 모음</summary>
+    <details ref={box} open={open} onToggle={(event) => onToggle(event.currentTarget.open)}>
+      <summary onClick={(event) => word && event.preventDefault()}>
+        <b>블록 모음</b>
+        <span>{shown.length}개</span>
+      </summary>
       <ul>
-        {[...own, ...SETS].map((set) => {
+        {shown.map((set) => {
           const mine = own.includes(set)
           const full = !insertSet(items, set.items)
           return (
@@ -52,7 +67,7 @@ export function SetList({ items, sets }: { items: Item[]; sets: SetActions }) {
                 </SureButton>
               )}
               <button type="button" aria-label={`${set.name} 넣기`} disabled={full} onClick={() => sets.onInsert(set)}>
-                넣기
+                + 넣기
               </button>
             </li>
           )
