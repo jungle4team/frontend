@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react'
 import { readApiResponse, type ApiError, type ApiResult } from '../../shared/api/response'
 import { currentSession, refreshSession } from '../auth/session'
 import { askedPrice } from './rules'
-import type { SubmitOutcome } from './api'
 import type { Capacity, LiveReview, OrderState, OrderView, Terms } from './types'
 
 type LiveStatus = { review: LiveReview; state: OrderState }
@@ -55,7 +54,6 @@ function toView({ review, state }: LiveStatus, limitPrice = review.terms.limitPr
     cancelPending: false,
     filledQuantity: 0,
     remainingQuantity: quantity,
-    rejection: null,
     live: review,
   }
 }
@@ -103,9 +101,14 @@ async function settle(order: OrderView, error: ApiError): Promise<SubmitOutcome>
 }
 
 /**
- * 확인 창에서 누른 뒤에만 부른다. 가상 주문과 달리 4xx라고 모두 거절이 아니다.
+ * 확인 창에서 누른 뒤에만 부른다. 4xx라고 모두 거절이 아니다.
  * 409 OUTCOME_UNKNOWN은 한투에 보낸 뒤 답을 못 받은 것이고, 답이 끊기거나 5xx면 서버가 아직 처리 중일 수 있다
  */
+export type SubmitOutcome =
+  | { kind: 'done'; view: OrderView }
+  | { kind: 'refused'; message: string }
+  | { kind: 'unknown' }
+
 export async function submitLive(order: OrderView): Promise<SubmitOutcome> {
   const review = order.live!
   const result = await call<LiveStatus>(`${base(review.accountId)}/${review.id}/submit`, { review, confirmed: true })
@@ -163,7 +166,6 @@ export function liveCapacity(accountId: number, symbol: string, limitPrice = 0):
         cash: limit?.buyableAmountKrw ?? data.buyableAmountKrw,
         sellableQuantity: data.sellableQuantity,
         quantity: limit?.buyableQuantity,
-        reference: true as const,
         at: price,
       }
     }

@@ -30,7 +30,7 @@ const tracked = (state: OrderState = 'OPEN'): Tracked => {
   return {
     name: '삼성전자',
     check: 'ok',
-    view: { id: 'o-1', terms: { clientOrderId: 'c-1', symbol: '005930', side: 'BUY', quantity: 5, limitPrice: 70_000 }, expiresAt: live.expiresAt, state, cancelPending: false, filledQuantity: 0, remainingQuantity: 5, rejection: null, live },
+    view: { id: 'o-1', terms: { clientOrderId: 'c-1', symbol: '005930', side: 'BUY', quantity: 5, limitPrice: 70_000 }, expiresAt: live.expiresAt, state, cancelPending: false, filledQuantity: 0, remainingQuantity: 5, live },
   }
 }
 

@@ -81,14 +81,25 @@ async function call<T>(init: RequestInit): Promise<ApiResult<T>> {
 
 export const listAccounts = (signal?: AbortSignal) => call<BrokerAccount[]>({ signal })
 
+const linked = new Set<() => void>()
+/** 계좌를 새로 연결하면 알린다. 돌려준 함수를 부르면 그만 받는다 */
+export function onAccountLinked(listener: () => void): () => void {
+  linked.add(listener)
+  return () => {
+    linked.delete(listener)
+  }
+}
+
 const NO_TOKEN = { ok: false, error: { status: 401, code: 'NO_CSRF_TOKEN', message: '로그인 정보가 없어요.' } } as const
 
 /** csrfToken은 로그인 응답에서 받는다. 없으면 서버가 403으로 막으므로 앱키를 아예 보내지 않는다 */
 export async function connectAccount(credentials: KisCredentials, csrfToken?: string): Promise<ApiResult<BrokerAccount>> {
   if (!csrfToken) return NO_TOKEN
-  return call<BrokerAccount>({
+  const result = await call<BrokerAccount>({
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
     body: JSON.stringify(credentials),
   })
+  if (result.ok) linked.forEach((listener) => listener())
+  return result
 }

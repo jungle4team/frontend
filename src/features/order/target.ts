@@ -1,59 +1,133 @@
-// 주문이 어디로 가는지. 실전 주문과 가상 주문은 백엔드에서 함께 켜지지 않는다(backend docs/after27-integration.md).
-// 확실하지 않으면 '모름'으로 두고 가상이라고 적지 않는다
+// 지금 실전 주문 검토를 열 수 있는지. 서버의 GET /api/trading/status만 보고 정하고, 확실하지 않으면 막는다.
+// 상태 조회는 한국투자증권에 접속하지 않고 주문 활동 시간도 늘리지 않는다
 import { useEffect, useSyncExternalStore } from 'react'
-import { readApiResponse } from '../../shared/api/response'
+import { readApiResponse, type ApiResult } from '../../shared/api/response'
 import { createStore } from '../../shared/store'
-import { listAccounts } from '../auth/kisAccount'
-import { currentSession, useSession } from '../auth/session'
+import { onAccountLinked } from '../auth/kisAccount'
+import { currentSession, refreshSession, useSession } from '../auth/session'
 
-export type OrderTarget = { mode: 'virtual' } | { mode: 'live'; accountId: number } | { mode: 'unknown' }
+export type Blocked =
+  | 'LOGIN_REQUIRED'
+  | 'CONSENT_REQUIRED'
+  | 'LIVE_DISABLED'
+  | 'ACCOUNT_REQUIRED'
+  | 'MULTIPLE_ACCOUNTS'
+  | 'ORDER_LOCKED'
+  | 'NO_PERMISSION'
+  | 'UNKNOWN'
 
-const VIRTUAL: OrderTarget = { mode: 'virtual' }
-const UNKNOWN: OrderTarget = { mode: 'unknown' }
-/** 어떤 주문에도 없는 번호. 실전 주문이 켜져 있는지 물을 때만 쓴다 */
-const NO_ORDER = '00000000-0000-0000-0000-000000000000'
+/** accountId는 서버가 정한 주문 계좌. feed는 개인 체결통보 구독이 유지 중인지이고, 주문 결과를 뜻하지 않는다 */
+export type OrderTarget =
+  | { ready: true; accountId: number; feed: boolean }
+  | { ready: false; reason: Blocked; accountId?: number }
 
-const store = createStore<{ userId?: number; target: OrderTarget }>(() => ({ target: UNKNOWN }))
+const BLOCKED_TEXT: Record<Blocked, string> = {
+  LOGIN_REQUIRED: '로그인해야 주문할 수 있어요.',
+  CONSENT_REQUIRED: '필수 동의를 마쳐야 주문할 수 있어요.',
+  LIVE_DISABLED: '이 서버에서는 실전 주문을 할 수 없어요.',
+  ACCOUNT_REQUIRED: '한국투자증권 실전계좌를 연결해야 주문할 수 있어요.',
+  MULTIPLE_ACCOUNTS: '연결한 계좌가 여러 개라 주문 계좌를 정할 수 없어요.',
+  ORDER_LOCKED: '30분 동안 주문이 없어 잠겼어요. 다시 로그인해 주세요.',
+  NO_PERMISSION: '오늘은 이 계좌로 실전 주문을 할 수 없어요.',
+  UNKNOWN: '주문 서버를 확인하지 못했어요.',
+}
+export const blockedText = (reason: Blocked) => BLOCKED_TEXT[reason]
 
-async function probe(): Promise<OrderTarget> {
-  const accounts = await listAccounts()
-  if (!accounts.ok) return accounts.error.status === 404 ? VIRTUAL : UNKNOWN
-  // 잔고 화면과 같이 첫 번째 계좌를 쓴다. 계좌가 없어도 가상 주문 서버는 쓸 수 있다
-  const account = accounts.data?.[0]
-  if (!account) return VIRTUAL
-  try {
-    const response = await fetch(`/api/accounts/${account.accountId}/live-orders/${NO_ORDER}`, { signal: AbortSignal.timeout(5000) })
-    // 실전 주문이 꺼진 서버에는 이 주소가 없다. 켜진 서버는 모르는 주문 번호를 403(FORBIDDEN)이나 409로 거절한다
-    if (response.status === 404) return VIRTUAL
-    const result = await readApiResponse(response)
-    if (!result.ok && ((result.error.status === 403 && result.error.code === 'FORBIDDEN') || result.error.status === 409)) {
-      return { mode: 'live', accountId: account.accountId }
-    }
-  } catch {
-    return UNKNOWN
-  }
-  return UNKNOWN
+const block = (reason: Blocked, accountId?: number): OrderTarget => ({ ready: false, reason, accountId })
+
+type Status = {
+  mode?: unknown
+  accountId?: unknown
+  accountConnected?: unknown
+  orderEnabled?: unknown
+  orderLocked?: unknown
+  executionFeedConnected?: unknown
+  reason?: unknown
 }
 
-/** 로그인하지 않았으면 가상 주문이다. 계좌를 다시 연결하면 번호가 바뀌므로 부를 때마다 다시 묻는다 */
+export function readStatus(result: ApiResult<Status>): OrderTarget {
+  if (!result.ok) {
+    if (result.error.status === 401) return block('LOGIN_REQUIRED')
+    return block(result.error.code === 'CONSENT_REQUIRED' ? 'CONSENT_REQUIRED' : 'UNKNOWN')
+  }
+  const data = result.data
+  if (!data) return block('UNKNOWN')
+  const { reason } = data
+  if (data.mode === 'DISABLED') return block('LIVE_DISABLED')
+  if (data.mode !== 'LIVE') return block('UNKNOWN')
+  const accountId = Number.isSafeInteger(data.accountId) && (data.accountId as number) > 0 ? (data.accountId as number) : undefined
+  if (reason === 'READY') {
+    const open = data.accountConnected === true && data.orderEnabled === true && data.orderLocked === false
+    return open && accountId !== undefined ? { ready: true, accountId, feed: data.executionFeedConnected === true } : block('UNKNOWN')
+  }
+  if (reason === 'CONSENT_REQUIRED' || reason === 'LIVE_DISABLED' || reason === 'ACCOUNT_REQUIRED' || reason === 'MULTIPLE_ACCOUNTS') return block(reason)
+  if (reason === 'ORDER_LOCKED' || reason === 'NO_PERMISSION') return block(reason, accountId)
+  return block('UNKNOWN')
+}
+
+/** userId가 다르면 앞 사람의 답이다. target이 null이면 아직 모른다 */
+const store = createStore<{ userId?: number; target: OrderTarget | null }>(() => ({ target: null }))
+/** 몇 번째 조회인지. 늦게 온 옛 답은 화면에 적지 않는다 */
+let turn = 0
+
+const signedInId = () => {
+  const session = currentSession()
+  return session.status === 'member' ? session.me.userId : undefined
+}
+
+async function ask(): Promise<OrderTarget> {
+  try {
+    const response = await fetch('/api/trading/status', { cache: 'no-store', signal: AbortSignal.timeout(5000) })
+    return readStatus(await readApiResponse<Status>(response))
+  } catch {
+    return block('UNKNOWN')
+  }
+}
+
+/** 서버에 지금 상태를 묻는다. 주문 검토를 열기 전과 보내기 전에는 이 값을 쓴다 */
 export async function orderTarget(): Promise<OrderTarget> {
   const session = currentSession()
-  if (session.status !== 'member') return VIRTUAL
-  const { userId } = session.me
-  const target = await probe()
+  if (session.status === 'guest') return block('LOGIN_REQUIRED')
+  if (session.status === 'pending') return block('CONSENT_REQUIRED')
+  const userId = signedInId()
+  const mine = ++turn
+  const target = await ask()
+  // 기다리는 사이에 로그인한 사람이 바뀌었다
+  if (signedInId() !== userId) return block('UNKNOWN')
+  if (mine !== turn) return target
   store.set({ userId, target })
+  // 세션이 끝났거나 동의가 필요하면 로그인 상태를 다시 읽어 그 화면으로 보낸다
+  if (!target.ready && (target.reason === 'LOGIN_REQUIRED' || target.reason === 'CONSENT_REQUIRED') && userId !== undefined) void refreshSession()
   return target
 }
 
-/** 화면에 보일 주문 방식. 확인하는 중이면 null */
+/** 탭으로 돌아오거나 계좌를 새로 연결하면 다시 묻는다. 돌려준 함수를 부르면 그만둔다 */
+export function watchOrderTarget(): () => void {
+  const back = () => {
+    if (document.visibilityState === 'visible') void orderTarget()
+  }
+  document.addEventListener('visibilitychange', back)
+  const off = onAccountLinked(() => {
+    // 앞 계좌의 상태로는 주문하지 못하게 먼저 비운다
+    store.set({ target: null })
+    void orderTarget()
+  })
+  return () => {
+    document.removeEventListener('visibilitychange', back)
+    off()
+  }
+}
+
+/** 화면에 보일 주문 상태. 확인하는 중이면 null. 이 훅을 쓰는 화면이 열릴 때마다 다시 묻는다 */
 export function useOrderTarget(): OrderTarget | null {
   const session = useSession()
   const userId = session.status === 'member' ? session.me.userId : undefined
   const held = useSyncExternalStore(store.subscribe, store.get, store.get)
   useEffect(() => {
-    if (userId !== undefined) void orderTarget()
-  }, [userId])
+    void orderTarget()
+  }, [session.status, userId])
   if (session.status === 'checking') return null
-  if (userId === undefined) return VIRTUAL
+  if (session.status === 'guest') return block('LOGIN_REQUIRED')
+  if (session.status === 'pending') return block('CONSENT_REQUIRED')
   return held.userId === userId ? held.target : null
 }

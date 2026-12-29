@@ -27,7 +27,7 @@ export function NoticeBell({ onOpen }: { onOpen: (symbol: string) => void }) {
   const target = useOrderTarget()
   // 확인하는 중이거나 잠깐 확인하지 못해도, 받던 계좌의 알림은 끊지 않는다
   const [accountId, setAccountId] = useState<number>()
-  const next = target?.mode === 'live' ? target.accountId : target?.mode === 'virtual' ? undefined : accountId
+  const next = !target || (!target.ready && target.reason === 'UNKNOWN') ? accountId : target.accountId
   if (next !== accountId) setAccountId(next)
 
   useEffect(() => {
@@ -35,8 +35,8 @@ export function NoticeBell({ onOpen }: { onOpen: (symbol: string) => void }) {
     const stop = watchNotices(accountId)
     return () => {
       stop()
-      // 앞 계좌로 만든 확인 창은 남기지 않는다
-      if (reviewState().review?.draft.live?.accountId === accountId) cancelReview()
+      // 앞 계좌로 만들던 초안과 확인 창은 남기지 않는다
+      if (reviewState().busy === 'draft' || reviewState().review?.draft.live.accountId === accountId) cancelReview()
     }
   }, [accountId])
 

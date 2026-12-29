@@ -239,6 +239,19 @@
 }
 
 /* 실제 계좌로 나가는 주문은 눈에 띄어야 한다 */
+.order-feed {
+  font-size: 0.75rem;
+}
+
+.order-notice a,
+.order-notice .order-recheck {
+  background: none;
+  color: var(--ink);
+  font-size: inherit;
+  padding: 0;
+  text-decoration: underline;
+}
+
 .order-tag.live {
   color: var(--up);
   font-weight: 700;

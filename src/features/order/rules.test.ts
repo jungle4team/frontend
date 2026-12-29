@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { maxQuantity, orderProblem, parseAmount, stepPrice } from './rules'
 
-const capacity = { cash: 1_000_000, sellableQuantity: 10 }
+const capacity = { cash: 1_000_000, sellableQuantity: 10, at: 0 }
 
 it('가격은 그 가격대의 호가 단위로 오르내린다', () => {
   expect([stepPrice(72_400, 1), stepPrice(72_400, -1)]).toEqual([72_500, 72_300])
@@ -26,6 +26,7 @@ it('주문할 수 없는 까닭을 알려 준다', () => {
   expect(orderProblem('BUY', 0, 1, capacity)).toBe('가격을 넣어 주세요.')
   expect(orderProblem('BUY', 72_450, 1, capacity)).toBe('이 가격대는 100원 단위로 주문해요.')
   expect(orderProblem('BUY', 72_400, 0, capacity)).toBe('수량을 1주 이상 넣어 주세요.')
-  expect(orderProblem('BUY', 72_400, 14, capacity)).toBe('쓸 수 있는 돈이 모자라요.')
+  // 매수 금액은 참고라 막지 않는다
+  expect(orderProblem('BUY', 72_400, 14, capacity)).toBeNull()
   expect(orderProblem('SELL', 72_400, 11, capacity)).toBe('팔 수 있는 수량은 10주예요.')
 })

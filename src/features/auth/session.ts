@@ -64,7 +64,7 @@ export async function logOut(): Promise<string> {
     return '로그아웃하지 못했어요. 다시 눌러 주세요.'
   }
   set({ status: 'guest' })
-  // 앞 사람의 값(가상 주문 목록, 가입하던 값)이 남지 않게 지우고 새로 연다
+  // 앞 사람의 값(이번 창의 주문 목록, 가입하던 값)이 남지 않게 지우고 새로 연다
   sessionStorage.clear()
   location.replace('#login')
   location.reload()

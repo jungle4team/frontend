@@ -2,6 +2,17 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { canCancel, checkOf, currentOrders, isBlocking, removeOrder, restore, saveOrder, statusText, type Tracked } from './tracked'
 import type { OrderState, OrderView } from './types'
 
+const live: OrderView['live'] = {
+  id: 'a',
+  accountId: 7,
+  terms: { clientOrderId: 'k', tradingDay: '2026-12-27', kind: 'LIMIT', symbol: '005930', side: 'BUY', quantity: 10, limitPrice: 72_400, originalClientOrderId: null },
+  riskPrice: 72_400,
+  expiresAt: '2026-12-27T01:05:00Z',
+  estimatedPrice: 72_400,
+  expectedAmount: 724_000,
+  projectedWeightPercent: null,
+}
+
 const view = (state: OrderState, extra: Partial<OrderView> = {}): OrderView => ({
   id: 'a',
   terms: { clientOrderId: 'k', symbol: '005930', side: 'BUY', limitPrice: 72_400, quantity: 10 },
@@ -10,7 +21,7 @@ const view = (state: OrderState, extra: Partial<OrderView> = {}): OrderView => (
   cancelPending: false,
   filledQuantity: 0,
   remainingQuantity: 10,
-  rejection: null,
+  live,
   ...extra,
 })
 const order = (state: OrderState, check: Tracked['check'] = 'ok', id = 'a'): Tracked => ({ name: '삼성전자', view: view(state, { id }), check })
@@ -31,15 +42,17 @@ it('접수 여부를 모르면 새 주문을 막고, 남은 주문만 취소할 
 })
 
 it('상태를 말로 알려 준다', () => {
-  expect(statusText(order('OPEN'))).toBe('접수됐어요. 체결을 기다려요.')
-  expect(statusText({ ...order('REJECTED'), view: view('REJECTED', { rejection: 'INSUFFICIENT_CASH' }) })).toBe('거절됐어요. 돈이 모자라요.')
-  expect(statusText({ ...order('CANCELED'), view: view('CANCELED', { filledQuantity: 4 }) })).toBe('4주 체결 뒤 취소됐어요.')
+  expect(statusText(order('OPEN'))).toBe('접수됐어요. 체결은 내 계좌의 오늘 주문에서 확인해 주세요.')
+  expect(statusText(order('REJECTED'))).toBe('거절됐어요.')
+  expect(statusText(order('CANCELED'))).toBe('취소됐어요.')
 })
 
 it('보내던 중에 창이 닫힌 주문은 모르는 주문으로 되살린다', () => {
   expect(restore(JSON.stringify([order('DRAFT', 'sending')]))[0].check).toBe('unknown')
   expect(restore('{')).toEqual([])
   expect(restore(null)).toEqual([])
+  // 지난 버전의 가상 주문은 버린다
+  expect(restore(JSON.stringify([{ ...order('OPEN'), view: { ...view('OPEN'), live: undefined } }]))).toEqual([])
 })
 
 const ids = () => currentOrders().map((item) => item.view.id)

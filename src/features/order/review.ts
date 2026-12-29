@@ -3,11 +3,9 @@
 import { useSyncExternalStore } from 'react'
 import { createStore } from '../../shared/store'
 import { reloadAccount } from '../account/live'
-import { classifySubmit, createDraft, errorMessage, submitOrder } from './api'
 import { createLiveCancel, createLiveDraft, forgetCapacity, liveCapacity, liveErrorText, submitLive } from './live'
-import { orderCapacity } from './mock'
 import { orderProblem } from './rules'
-import { orderTarget } from './target'
+import { blockedText, orderTarget } from './target'
 import { checkOf, currentOrders, isBlocking, markCanceling, removeOrder, saveOrder, type Tracked } from './tracked'
 import type { OrderView, Side } from './types'
 
@@ -86,12 +84,11 @@ export async function startOrderReview({ symbol, side, quantity, orderType, limi
   try {
     const target = await orderTarget()
     if (mine !== turn) return fail(STALE)
-    if (target.mode === 'unknown') {
+    if (!target.ready) {
       store.set(IDLE)
-      return fail('주문 서버를 확인하지 못했어요. 다시 눌러 주세요.')
+      return fail(blockedText(target.reason))
     }
-    const live = target.mode === 'live'
-    const capacity = live ? await liveCapacity(target.accountId, symbol, limitPrice) : orderCapacity(symbol)
+    const capacity = await liveCapacity(target.accountId, symbol, limitPrice)
     if (mine !== turn) return fail(STALE)
     const problem = orderProblem(side, limitPrice, quantity, capacity)
     if (problem) {
@@ -99,13 +96,13 @@ export async function startOrderReview({ symbol, side, quantity, orderType, limi
       return fail(problem)
     }
     const terms = { clientOrderId: crypto.randomUUID(), symbol, side, limitPrice, quantity }
-    const result = live ? await createLiveDraft(target.accountId, terms) : await createDraft(terms)
+    const result = await createLiveDraft(target.accountId, terms)
     if (mine !== turn) return fail(STALE)
     if (result.ok && result.data) {
       store.set({ ...IDLE, byAgent, review: { name, draft: result.data } })
       return { ok: true }
     }
-    message = result.ok ? '주문 서버의 응답을 확인할 수 없어요.' : (live ? liveErrorText : errorMessage)(result.error)
+    message = result.ok ? '주문 서버의 응답을 확인할 수 없어요.' : liveErrorText(result.error)
   } catch {
     if (mine !== turn) return fail(STALE)
     message = '주문 서버에 연결할 수 없어요.'
@@ -120,6 +117,12 @@ export async function startCancelReview({ name, view }: Tracked): Promise<Review
   if (store.get().busy === 'send') return fail('앞의 주문을 보내는 중이에요.')
   const mine = ++turn
   store.set({ ...IDLE, busy: 'draft' })
+  const target = await orderTarget()
+  if (mine !== turn) return fail(STALE)
+  if (!target.ready || target.accountId !== view.live.accountId) {
+    store.set(IDLE)
+    return fail(target.ready ? '지금 주문 계좌의 주문이 아니에요.' : blockedText(target.reason))
+  }
   const result = await createLiveCancel(view)
   if (mine !== turn) return fail(STALE)
   if (result.ok && result.data) {
@@ -136,12 +139,17 @@ export async function confirmReview() {
   if (!review || busy) return
   const { name, draft } = review
   store.set({ ...IDLE, review, busy: 'send' })
+  // 검토하는 사이에 계좌나 상태가 바뀌었으면 보내지 않는다
+  const target = await orderTarget()
+  if (!target.ready || target.accountId !== draft.live.accountId) {
+    const why = target.ready ? '주문 계좌가 바뀌었어요.' : blockedText(target.reason)
+    store.set({ ...IDLE, refused: { symbol: draft.terms.symbol, message: `${why} 주문은 보내지 않았어요.` } })
+    return
+  }
   saveOrder({ name, view: draft, check: 'sending' })
-  const outcome = draft.live
-    ? await submitLive(draft).catch(() => ({ kind: 'unknown' }) as const)
-    : await submitOrder(draft.id, draft.terms).then(classifySubmit, () => ({ kind: 'unknown' }) as const)
-  const cancel = draft.live?.terms.kind === 'CANCEL'
-  if (draft.live) forgetCapacity()
+  const outcome = await submitLive(draft).catch(() => ({ kind: 'unknown' }) as const)
+  const cancel = draft.live.terms.kind === 'CANCEL'
+  forgetCapacity()
   let refused: ReviewState['refused'] = null
   if (outcome.kind === 'done' && cancel && checkOf(outcome.view, Date.now()) === 'ok' && outcome.view.state !== 'REJECTED') {
     // 접수된 취소 요청은 따로 남기지 않고 원래 주문에 '취소 확인 중'으로 적는다
@@ -156,7 +164,7 @@ export async function confirmReview() {
     removeOrder(draft.id)
     refused = { symbol: draft.terms.symbol, message: outcome.message }
   }
-  if (draft.live) void reloadAccount()
+  void reloadAccount()
   store.set({ ...IDLE, refused })
 }
 

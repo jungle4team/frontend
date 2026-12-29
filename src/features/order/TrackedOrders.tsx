@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { formatNumber } from '../../shared/format'
-import { cancelOrder, errorMessage, findOrder } from './api'
 import { refreshLive } from './refresh'
 import { startCancelReview } from './review'
 import { SIDE_LABEL } from './rules'
-import { canCancel, checkOf, isWorking, removeOrder, saveOrder, statusText, useOrders, type Tracked } from './tracked'
+import { canCancel, isWorking, removeOrder, statusText, useOrders, type Tracked } from './tracked'
 
 export function TrackedOrders() {
   const orders = useOrders()
@@ -28,45 +27,21 @@ function TrackedOrder({ order }: { order: Tracked }) {
 
   const working = isWorking(order)
   const closable = check === 'missing' || check === 'manual' || check === 'notSent' || (check === 'ok' && !working)
-  const cancelRequest = view.live?.terms.kind === 'CANCEL'
+  const cancelRequest = view.live.terms.kind === 'CANCEL'
 
   async function lookup() {
     setBusy(true)
     setMessage('')
-    try {
-      if (view.live) {
-        if (!(await refreshLive(view.id))) setMessage('지금은 확인할 수 없어요.')
-        setBusy(false)
-        return
-      }
-      const result = await findOrder(view.id)
-      if (result.ok && result.data) saveOrder({ name, view: result.data, check: checkOf(result.data, Date.now()) })
-      else if (!result.ok && result.error.code === 'ORDER_NOT_FOUND') saveOrder({ ...order, check: 'missing' })
-      else setMessage('지금은 확인할 수 없어요.')
-    } catch {
-      setMessage('지금은 확인할 수 없어요.')
-    }
+    if (!(await refreshLive(view.id))) setMessage('지금은 확인할 수 없어요.')
     setBusy(false)
   }
 
+  // 취소도 확인 창에서 눌러야 나간다
   async function cancel() {
     setBusy(true)
     setMessage('')
-    // 실전 주문의 취소도 확인 창에서 눌러야 나간다
-    if (view.live) {
-      const result = await startCancelReview(order)
-      if (!result.ok) setMessage(result.message)
-      setBusy(false)
-      return
-    }
-    try {
-      const result = await cancelOrder(view.id)
-      if (result.ok && result.data) saveOrder({ name, view: result.data, check: checkOf(result.data, Date.now()) })
-      else if (!result.ok && result.error.status === 409) setMessage('취소할 수 없는 상태예요. 상태를 확인해 주세요.')
-      else setMessage(result.ok ? '취소됐는지 확인해 주세요.' : errorMessage(result.error))
-    } catch {
-      setMessage('취소됐는지 확인해 주세요.')
-    }
+    const result = await startCancelReview(order)
+    if (!result.ok) setMessage(result.message)
     setBusy(false)
   }
 

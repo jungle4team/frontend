@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createLiveCancel, createLiveDraft, findLive, forgetCapacity, submitLive } from './live'
 import { cancelReview, confirmReview, resetReview, reviewState, startCancelReview, startOrderReview, type ReviewParams } from './review'
-import { orderTarget } from './target'
+import { orderTarget, readStatus } from './target'
 import { canCancel, currentOrders, removeOrder, statusText, type Tracked } from './tracked'
 import type { OrderState, OrderView } from './types'
 
@@ -15,8 +15,11 @@ const limit: ReviewParams = { symbol: '005930', side: 'BUY', quantity: 2, orderT
 type Call = { url: string; method: string; headers: Record<string, string>; body: any }
 type Reply = { status: number; code: string; message: string } | 'down' | null
 
+/** 주문할 수 있는 상태의 응답(프론트 연동 안내 · 실전 주문 상태) */
+const READY = { mode: 'LIVE', accountId: 7, accountConnected: true, orderEnabled: true, orderLocked: false, executionFeedConnected: true, reason: 'READY' }
+
 /** 실전 주문 서버 흉내. 어떤 요청도 밖으로 나가지 않는다 */
-function fakeServer(options: { submit?: Reply; stored?: OrderState; recovered?: { state: OrderState; manualReviewRequired: boolean }; cash?: number } = {}) {
+function fakeServer(options: { submit?: Reply; stored?: OrderState; recovered?: { state: OrderState; manualReviewRequired: boolean }; cash?: number; status?: () => object } = {}) {
   const calls: Call[] = []
   const drafts = new Map<string, any>()
   let stored: OrderState = options.stored ?? 'DRAFT'
@@ -28,7 +31,7 @@ function fakeServer(options: { submit?: Reply; stored?: OrderState; recovered?: 
       const method = init?.method ?? 'GET'
       const body = init?.body ? JSON.parse(String(init.body)) : undefined
       calls.push({ url, method, headers: (init?.headers ?? {}) as Record<string, string>, body })
-      if (url === '/api/accounts') return data([{ accountId: 7 }])
+      if (url === '/api/trading/status') return data(options.status?.() ?? READY)
       if (url.startsWith('/api/accounts/7/order-capacity')) return data({ buyableAmountKrw: options.cash ?? 1_000_000, sellableQuantity: 3 })
       if (url === `${BASE}/drafts`) {
         const id = `id-${drafts.size + 1}`
@@ -69,40 +72,74 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('주문 방식 판별', () => {
-  const answering = (live: () => Response, accounts = () => new Response(JSON.stringify({ data: [{ accountId: 7 }] }))) =>
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => (url === '/api/accounts' ? accounts() : live())))
+describe('주문 상태', () => {
+  const read = (data: object) => readStatus({ ok: true, data: { ...READY, ...data } })
   const failure = (status: number, code: string) => new Response(JSON.stringify({ status, code, message: '' }), { status })
 
-  it('실전 주문 주소가 없으면 가상, 모르는 번호를 거절하면 실전이다', async () => {
-    answering(() => failure(404, 'NOT_FOUND'))
-    expect(await orderTarget()).toEqual({ mode: 'virtual' })
-    answering(() => failure(403, 'FORBIDDEN'))
-    expect(await orderTarget()).toEqual({ mode: 'live', accountId: 7 })
+  it('READY이고 조건이 모두 맞을 때만 검토를 연다', () => {
+    expect(read({})).toEqual({ ready: true, accountId: 7, feed: true })
+    expect(read({ executionFeedConnected: false })).toEqual({ ready: true, accountId: 7, feed: false })
+    for (const wrong of [{ accountConnected: false }, { orderEnabled: false }, { orderLocked: true }, { accountId: null }, { accountId: 0 }, { mode: 'PAPER' }, { reason: 'SOMETHING_NEW' }]) {
+      expect(read(wrong)).toMatchObject({ ready: false, reason: 'UNKNOWN' })
+    }
   })
 
-  it('확실하지 않으면 모름이다', async () => {
-    answering(() => failure(500, 'INTERNAL_SERVER_ERROR'))
-    expect(await orderTarget()).toEqual({ mode: 'unknown' })
-    answering(() => failure(403, 'ORDER_LOCKED'))
-    expect(await orderTarget()).toEqual({ mode: 'unknown' })
+  it.each(['ACCOUNT_REQUIRED', 'MULTIPLE_ACCOUNTS', 'ORDER_LOCKED', 'NO_PERMISSION', 'LIVE_DISABLED', 'CONSENT_REQUIRED'])('%s이면 막는다', (reason) => {
+    expect(read({ reason })).toMatchObject({ ready: false, reason })
   })
 
-  it('로그인하지 않았으면 묻지 않고 가상이다', async () => {
+  it('DISABLED는 계좌를 쓰지 않는다', () => {
+    expect(read({ mode: 'DISABLED', accountId: null, reason: 'LIVE_DISABLED' })).toEqual({ ready: false, reason: 'LIVE_DISABLED' })
+  })
+
+  it.each<[number, string, string]>([
+    [401, 'UNAUTHORIZED', 'LOGIN_REQUIRED'],
+    [403, 'CONSENT_REQUIRED', 'CONSENT_REQUIRED'],
+    [404, 'NOT_FOUND', 'UNKNOWN'],
+    [500, 'INTERNAL_SERVER_ERROR', 'UNKNOWN'],
+  ])('HTTP %i(%s)는 %s', async (status, code, reason) => {
+    vi.stubGlobal('fetch', vi.fn(async () => failure(status, code)))
+    expect(await orderTarget()).toMatchObject({ ready: false, reason })
+  })
+
+  it('시간 초과와 알 수 없는 응답은 막는다', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new DOMException('', 'TimeoutError'))))
+    expect(await orderTarget()).toMatchObject({ ready: false, reason: 'UNKNOWN' })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>')))
+    expect(await orderTarget()).toMatchObject({ ready: false, reason: 'UNKNOWN' })
+  })
+
+  it('상태 조회에는 본문, CSRF 헤더, 계좌 번호를 싣지 않는다', async () => {
+    const calls = fakeServer()
+    await orderTarget()
+    expect(calls).toEqual([{ url: '/api/trading/status', method: 'GET', headers: {}, body: undefined }])
+  })
+
+  it('로그인하지 않았으면 묻지 않고 막는다', async () => {
     const calls = fakeServer()
     session.value = { status: 'guest' }
-    expect(await orderTarget()).toEqual({ mode: 'virtual' })
+    expect(await orderTarget()).toMatchObject({ ready: false, reason: 'LOGIN_REQUIRED' })
     expect(calls).toEqual([])
   })
 
-  it('모름이면 초안을 만들지 않는다', async () => {
-    const calls = vi.fn(async (url: string) => {
-      if (url === '/api/accounts') return new Response('', { status: 502 })
-      throw new Error(url)
-    })
-    vi.stubGlobal('fetch', calls)
-    expect((await startOrderReview(limit, '삼성전자')).ok).toBe(false)
-    expect(calls).toHaveBeenCalledTimes(1)
+  it('막힌 상태면 초안을 만들지 않고 까닭을 알려 준다', async () => {
+    const calls = fakeServer({ status: () => ({ ...READY, accountId: null, reason: 'MULTIPLE_ACCOUNTS' }) })
+    expect(await startOrderReview(limit, '삼성전자')).toEqual({ ok: false, message: expect.stringContaining('여러 개') })
+    expect(calls.map((call) => call.url)).toEqual(['/api/trading/status'])
+  })
+
+  it.each([
+    ['계좌가 바뀌면', { accountId: 8 }],
+    ['권한이 없어지면', { reason: 'NO_PERMISSION', orderEnabled: false }],
+  ])('검토와 제출 사이에 %s 앞 초안을 보내지 않는다', async (_, change) => {
+    let now: object = READY
+    const calls = fakeServer({ status: () => now })
+    expect((await startOrderReview(limit, '삼성전자')).ok).toBe(true)
+    now = { ...READY, ...change }
+    await confirmReview()
+    expect(submits(calls)).toEqual([])
+    expect(currentOrders()).toEqual([])
+    expect(reviewState()).toMatchObject({ review: null, refused: { symbol: '005930', message: expect.stringContaining('보내지 않았어요') } })
   })
 })
 
@@ -168,7 +205,6 @@ describe('실전 주문 확인', () => {
     const calls = fakeServer()
     expect(await startOrderReview(limit, '삼성전자', 'agent')).toEqual({ ok: true })
     expect(submits(calls)).toEqual([])
-    expect(calls.filter((call) => call.url.startsWith('/api/virtual-orders'))).toEqual([])
     await Promise.all([confirmReview(), confirmReview()])
     expect(submits(calls)).toHaveLength(1)
     expect(currentOrders()[0]).toMatchObject({ check: 'ok', view: { state: 'OPEN' } })
@@ -209,14 +245,14 @@ describe('실전 주문 확인', () => {
     await confirmReview()
     expect(await startCancelReview(currentOrders()[0])).toEqual({ ok: true })
     expect(submits(calls)).toHaveLength(1)
-    expect(reviewState().review?.draft.live?.terms.kind).toBe('CANCEL')
+    expect(reviewState().review?.draft.live.terms.kind).toBe('CANCEL')
     await confirmReview()
     expect(submits(calls)).toHaveLength(2)
     expect(currentOrders()).toHaveLength(1)
     expect(currentOrders()[0].view.cancelPending).toBe(true)
   })
 
-  it('일부 체결된 실전 주문은 여기서 취소하지 않는다', async () => {
+  it('일부 체결된 주문은 여기서 취소하지 않는다', async () => {
     fakeServer()
     const view = await draftView()
     const order: Tracked = { name: '삼성전자', check: 'ok', view: { ...view, state: 'PARTIALLY_FILLED' } }
