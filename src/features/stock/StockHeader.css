@@ -20,3 +20,12 @@
   font-weight: 500;
   margin-left: 0.1rem;
 }
+
+.stock-flag {
+  align-self: center;
+  border: 1px solid currentColor;
+  border-radius: 0.3rem;
+  color: var(--warn);
+  font-size: 0.75rem;
+  padding: 0 0.4rem;
+}

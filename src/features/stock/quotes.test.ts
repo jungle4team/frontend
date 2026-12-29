@@ -17,6 +17,15 @@ describe('fetchQuote', () => {
     expect(fetch.mock.calls[0][0]).toBe('/api/stocks/005930/quotes?venue=NXT')
   })
 
+  it('알려야 하는 상태만 표시로 옮긴다', async () => {
+    serve(() => reply({ data: { price: 1_000, changePercent: 0, temporarilyHalted: true, managed: true, marketWarning: 'WARNING' } }))
+    expect(await fetchQuote('005930', 'KRX')).toMatchObject({ quote: { flags: ['거래 일시정지', '관리종목', '투자경고'] } })
+    serve(() => reply({ data: { price: 1_000, changePercent: 0, temporarilyHalted: false, managed: null, marketWarning: 'NONE' } }))
+    expect(await fetchQuote('005930', 'KRX')).toEqual({ kind: 'real', quote: { price: 1_000, prevClose: 1_000 } })
+    serve(() => reply({ data: { price: 1_000, changePercent: 0, marketWarning: 'UNKNOWN' } }))
+    expect(await fetchQuote('005930', 'KRX')).toMatchObject({ quote: { flags: ['시장경고 확인 필요'] } })
+  })
+
   it('권한이 없는 것, 값이 없는 것, 실패를 가른다', async () => {
     serve(() => reply({}, 401))
     expect(await fetchQuote('005930', 'KRX')).toEqual({ kind: 'none', denied: true })
