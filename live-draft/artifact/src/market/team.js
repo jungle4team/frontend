@@ -127,8 +127,8 @@ export class TeamLink {
   // 같은 분의 봉은 통째로 바꿈
   bars(v, day, L = []) {
     if (!L.length) return;
-    const at = Date.parse(day), map = new Map(v.mins.map((b) => [b.time, b]));
-    for (const c of L) { const [h, m] = c.start.split(':'), time = at + (+h * 60 + +m) * 60_000; map.set(time, { time, open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume }); }
+    const at = Date.parse(day), map = new Map(v.mins.map((b) => [b.time, b])), [open, shut] = partOf(this.key).venue === 'KRX' ? [540, 930] : [480, 1200];
+    for (const c of L) { const [h, m] = c.start.split(':'), t = +h * 60 + +m, time = at + t * 60_000; if (t < open || t > shut) continue; /* 장이 끝난 뒤에도 값이 그대로인 봉이 옴 */ map.set(time, { time, open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume }); }
     v.mins = [...map.values()].sort((a, b) => a.time - b.time);
   }
   // 오늘의 분봉. 구독하면 최근 200개가 저절로 오고, 그보다 앞은 물어서 받음. 지난 날의 분봉은 백엔드에 아직 없음

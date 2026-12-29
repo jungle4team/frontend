@@ -476,7 +476,7 @@ export function marketData(test = {}) {
             const more = { dart: !!dart, ecos: !!ecos };
             if (!one) return send(200, { ready: false, why, ...more });
             try { await one.token(); } catch (x) { return send(200, { ready: false, env, why: say(x), ...more }); }
-            if (args.gentle) { one.top = 5; one.cap = Math.min(one.cap, 5); } // 팀 백엔드도 같은 열쇠로 잔고와 주문을 보내므로 그 자리를 남겨 둠
+            if (args.gentle) { one.top = 12; one.cap = one.refused ? Math.min(one.cap, 12) : 12; } // 팀 백엔드도 같은 열쇠로 잔고와 주문을 보내므로 그 자리를 남겨 둠
             if (args.log) more.log = one.log;
             return send(200, { ready: true, env, live: one.live.state, beat: one.live.beat ? Date.now() - one.live.beat : null, cap: one.cap, refused: one.refused ?? 0, waiting: one.line.length, ...more });
           }
