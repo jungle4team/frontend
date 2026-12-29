@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type PointerEvent } from 'react'
 import { useAccount } from '../features/account/live'
 import { useMarket } from '../features/market/useMarket'
-import { useList, watchList } from '../features/stock/watch'
+import { recentList, remembered, useList, watchList } from '../features/stock/watch'
 import { addBlock, copyBlock, grow, nudge, removeBlock, type Edge } from '../features/workspace/edit'
 import { EditBar } from '../features/workspace/EditBar'
 import { Grid, type Editor, type GridProps } from '../features/workspace/Grid'
@@ -207,6 +207,7 @@ export function WorkspacePage() {
   // 차트나 호가가 지금 종목을 따라가면 그 자리에서 종목만 바꾸고, 없으면 상세 창을 연다
   const openStock = (symbol: string) => {
     rememberStockView({ symbol })
+    recentList.set(remembered(recentList.get(), symbol))
     if (!tab.items.some(follows)) goPage('stock')
   }
   const props = {

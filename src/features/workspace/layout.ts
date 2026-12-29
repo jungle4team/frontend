@@ -17,7 +17,7 @@ type Info = {
 
 export const BLOCKS = {
   chart: { name: '차트', about: '봉 차트, 지표, 그리기', group: '종목', min: [14, 9], size: [24, 14], many: true },
-  watch: { name: '관심 종목', about: '담아 둔 종목', group: '종목', min: [6, 5], size: [10, 12] },
+  watch: { name: '관심 종목', about: '관심·보유·최근·순위', group: '종목', min: [6, 5], size: [10, 12] },
   book: { name: '호가', about: '팔려는 값과 사려는 값', group: '종목', min: [6, 7], size: [11, 12], many: true },
   brIdx: { name: '시장 지표', about: '코스피, 환율, 금리', group: '브리핑', min: [12, 4], size: [48, 4] },
   brFlow: { name: '투자자별 순매수', about: '개인·외국인·기관', group: '브리핑', min: [10, 8], size: [16, 11] },
