@@ -18,6 +18,7 @@ import { MINUTE_FRAMES, minuteBars, prevCloseOf, VENUES, type MinuteFrame } from
 import { OrderPanel } from '../features/order/OrderPanel'
 import { dailyBars, orderBook, quote } from '../features/stock/mock'
 import { useHistory } from '../features/stock/history'
+import { HistoryEmpty } from '../features/stock/HistoryEmpty'
 import { useQuotes } from '../features/stock/quotes'
 import { OrderBookTable } from '../features/stock/OrderBookTable'
 import { StockHeader } from '../features/stock/StockHeader'
@@ -154,14 +155,7 @@ export function StockPage() {
         ) : bars.length > 0 ? (
           <CandleChart {...chartProps} label={`${stock.name} ${frameLabel}봉 차트`} bars={bars} frame={frame} drawing={drawing} />
         ) : (
-          <div className="live-empty sub" role="status">
-            {history.kind === 'loading' ? `${frameLabel}봉을 불러오는 중이에요` : history.kind === 'failed' ? `${frameLabel}봉을 불러오지 못했어요` : `${frameLabel}봉이 없어요`}
-            {history.kind === 'failed' && (
-              <button type="button" onClick={retry}>
-                다시
-              </button>
-            )}
-          </div>
+          <HistoryEmpty history={history} label={frameLabel} onRetry={retry} />
         )}
       </section>
       <div className="stock-order">
