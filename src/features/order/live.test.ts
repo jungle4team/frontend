@@ -18,8 +18,11 @@ type Reply = { status: number; code: string; message: string; reason?: string } 
 /** 주문할 수 있는 상태의 응답(프론트 연동 안내 · 실전 주문 상태) */
 const READY = { mode: 'LIVE', accountId: 7, accountConnected: true, orderEnabled: true, orderLocked: false, executionFeedConnected: true, reason: 'READY' }
 
+/** 당일 주문의 한 줄. 조건은 모두 같고 번호만 다르다 */
+const row = (orderId: string, i = 0, over: object = {}) => ({ orderId, clientOrderId: 'c-1', orderNo: `000000${71 + i}`, symbol: '005930', side: 'BUY', venue: 'KRX', quantity: 2, remainingQuantity: 2, cancelable: true, ...over })
+
 /** 실전 주문 서버 흉내. 어떤 요청도 밖으로 나가지 않는다 */
-function fakeServer(options: { submit?: Reply; draft?: Reply; echo?: (review: any) => object; lookup?: () => Reply; stored?: OrderState; recovered?: { state: OrderState; manualReviewRequired: boolean }; cash?: number; status?: () => object } = {}) {
+function fakeServer(options: { submit?: Reply; draft?: Reply; echo?: (review: any) => object; lookup?: () => Reply; stored?: OrderState; recovered?: { state: OrderState; manualReviewRequired: boolean }; cash?: number; status?: () => object; today?: (drafts: Map<string, any>) => object[] } = {}) {
   const calls: Call[] = []
   const drafts = new Map<string, any>()
   let stored: OrderState = options.stored ?? 'DRAFT'
@@ -33,6 +36,7 @@ function fakeServer(options: { submit?: Reply; draft?: Reply; echo?: (review: an
       calls.push({ url, method, headers: (init?.headers ?? {}) as Record<string, string>, body })
       if (url === '/api/trading/status') return data(options.status?.() ?? READY)
       if (url.startsWith('/api/accounts/7/order-capacity')) return data({ buyableAmountKrw: options.cash ?? 1_000_000, sellableQuantity: 3 })
+      if (url === '/api/accounts/7/orders/today') return data({ history: { orders: options.today?.(drafts) ?? [...drafts].map(([id, { terms }], i) => row(id, i, { clientOrderId: terms.clientOrderId })) } })
       if (url === `${BASE}/drafts`) {
         if (options.draft && options.draft !== 'down') return error(options.draft.status, options.draft.code, options.draft.message, options.draft.reason)
         const id = `id-${drafts.size + 1}`
@@ -201,11 +205,32 @@ describe('실전 주문 요청', () => {
     expect(calls.at(-1)!.url).toMatch(/submit$/)
   })
 
-  it('취소는 원래 주문을 가리키는 새 초안이다', async () => {
-    const calls = fakeServer()
-    await createLiveCancel(await draftView())
-    expect(calls.at(-1)!.body).toMatchObject({ kind: 'CANCEL', originalClientOrderId: 'c-1', limitPrice: null, quantity: 2 })
+  it('취소는 당일 주문에서 그 주문 한 줄을 찾아 번호와 남은 수량을 그대로 보낸다', async () => {
+    // 조건이 같은 주문이 둘이어도 orderId로만 고른다
+    const calls = fakeServer({ today: () => [row('other', 0, { clientOrderId: 'c-2' }), row('id-1', 1, { remainingQuantity: 1 })] })
+    expect((await createLiveCancel(await draftView())).ok).toBe(true)
+    expect(calls.at(-1)!.body).toMatchObject({ kind: 'CANCEL', originalClientOrderId: 'c-1', originalOrderNo: '00000072', limitPrice: null, quantity: 1 })
     expect(calls.at(-1)!.body.clientOrderId).not.toBe('c-1')
+  })
+
+  it.each([
+    ['내역에 없는 주문', []],
+    ['취소할 수 없는 주문', [row('id-1', 0, { cancelable: false })]],
+    ['번호를 모르는 주문', [row('id-1', 0, { orderNo: '' })]],
+    ['클라이언트 번호가 다른 주문', [row('id-1', 0, { clientOrderId: 'c-9' })]],
+    ['남은 수량이 없는 주문', [row('id-1', 0, { remainingQuantity: 0 })]],
+    ['같은 주문이 두 줄', [row('id-1', 0), row('id-1', 1)]],
+  ])('%s이면 취소 초안을 만들지 않는다', async (_, today) => {
+    const calls = fakeServer({ today: () => today })
+    const view = await draftView()
+    const before = calls.filter((call) => call.url.endsWith('/drafts')).length
+    expect((await createLiveCancel(view)).ok).toBe(false)
+    expect(calls.filter((call) => call.url.endsWith('/drafts'))).toHaveLength(before)
+  })
+
+  it('서버가 돌려준 취소 대상이 다르면 확인 창을 띄우지 않는다', async () => {
+    fakeServer({ echo: (review) => (review.terms.kind === 'CANCEL' ? { ...review, terms: { ...review.terms, originalOrderNo: '00000099' } } : review) })
+    expect((await createLiveCancel(await draftView())).ok).toBe(false)
   })
 })
 
@@ -431,12 +456,14 @@ describe('실전 주문 확인', () => {
     expect(currentOrders()[0].view.cancelPending).toBe(true)
   })
 
-  it('일부 체결된 주문은 여기서 취소하지 않는다', async () => {
+  it('일부 체결된 KRX 주문은 남은 수량을 취소할 수 있고, NXT 주문은 한투 앱으로 안내한다', async () => {
     fakeServer()
     const view = await draftView()
     const order: Tracked = { name: '삼성전자', check: 'ok', view: { ...view, state: 'PARTIALLY_FILLED' } }
-    expect(canCancel(order)).toBe(false)
-    expect(canCancel({ ...order, view: { ...view, state: 'OPEN' } })).toBe(true)
-    expect(statusText(order)).toContain('한국투자증권 앱')
+    expect(canCancel(order)).toBe(true)
+    expect(statusText(order)).not.toContain('한국투자증권 앱')
+    const nxt: Tracked = { ...order, view: { ...order.view, live: { ...view.live, terms: { ...view.live.terms, venue: 'NXT' } } } }
+    expect(canCancel(nxt)).toBe(false)
+    expect(statusText(nxt)).toContain('한국투자증권 앱')
   })
 })

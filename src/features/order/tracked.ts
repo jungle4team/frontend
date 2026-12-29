@@ -24,8 +24,8 @@ export const isBlocking = ({ check }: Tracked) => check === 'sending' || check =
 export const isWorking = ({ check, view }: Tracked) =>
   check === 'ok' && view.live.terms.kind !== 'CANCEL' && (view.cancelPending || view.state === 'OPEN' || view.state === 'PARTIALLY_FILLED')
 
-/** 조회가 남은 수량을 주지 않아, 일부라도 체결됐으면 여기서 취소하지 못한다. NXT 주문의 취소는 서버가 받지 않는다 */
-export const canCancel = (order: Tracked) => isWorking(order) && !order.view.cancelPending && order.view.state === 'OPEN' && venueOf(order.view.live) === 'KRX'
+/** 남은 수량은 누를 때 당일 주문에서 새로 읽는다. NXT 주문의 취소는 서버가 받지 않는다 */
+export const canCancel = (order: Tracked) => isWorking(order) && !order.view.cancelPending && venueOf(order.view.live) === 'KRX'
 
 export function statusText({ check, view }: Tracked): string {
   if (check === 'sending') return '보내는 중이에요.'
@@ -39,7 +39,7 @@ export function statusText({ check, view }: Tracked): string {
     // 조회에는 체결 수량이 없고 체결 알림이 알려 준다
     case 'PARTIALLY_FILLED': {
       const progress = view.filledQuantity > 0 ? `${formatNumber(view.filledQuantity)}주 체결, ${formatNumber(view.remainingQuantity)}주 남았어요.` : '일부 체결됐어요.'
-      return `${progress} 남은 주문 취소는 한국투자증권 앱에서 해 주세요.`
+      return `${progress}${venueOf(view.live) === 'NXT' ? ' 남은 주문 취소는 한국투자증권 앱에서 해 주세요.' : ''}`
     }
     case 'FILLED':
       return '모두 체결됐어요.'

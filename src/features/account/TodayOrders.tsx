@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { formatNumber } from '../../shared/format'
+import { SettlementRow } from '../order/SettlementRow'
 import { ORDER_FILTERS, quantityText, STATUS_LABEL, timeText, type OrderFilter } from './rules'
 import type { TodayOrder } from './types'
 
-/** 오늘 주문 내역. 보기만 한다. 주문을 고치거나 취소하지 않는다 */
-export function TodayOrders({ orders }: { orders: TodayOrder[] }) {
+/** 오늘 주문 내역. 보기만 한다. 주문을 고치거나 취소하지 않는다. accountId가 있으면 이 서비스로 낸 주문의 정산을 펼쳐 볼 수 있다 */
+export function TodayOrders({ orders, accountId }: { orders: TodayOrder[]; accountId?: number }) {
   const [filter, setFilter] = useState<OrderFilter>('all')
+  const [open, setOpen] = useState<string | null>(null)
   const shown = orders
     .filter(ORDER_FILTERS.find((item) => item.value === filter)!.match)
     .sort((a, b) => b.orderedAt.localeCompare(a.orderedAt))
@@ -36,22 +38,33 @@ export function TodayOrders({ orders }: { orders: TodayOrder[] }) {
               </tr>
             </thead>
             <tbody>
-              {shown.map((order) => (
-                <tr key={order.orderNo}>
-                  <td className="sub">{timeText(order.orderedAt)}</td>
-                  <th scope="row">
-                    <b className={order.side === 'BUY' ? 'up' : 'dn'}>{order.side === 'BUY' ? '매수' : '매도'}</b>{' '}
-                    {order.name ?? order.symbol}
-                    {order.orderRole === 'AMEND_OR_CANCEL' && <small className="sub"> 정정·취소</small>}
-                  </th>
-                  <td>
-                    {quantityText(order)}, {order.orderPriceKrw === 0 ? '시장가' : formatNumber(order.orderPriceKrw)}
-                  </td>
-                  <td className={order.status === 'REJECTED' || order.status === 'UNKNOWN' ? 'warn' : ''}>
-                    {STATUS_LABEL[order.status]}
-                  </td>
-                </tr>
-              ))}
+              {shown.map((order) => {
+                const settles = accountId !== undefined && !!order.orderId && order.filledQuantity > 0
+                return (
+                  <Fragment key={order.orderNo}>
+                    <tr>
+                      <td className="sub">{timeText(order.orderedAt)}</td>
+                      <th scope="row">
+                        <b className={order.side === 'BUY' ? 'up' : 'dn'}>{order.side === 'BUY' ? '매수' : '매도'}</b>{' '}
+                        {order.name ?? order.symbol}
+                        {order.orderRole === 'AMEND_OR_CANCEL' && <small className="sub"> 정정·취소</small>}
+                      </th>
+                      <td>
+                        {quantityText(order)}, {order.orderPriceKrw === 0 ? '시장가' : formatNumber(order.orderPriceKrw)}
+                      </td>
+                      <td className={order.status === 'REJECTED' || order.status === 'UNKNOWN' ? 'warn' : ''}>
+                        {STATUS_LABEL[order.status]}
+                        {settles && (
+                          <button type="button" className="account-settle" aria-expanded={open === order.orderId} onClick={() => setOpen(open === order.orderId ? null : order.orderId!)}>
+                            정산
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                    {settles && open === order.orderId && <SettlementRow accountId={accountId} orderId={order.orderId!} columns={4} />}
+                  </Fragment>
+                )
+              })}
             </tbody>
           </table>
         </div>

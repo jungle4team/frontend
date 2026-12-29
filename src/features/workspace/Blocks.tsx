@@ -216,7 +216,7 @@ function AccountBlock({ item, account, onOpenStock }: Props) {
   if (item.type === 'acSum') return <AccountSummary balance={shown.balance} onRefresh={account.kind === 'live' ? reloadAccount : undefined} />
   if (item.type === 'acHold') return <HoldingsTable holdings={shown.balance.holdings} canOpen={canShowStock} onOpen={onOpenStock} />
   return shown.orders ? (
-    <TodayOrders orders={shown.orders} />
+    <TodayOrders orders={shown.orders} accountId={account.kind === 'live' ? account.accountId : undefined} />
   ) : (
     <p className="my-note sub" role="alert">
       오늘 주문을 불러오지 못했어요.

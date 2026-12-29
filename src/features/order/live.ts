@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { readApiResponse, type ApiError, type ApiResult } from '../../shared/api/response'
 import { createStore } from '../../shared/store'
+import type { TodayOrder } from '../account/types'
 import { currentSession, refreshSession } from '../auth/session'
 import { askedPrice } from './rules'
 import { venueOf, type Capacity, type LiveReview, type OrderState, type OrderVenue, type OrderView, type Terms } from './types'
@@ -86,24 +87,39 @@ export function matchesDraft({ state, live }: OrderView, accountId: number, venu
   )
 }
 
-/** 낸 주문의 남은 수량을 취소하는 초안. 일부가 체결됐으면 서버가 거절한다. NXT 주문은 서버가 취소를 받지 않는다 */
-export function createLiveCancel(order: OrderView): Promise<ApiResult<OrderView>> {
-  const { accountId, terms } = order.live!
-  return draft(
-    accountId,
-    {
-      clientOrderId: crypto.randomUUID(),
-      tradingDay: terms.tradingDay,
-      kind: 'CANCEL',
-      venue: venueOf(order.live),
-      symbol: terms.symbol,
-      side: terms.side,
-      quantity: terms.quantity,
-      limitPrice: null,
-      originalClientOrderId: terms.clientOrderId,
-    },
-    order.terms.limitPrice,
-  )
+const refuse = (message: string): ApiResult<OrderView> => ({ ok: false, error: { status: 409, code: 'NOT_CANCELABLE', message } })
+
+/**
+ * 낸 주문의 남은 수량을 취소하는 초안. 당일 주문을 새로 읽어, 서버가 취소할 수 있다고 한 그 행의 번호와 남은 수량을 그대로 보낸다
+ * (backend docs/krx-live-frontend.md). 종목이나 가격으로 원주문을 짐작하지 않는다
+ */
+export async function createLiveCancel(order: OrderView): Promise<ApiResult<OrderView>> {
+  const { accountId, terms } = order.live
+  const today = await call<{ history: { orders: TodayOrder[] } }>(`/api/accounts/${accountId}/orders/today`)
+  if (!today.ok) return today
+  const rows = today.data?.history?.orders?.filter((row) => row.orderId === order.id) ?? []
+  const [row] = rows
+  if (rows.length !== 1) return refuse('오늘 주문 내역에서 이 주문을 찾지 못했어요. 한국투자증권 앱에서 확인해 주세요.')
+  if (!row.remainingQuantity) return refuse('남은 수량이 없어서 취소할 것이 없어요.')
+  if (row.cancelable !== true || row.clientOrderId !== terms.clientOrderId || !row.orderNo) return refuse('지금은 취소할 수 없어요. 주문 상태를 확인하고 있어요.')
+  const asked = {
+    clientOrderId: crypto.randomUUID(),
+    tradingDay: terms.tradingDay,
+    kind: 'CANCEL' as const,
+    venue: venueOf(order.live),
+    symbol: row.symbol,
+    side: row.side,
+    quantity: row.remainingQuantity,
+    limitPrice: null,
+    originalClientOrderId: row.clientOrderId,
+    originalOrderNo: row.orderNo,
+  }
+  const result = await draft(accountId, asked, order.terms.limitPrice)
+  if (!result.ok) return result.error.reason === 'REVIEW_MISMATCH' ? refuse('그사이 주문 상태가 바뀌었어요. 상태를 확인한 뒤 다시 눌러 주세요.') : result
+  // 서버가 돌려준 취소 대상이 다르면 확인 창을 띄우지 않는다
+  const made = result.data?.live
+  const same = made?.accountId === accountId && (Object.keys(asked) as (keyof typeof asked)[]).every((key) => made.terms[key] === asked[key])
+  return !result.data || same ? result : refuse('주문 서버가 돌려준 취소 내용이 요청과 달라 확인 창을 열지 않았어요.')
 }
 
 const find = (order: OrderView) => call<LiveStatus>(`${base(order.live!.accountId)}/${order.id}`)

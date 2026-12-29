@@ -13,7 +13,7 @@ export type LiveAccount =
   | { kind: 'unlinked' }
   | { kind: 'failed'; text: string }
   /** orders가 null이면 오늘 주문만 불러오지 못했다 */
-  | { kind: 'live'; balance: Balance; orders: TodayOrder[] | null }
+  | { kind: 'live'; accountId: number; balance: Balance; orders: TodayOrder[] | null }
 
 /** sample은 서버나 로그인 기능이 없어 예시 값을 보여 주는 때 */
 export type AccountData = { kind: 'sample' } | LiveAccount
@@ -54,7 +54,7 @@ export async function fetchAccount(): Promise<LiveAccount | 'signed-out'> {
   if (!balance.ok) return failed(balance.error)
   if (!Array.isArray(balance.data?.holdings)) return failed(BROKEN)
   const orders = today.ok ? today.data?.history?.orders : undefined
-  return { kind: 'live', balance: balance.data, orders: Array.isArray(orders) ? orders : null }
+  return { kind: 'live', accountId: account.accountId, balance: balance.data, orders: Array.isArray(orders) ? orders : null }
 }
 
 const UNKNOWN: ApiError = { status: 0, code: 'NETWORK', message: '' }

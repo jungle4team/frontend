@@ -25,7 +25,7 @@ describe('fetchAccount', () => {
   it('잔고와 오늘 주문을 읽기만 한다', async () => {
     const fetch = serve({ '/api/accounts': LINKED, '/api/accounts/42/balance': BALANCE, '/api/accounts/42/orders/today': ORDERS })
     const result = await fetchAccount()
-    expect(result).toEqual({ kind: 'live', balance: balance(), orders: todayOrders() })
+    expect(result).toEqual({ kind: 'live', accountId: 42, balance: balance(), orders: todayOrders() })
     expect(fetch.mock.calls.map(([, init]) => init?.method ?? 'GET')).toEqual(['GET', 'GET', 'GET'])
   })
 
@@ -109,7 +109,7 @@ describe('fetchAccountOf', () => {
 
   it('읽는 동안 A에서 B로 갔다가 A로 돌아오면 B의 값을 버리고 다시 읽는다', async () => {
     switching(1)
-    expect(await fetchAccountOf(1)).toMatchObject({ kind: 'live', balance: { totalAssetsKrw: 111 } })
+    expect(await fetchAccountOf(1)).toMatchObject({ kind: 'live', accountId: 10, balance: { totalAssetsKrw: 111 } })
   })
 
   it('다시 읽을 때도 바뀌면 아무 값도 주지 않는다', async () => {
@@ -127,6 +127,6 @@ describe('holdingsOf', () => {
   it('실제 계좌를 모를 때는 예시 종목을 넣지 않는다', () => {
     expect(holdingsOf({ kind: 'sample' }).length).toBeGreaterThan(0)
     for (const account of [{ kind: 'loading' }, { kind: 'unlinked' }, { kind: 'failed', text: '-' }] as const) expect(holdingsOf(account)).toEqual([])
-    expect(holdingsOf({ kind: 'live', balance: { ...balance(), holdings: [] }, orders: [] })).toEqual([])
+    expect(holdingsOf({ kind: 'live', accountId: 7, balance: { ...balance(), holdings: [] }, orders: [] })).toEqual([])
   })
 })

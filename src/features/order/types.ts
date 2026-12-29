@@ -49,6 +49,8 @@ export type LiveReview = {
     quantity: number
     limitPrice: number | null
     originalClientOrderId: string | null
+    /** 취소할 원주문의 한투 주문번호. 앞의 0까지 그대로다. 새 주문에는 없다 */
+    originalOrderNo?: string | null
   }
   riskPrice: number
   expiresAt: string
