@@ -5,7 +5,28 @@ import { tickSize } from '../../shared/format'
 
 type Venue = 'KRX' | 'NXT' | 'INTEGRATED'
 
-export type Quote = { price: number; prevClose: number }
+export type Quote = {
+  price: number
+  prevClose: number
+  /** 거래 일시정지·관리종목·투자경고처럼 알려야 하는 것. 없으면 비운다 */
+  flags?: string[]
+}
+
+type Price = {
+  price: number
+  changePercent: number | null
+  temporarilyHalted?: boolean | null
+  managed?: boolean | null
+  marketWarning?: 'NONE' | 'CAUTION' | 'WARNING' | 'RISK' | 'UNKNOWN' | null
+}
+
+// 모르는 값(null)은 적지 않는다. 표시가 없다고 정상이라는 뜻은 아니다
+const WARNINGS = { CAUTION: '투자주의', WARNING: '투자경고', RISK: '투자위험', UNKNOWN: '시장경고 확인 필요' }
+
+function flagsOf({ temporarilyHalted, managed, marketWarning }: Price) {
+  const warning = marketWarning && marketWarning !== 'NONE' ? WARNINGS[marketWarning] : undefined
+  return [temporarilyHalted === true && '거래 일시정지', managed === true && '관리종목', warning].filter((flag) => typeof flag === 'string')
+}
 
 export type QuoteResult =
   | { kind: 'real'; quote: Quote }
@@ -22,17 +43,19 @@ export type Quotes =
 export async function fetchQuote(symbol: string, venue: Venue): Promise<QuoteResult> {
   try {
     const response = await fetch(`/api/stocks/${symbol}/quotes?venue=${venue}`, { signal: AbortSignal.timeout(20_000) })
-    const result = await readApiResponse<{ price: number; changePercent: number | null }>(response)
+    const result = await readApiResponse<Price>(response)
     if (!result.ok) {
       const { status } = result.error
       if (status === 401 || status === 403) return { kind: 'none', denied: true }
       return status === 404 ? { kind: 'none', denied: false } : { kind: 'failed' }
     }
-    const { price, changePercent } = result.data ?? {}
+    const data = result.data
+    const { price, changePercent } = data ?? {}
     // 전일 종가는 오지 않아서 등락률로 거꾸로 센다
-    if (typeof price !== 'number' || !(price > 0) || typeof changePercent !== 'number' || !(changePercent > -100)) return { kind: 'failed' }
+    if (!data || typeof price !== 'number' || !(price > 0) || typeof changePercent !== 'number' || !(changePercent > -100)) return { kind: 'failed' }
     const raw = price / (1 + changePercent / 100)
-    return { kind: 'real', quote: { price, prevClose: Math.round(raw / tickSize(raw)) * tickSize(raw) } }
+    const flags = flagsOf(data)
+    return { kind: 'real', quote: { price, prevClose: Math.round(raw / tickSize(raw)) * tickSize(raw), ...(flags.length > 0 && { flags }) } }
   } catch {
     return { kind: 'failed' }
   }
@@ -98,5 +121,6 @@ export function useQuotes(userId: number | undefined, symbols: string[], venue: 
   }, [key])
 
   if (!key) return SAMPLE
-  return got?.key === key ? got.quotes : LOADING
+  // 종목 목록만 바뀌었을 때는 받아 둔 값을 둔다. 사람이나 시장이 바뀌면 비운다
+  return got?.key.startsWith(`${userId}|${venue}|`) ? got.quotes : LOADING
 }

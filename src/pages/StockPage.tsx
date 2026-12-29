@@ -61,7 +61,9 @@ export function StockPage() {
   // 실시간 시세가 붙었을 때만 서버 값을 쓴다. 일·주·월봉과 같은 조건이다
   const session = useSession()
   const userId = live && session.status === 'member' ? session.me.userId : undefined
-  const quotes = useQuotes(userId, watched, view.venue)
+  // 고른 종목은 관심 목록에 없어도 받는다. 이름 옆의 표시에 쓴다
+  const quotes = useQuotes(userId, [view.symbol, ...watched.filter((symbol) => symbol !== view.symbol)], view.venue)
+  const flags = quotes.kind === 'live' ? quotes.bySymbol[view.symbol]?.flags : undefined
   // 실시간일 때 고른 종목은 목록에도 같은 값을 적는다
   const items = watched.map((symbol) => {
     const sample = quote(symbol)
@@ -112,7 +114,7 @@ export function StockPage() {
       </div>
       <section className="stock-main" aria-label={`${stock.name} 차트`}>
         <div className="stock-bar">
-          {live ? <LiveQuote state={state} name={stock.name} /> : <StockHeader {...stock} />}
+          {live ? <LiveQuote state={state} name={stock.name} flags={flags} /> : <StockHeader {...stock} />}
           <div className="stock-tools">
             {live && <Segmented label="시장" options={VENUES} value={view.venue} onChange={(venue) => change({ venue })} />}
             {live ? (
