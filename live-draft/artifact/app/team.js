@@ -32,13 +32,14 @@ export const link = v => api('/api/accounts', { environment: 'REAL', ...v });
 
 /* ───────── 잔고와 오늘 주문 ───────── */
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }, save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* 저장하지 못해도 이번에는 씀 */ } };
-const MINE = 'draft4-team-orders', DOUBT = 'draft4-team-doubt', today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
-let mine = load(MINE, []), doubt = load(DOUBT, null), told = null, looking = false, sending = false; // mine: 이 화면에서 넣은 주문. 취소할 때 원래 주문을 알아야 함
+const DOUBT = 'draft4-team-doubt', today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
+let doubt = load(DOUBT, null), told = null, looking = false, sending = false;
 const setDoubt = d => { doubt = d; save(DOUBT, d) }, STATE = { FILLED: '체결', PENDING: '대기', PARTIALLY_FILLED: '대기', CANCELLED: '취소', REJECTED: '거절' };
+const canCancel = o => o.cancelable === true && o.venue === 'KRX' && !!o.clientOrderId && !!o.orderNo && o.remainingQuantity > 0;
 function toRow(o) {
   if (o.orderRole === 'AMEND_OR_CANCEL' && !o.filledQuantity && !o.remainingQuantity) return []; const [day, time] = o.orderedAt.split('T'), side = o.side === 'BUY' ? 'buy' : 'sell', price = o.orderPriceKrw ?? 0;
-  const from = mine.find(m => m.day === day && m.code === o.symbol && m.side === side && m.qty === o.quantity && m.price === price && (m.no ? m.no === o.orderNo : !mine.some(x => x.no === o.orderNo))); if (from && !from.no) { from.no = o.orderNo; save(MINE, mine) }
-  return [{ no: o.orderNo, code: o.symbol, name: o.name ?? '', side, kind: /시장가/.test(o.orderType ?? '') ? '시장가' : '지정가', price, qty: o.quantity, left: o.remainingQuantity, done: o.filledQuantity, avg: o.filledQuantity ? o.filledAmountKrw / o.filledQuantity : 0, state: STATE[o.status] ?? '확인 중', day, time: time.slice(0, 8), venue: o.venue, mine: !!from }];
+  // 어느 주문인지는 백엔드가 이어 준 orderId로만 앎. 종목이나 가격으로 짐작하지 않음
+  return [{ no: o.orderNo, code: o.symbol, name: o.name ?? '', side, kind: /시장가/.test(o.orderType ?? '') ? '시장가' : '지정가', price, qty: o.quantity, left: o.remainingQuantity, done: o.filledQuantity, avg: o.filledQuantity ? o.filledAmountKrw / o.filledQuantity : 0, state: STATE[o.status] ?? '확인 중', day, time: time.slice(0, 8), venue: o.venue, mine: !!o.orderId, lid: o.orderId ?? null, can: canCancel(o) }];
 }
 export async function state() {
   const [b, t] = await Promise.all([api(`/api/accounts/${acc}/balance`), api(`/api/accounts/${acc}/orders/today`)]); if (!b.ok || !t.ok) throw Error((b.ok ? t : b).why);
@@ -92,7 +93,7 @@ export async function send(id) {
   const v = slips.get(id); if (!v) return { state: 'no', why: '이미 지난 주문서예요. 다시 확인해 주세요.' }; slips.delete(id); const t = v.terms;
   const z = { id, code: t.symbol, side: t.side === 'BUY' ? 'buy' : 'sell', qty: t.quantity, price: t.limitPrice }; setDoubt({ ...z, at: Date.now() }); sending = true; // 답이 올 때까지 다른 주문을 막음. 새로고침해도 남음
   const r = await submit(v); sending = false; if (r.state !== 'unknown') setDoubt(null); else void look();
-  if (r.state !== 'no') { mine = [{ ...z, cid: t.clientOrderId, venue: t.venue, day: t.tradingDay }, ...mine].slice(0, 60); save(MINE, mine) } return r;
+  return r;
 }
 /* 결과를 모르는 주문. 백엔드에 적힌 상태를 읽고, 그래도 모르면 한투 내역과 맞춰 달라고 부탁함(recover). 주문을 보내지 않음 */
 async function look() {
@@ -105,18 +106,25 @@ async function look() {
   }
   looking = false;
 }
-/* 취소. 이 화면에서 넣은 KRX 주문만 됨. NXT 주문은 백엔드가 취소를 받지 않음 */
+/* 취소. 당일 주문을 새로 읽어서, 백엔드가 취소할 수 있다고 한 그 행의 번호와 남은 수량을 그대로 보냄. NXT 주문은 백엔드가 취소를 받지 않음 */
 export async function cancel(no) {
-  const m = mine.find(x => x.no === no && x.day === today()); if (!m) return { state: 'no', why: '이 화면에서 넣은 주문이 아니라서 한국투자증권 앱에서 취소해야 해요.' }; if (m.venue === 'NXT') return { state: 'no', why: 'NXT 주문은 한국투자증권 앱에서 취소해야 해요.' };
-  const r = await draft({ kind: 'CANCEL', venue: m.venue, symbol: m.code, side: m.side === 'buy' ? 'BUY' : 'SELL', quantity: m.qty, limitPrice: null, originalClientOrderId: m.cid }); if (!r.ok) return { state: 'no', why: r.why };
-  const t = r.data?.review?.terms; if (t?.kind !== 'CANCEL' || t.originalClientOrderId !== m.cid) return { state: 'no', why: '백엔드가 돌려준 취소 내용이 달라서 보내지 않았어요.' }; return submit(r.data.review);
+  const L = await api(`/api/accounts/${acc}/orders/today`); if (!L.ok) return { state: 'no', why: L.why }; const M = L.data.history.orders.filter(o => o.orderNo === no), m = M[0];
+  if (M.length !== 1) return { state: 'no', why: '오늘 주문 내역에서 이 주문을 하나로 정하지 못했어요. 한국투자증권 앱에서 확인해 주세요.' };
+  if (!canCancel(m)) return { state: 'no', why: m.remainingQuantity ? stuck({ venue: m.venue, mine: !!m.orderId }) : '남은 수량이 없어서 취소할 것이 없어요.' };
+  const ask = { kind: 'CANCEL', venue: m.venue, symbol: m.symbol, side: m.side, quantity: m.remainingQuantity, originalClientOrderId: m.clientOrderId, originalOrderNo: m.orderNo }, r = await draft({ ...ask, limitPrice: null });
+  if (!r.ok) return { state: 'no', why: r.reason === 'REVIEW_MISMATCH' ? '그사이 주문 상태가 바뀌었어요. 주문 내역을 다시 확인해 주세요.' : r.why };
+  const v = r.data?.review, t = v?.terms; if (r.data?.state !== 'DRAFT' || v.accountId !== acc || !t || Object.keys(ask).some(k => t[k] !== ask[k])) return { state: 'no', why: '백엔드가 돌려준 취소 내용이 달라서 보내지 않았어요.' }; return submit(v);
 }
-/* 체결과 거부 알림. 이미 받은 것 다음부터 받고, 번호로 중복을 거름. 방향은 주문 상세에서 확인한 것만 붙임 */
+/* 아직 안 된 주문을 여기서 취소할 수 없는 까닭 */
+export const stuck = o => o.venue === 'NXT' ? 'NXT 주문은 한국투자증권 앱에서 취소해 주세요.' : !o.mine ? '이 화면에서 넣은 주문이 아니라서 한국투자증권 앱에서 취소해 주세요.' : '지금은 취소할 수 없어요. 주문 상태를 확인하고 있어요.';
+/* 주문 하나의 정산. 누를 때만 물음 (한 번에 한투를 두세 번 부름) */
+export async function settlement(id) { const r = await api(`${base()}/${id}/settlement`); if (!r.ok) return { state: 'fail', why: r.status === 404 ? '이 주문의 정산 내역을 찾지 못했어요.' : r.why }; return r.data?.orderId === id ? { state: 'ok', data: r.data } : { state: 'fail', why: '백엔드가 다른 주문의 정산을 돌려줘서 쓰지 않았어요.' } }
+/* 체결과 거부 알림. 이미 받은 것 다음부터 받고, 번호로 중복을 거름. 체결가는 백엔드가 확인한 누적 평균만 씀 */
 export async function onNotice(fn) {
   if (!acc) return; const L = await api(`/api/accounts/${acc}/live-notifications`); let last = L.ok ? Math.max(0, ...L.data.map(x => x.id)) : 0;
   const es = new EventSource(`/api/accounts/${acc}/live-notifications/stream?after=${last}`); addEventListener('pagehide', () => es.close());
-  es.addEventListener('live-notification', async e => {
-    const n = JSON.parse(e.data); if (n.id <= last) return; last = n.id; forget(); const o = await api(`${base()}/${n.orderId}`), t = o.ok ? o.data.review?.terms : null;
-    fn({ kind: n.kind, code: n.symbol, venue: n.venue, side: t && (t.side === 'BUY' ? 'buy' : 'sell'), qty: n.cumulative, all: t?.quantity });
+  es.addEventListener('live-notification', e => {
+    const n = JSON.parse(e.data); if (n.id <= last) return; last = n.id; forget();
+    fn({ kind: n.kind, code: n.symbol, venue: n.venue, side: { BUY: 'buy', SELL: 'sell' }[n.side] ?? null, qty: n.cumulative, left: n.remainingQuantity ?? null, avg: n.averageFillPriceKrw ?? null });
   });
 }

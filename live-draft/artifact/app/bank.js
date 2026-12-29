@@ -16,8 +16,8 @@ async function call(path, body) {
 const idOf = o => +(o.day.replaceAll('-', '').slice(2) + o.no.padStart(10, '0')); // 주문 번호는 날마다 다시 시작해서 날짜를 붙임
 function toOrder(o) {
   if (!known(o.code)) learn(o.code, { name: o.name || o.code });
-  return { id: idOf(o), no: o.no, code: o.code, side: o.side, kind: o.kind, tif: '없음', price: o.price || o.avg, qty: o.qty, left: o.left, state: o.state, day: o.day, time: o.time, from: o.mine || sent.includes(o.day + o.no) ? '앱' : '외부', ...(o.venue && { venue: o.venue }),
-    fills: o.done ? [{ price: o.avg, qty: o.done, time: o.time, day: o.day }] : [], ...(o.done && { fee: paper.feeOf(o.code, o.avg * o.done, o.side) }), ...(o.state === '거절' && { why: '한국투자증권이 거절했어요.' }), ...(LEAVING.has(o.no) && o.state === '대기' && { pending: { what: 'cancel', state: '대기' } }) };
+  return { id: idOf(o), no: o.no, code: o.code, side: o.side, kind: o.kind, tif: '없음', price: o.price || o.avg, qty: o.qty, left: o.left, state: o.state, day: o.day, time: o.time, from: o.mine || sent.includes(o.day + o.no) ? '앱' : '외부', ...(o.venue && { venue: o.venue }), ...(TEAM && { lid: o.lid, can: o.can, mine: o.mine }),
+    fills: o.done ? [{ price: o.avg, qty: o.done, time: o.time, day: o.day }] : [], ...(o.done && !TEAM && { fee: paper.feeOf(o.code, o.avg * o.done, o.side) }), ...(o.state === '거절' && { why: '한국투자증권이 거절했어요.' }), ...(LEAVING.has(o.no) && o.state === '대기' && { pending: { what: 'cancel', state: '대기' } }) };
 }
 let past = [], told = null, seq = 0, timer = 0;
 /* 증권사가 알려 준 그대로 계좌를 바꿈. 달라진 체결은 main.js의 settle이 알림으로 남김 */
@@ -36,15 +36,28 @@ export async function pull() {
   timer = setTimeout(pull, document.hidden ? 3e4 : M.feed.trading('005930') ? TEAM ? 15e3 : 5e3 : 6e4); // 백엔드는 물을 때마다 한투를 부르고, 체결은 알림으로 먼저 알려 줌
 }
 const soon = () => [0, 1500, 4000, 9000].forEach(ms => setTimeout(pull, ms)); // 막 보낸 뒤에는 자주 봄
+/* 체결 알림의 글. 체결가는 누적 평균이고, 백엔드가 확인하지 못했으면 지정가로 대신하지 않고 미확인이라고 적음 */
+export function noticeText(n) {
+  const w = `${sym(n.code).name}${n.side ? (n.side === 'buy' ? ' 매수' : ' 매도') : ''}`; if (n.kind !== 'FILL') return `${w} 주문이 거부됐어요`;
+  return `${w} ${n.qty}주 체결${n.left ? `, ${n.left}주 남음` : ''}. ${n.avg == null ? '체결가 미확인' : `평균 ${n.avg.toLocaleString('ko-KR', { maximumFractionDigits: 2 })}원`}${n.venue ? ` (${n.venue})` : ''}`;
+}
+/* 여기서 취소할 수 있는지, 없으면 그 까닭 */
+export const stuck = o => TEAM && !o.can ? team.stuck(o) : '';
+/* 주문의 정산. 받는 동안 { state: 'load' }. 1분 안에는 다시 묻지 않음 */
+const SETTLE = new Map();
+export function settlement(o, tell) {
+  const c = SETTLE.get(o.lid); if (c && (c.v.state === 'load' || Date.now() - c.at < 60000)) return c.v; const z = { at: Date.now(), v: { state: 'load' } }; SETTLE.set(o.lid, z);
+  team.settlement(o.lid).then(v => { z.v = v; z.at = v.state === 'ok' ? Date.now() : 0; tell() }); return z.v;
+}
 /* 처음 한 번. 지난 석 달의 체결도 받아서 내역과 차트의 표시에 씀 */
 export async function first() {
   if (!REAL || !BANK.ready) return; await pull();
-  if (TEAM) team.onNotice(n => { const w = `${sym(n.code).name}${n.side ? (n.side === 'buy' ? ' 매수' : ' 매도') : ''}`; go.note(n.kind === 'FILL' ? '체결' : '주문 거절', n.kind === 'FILL' ? `${w} ${n.all && n.qty < n.all ? `${n.all}주 가운데 ` : ''}${n.qty}주 체결${n.venue ? ` (${n.venue})` : ''}` : `${w} 주문이 거부됐어요`, n.code); soon() });
+  if (TEAM) team.onNotice(n => { go.note(n.kind === 'FILL' ? '체결' : '주문 거절', noticeText(n), n.code); soon() });
   call('past').then(L => { past = L.map(toOrder); pull() }, () => { /* 지난 내역이 없어도 오늘 것은 보임 */ });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pull() });
 }
 /* 넣기 전 확인. 되면 한 번만 쓰는 주문서({ ok, id, name, account … }), 안 되면 { ok: false, why } */
-export const check = (o, venue) => call('check', { code: o.code, side: o.side, qty: o.qty, price: o.price, venue }).catch(e => ({ ok: false, why: e.message || LOST }));
+export const check = (o, venue) => call('check', { code: o.code, side: o.side, qty: o.qty, price: o.price, venue }).then(r => r.ok ? { ...r, name: r.name || sym(o.code).name } : r).catch(e => ({ ok: false, why: e.message || LOST }));
 /* 주문서를 보냄. 사람이 단추를 눌렀을 때만 부름 (order.js). 답을 못 받아도 다시 보내지 않음 */
 export async function send(slip) {
   told = slip; const r = await call('send', { id: slip.id }).catch(() => ({ state: 'unknown' }));

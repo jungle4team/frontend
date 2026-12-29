@@ -2,6 +2,7 @@
 // 총자산 흐름, 움직인 이유, 확정 손익, 배당은 화면에 늘어놓지 않고 AI 노치가 물으면 답함 (아래쪽에서 내보내는 것)
 // 주문을 바꾸는 칸과 단추에는 data-agent="off-limits"를 붙여서 사람이 직접 누른 것만 받음 (main.js의 guard)
 import { paper, sym, isUS } from '../src/market/index.js';
+import { settlement, stuck } from './bank.js';
 import { S, A, M, cv, esc, won, pct, cls, signed, uk, fp, q, p, fx, worth, setAccount, go, times, ACCT, REAL, TEAM, DAY, daysOf, movesOf, ms, md, josa, load, pageNow } from './core.js';
 import { morph, isOn, toggle, showSym } from './layout.js';
 import { cancelOrders, form } from './order.js';
@@ -72,12 +73,23 @@ function rsv() {
     + (R.length ? `<ul class="ords list">${R.map(reserveRow).join('')}</ul>` : '<div class="void">걸어 둔 예약이 없어요</div>')
     + '<button class="line" data-a="newRsv">+ 예약 주문 걸기</button>';
 }
+/* 주문 하나의 정산. 확정된 것과 잠정치를 나눠 적고, 백엔드가 모르는 값은 미확인으로 둠 */
+const NOSETTLE = { NO_FILL: '체결된 수량이 없어서 정산할 것이 없어요.', OUT_OF_RANGE: '석 달이 지난 주문이라 조회할 수 없어요.', AMBIGUOUS: '같은 종목의 다른 주문과 비용이 합쳐져 있어서 이 주문의 몫을 정할 수 없어요.', MISMATCH: '한투 자료와 주문 기록이 서로 달라서 금액을 보여 주지 않아요.' };
+function settleView(o) {
+  const g = settlement(o, () => drawAccount(true)); if (g.state === 'load') return '정산 내역을 확인하고 있어요'; if (g.state === 'fail') return esc(g.why);
+  const d = g.data; if (NOSETTLE[d.status]) return NOSETTLE[d.status]; const wait = d.status === 'PENDING', w = v => v == null ? '미확인' : won(v) + '원', s = v => v == null ? '미확인' : signed(v) + '원';
+  const x = wait ? d.observed?.order ?? { filledAmountKrw: d.filledAmountKrw } : { filledAmountKrw: d.filledAmountKrw, feeKrw: d.matchedFeeKrw, taxKrw: d.matchedTaxKrw, cashAmountKrw: d.cashAmountKrw }, r = wait ? d.observed?.roundTrip : d.roundTrip, sure = /^MATCHED/.test(r?.profitStatus ?? '');
+  const rows = [['체결금액', w(x.filledAmountKrw)], ['수수료', w(x.feeKrw)], ['세금', w(x.taxKrw)], [d.side === 'BUY' ? '낸 금액' : '받은 금액', w(x.cashAmountKrw)], ...(r ? [['매매손익(비용 뺌)', s(r.netProfitKrw)]] : [])];
+  const say = wait ? d.pendingMessage ?? '한투 자료를 기다리고 있어요.' : d.status === 'PARTIAL' ? '확인된 값만 보여 줘요.' : d.timing === 'RECHECKED' ? `결제일(${md(Date.parse(d.settlementDay))}) 뒤에 다시 확인한 금액이에요.` : '결제 전에 조회한 금액이라 바뀔 수 있어요.';
+  return `<b>${wait ? '잠정' : d.status === 'PARTIAL' ? '일부 확인' : '확인'}</b> ${rows.map(([k, v]) => `<span>${k} <b>${v}</b></span>`).join('')}<small>${esc(say)}${r && !sure ? ' 손익은 매입 기준이 확인되지 않아 참고용이에요.' : ''}</small>`;
+}
 function orderRow(o) {
   const got = o.fills.reduce((s, f) => s + f.qty, 0);
   const state = o.pending ? (o.pending.what === 'cancel' ? '취소 확인 중' : '고치기 확인 중') : o.state === '대기' ? '미체결' : o.state;
   const qty = got && got < o.qty ? `${won(got)}/${won(o.qty)}주 체결` : `${won(o.qty)}주`;
   return `<tr><td class="sub">${V.period === '오늘' ? o.time.slice(0, 5) : ms(Date.parse(o.day))}</td><td>${side(o)} ${link(o.code)}</td><td>${qty}, ${o.kind === '시장가' && !got ? '시장가' : fp(o.code, o.price)}</td>`
-    + `<td><em class="${KIND.거부(o) || waiting(o) ? 'w' : ''}">${state}</em>${o.state === '대기' && !o.pending ? `<button class="cx" data-a="cancel" data-v="${o.id}">취소</button>` : ''}</td><td class="sub">${path(o)}</td></tr>`
+    + `<td><em class="${KIND.거부(o) || waiting(o) ? 'w' : ''}">${state}</em>${o.state === '대기' && !o.pending ? stuck(o) ? `<small class="sub" title="${esc(stuck(o))}">${o.venue === 'NXT' || !o.mine ? '한투 앱에서 취소' : '취소 대기'}</small>` : `<button class="cx" data-a="cancel" data-v="${o.id}">취소</button>` : ''}${o.lid && got ? `<button class="cx" data-a="settle" data-v="${o.id}" aria-expanded="${V.settle === o.id}">정산</button>` : ''}</td><td class="sub">${path(o)}</td></tr>`
+    + (V.settle === o.id ? `<tr class="rsn settle"><td></td><td colspan="4">${settleView(o)}</td></tr>` : '')
     + (o.why ? `<tr class="rsn"><td></td><td colspan="4">${esc(o.why)}</td></tr>` : '');
 }
 function ord() {
@@ -256,6 +268,7 @@ export function accountClick(b) {
   if (a === 'dropDraft') { setAccount({ ...A.now, drafts: A.now.drafts.filter(x => x.id !== +v) }); return drawAccount(true) }
   if (a === 'sort') { V.dir = V.sort === v ? -V.dir : -1; V.sort = v } else if (a === 'kind') V.kind = v;
   else if (a === 'memo') V.memo = V.memo === v ? null : v;
+  else if (a === 'settle') V.settle = V.settle === +v ? null : +v;
   else if (a === 'cancel') say(cancelOrders([+v]) ? '취소를 보냈어요' : '취소했어요');
   else if (a === 'pause' || a === 'resume') { setAccount(paper.pause(A.now, +v, a === 'pause')); say(a === 'pause' ? '예약을 멈췄어요' : A.now.stopped ? '켰어요. 자동 실행을 다시 켜면 움직여요' : '예약을 켰어요') }
   else if (a === 'forget') setAccount(paper.forget(A.now, +v));
