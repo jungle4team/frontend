@@ -19,8 +19,8 @@
 }
 
 .my-make-set {
-  width: 100%;
-  margin-top: 0.35rem;
+  width: calc(100% - 1.4rem);
+  margin: 0.5rem 0.7rem;
   padding: 0.45rem;
   font-size: 0.85rem;
   background: var(--well);
@@ -34,7 +34,8 @@
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  margin-top: 0.8rem;
+  padding: 0.7rem;
+  border-top: 1px solid var(--line);
 }
 
 .my-pick-box input {
@@ -57,8 +58,8 @@
 }
 
 .my-pick-box footer button.ok {
-  background: var(--ink);
-  color: var(--ground);
+  background: var(--ai);
+  color: #fff;
 }
 
 .my-pick-box footer button:disabled {

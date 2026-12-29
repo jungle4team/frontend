@@ -39,7 +39,7 @@ export function EditBar({ tab, count, listOpen, onList, onEdit }: Props) {
   }
 
   return (
-    <div className="my-bar my-editbar" role="toolbar" aria-label="배치 바꾸기">
+    <div className="my-editbar" role="toolbar" aria-label="배치 바꾸기">
       <input
         key={`name-${tab.id}`}
         className="my-name"
