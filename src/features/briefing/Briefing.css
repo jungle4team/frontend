@@ -412,6 +412,146 @@
 }
 
 /* 일정 */
+.br-month {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8rem;
+  margin-bottom: 0.35rem;
+}
+
+.br-month h3 {
+  min-width: 7.5rem;
+  text-align: center;
+}
+
+.br-month button {
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 0.4rem;
+  font-size: 1.1rem;
+}
+
+.br-month button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.br-month button:disabled {
+  color: var(--sel);
+}
+
+.br-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 1px;
+}
+
+.br-weekday {
+  padding: 0.2rem 0.3rem;
+  font-size: 0.75rem;
+}
+
+.br-grid .br-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0.15rem;
+  min-width: 0;
+  min-height: 4.6rem;
+  padding: 0.25rem;
+  border-top: 1px solid var(--line);
+  border-radius: 0.4rem;
+  text-align: left;
+}
+
+.br-cell:hover {
+  background: var(--hover);
+}
+
+.br-cell[aria-pressed='true'] {
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--sel);
+}
+
+.br-cell b {
+  align-self: flex-start;
+  min-width: 1.35rem;
+  border-radius: 0.7rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.35rem;
+  text-align: center;
+}
+
+.br-cell b.closed {
+  color: var(--up);
+}
+
+.br-cell[aria-current='date'] b {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.br-chip-event {
+  overflow: hidden;
+  padding: 0 0.3rem;
+  border-radius: 0.25rem;
+  background: var(--well);
+  font-size: 0.72rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.br-cell[aria-pressed='true'] .br-chip-event {
+  background: var(--panel);
+}
+
+.br-chip-event[data-mine] {
+  font-weight: 700;
+}
+
+.br-more {
+  font-size: 0.72rem;
+}
+
+.br-event-panel .br-day {
+  margin-top: 0.7rem;
+  margin-bottom: 0.2rem;
+}
+
+.br-day-none {
+  margin-top: 0.7rem;
+}
+
+/* 좁으면 칸에는 점만 찍고 이름은 아래 목록에서 본다 */
+@media (max-width: 40rem) {
+  .br-grid .br-cell {
+    align-items: center;
+    min-height: 2.8rem;
+  }
+
+  .br-cell b {
+    align-self: center;
+  }
+
+  .br-chip-event {
+    width: 0.4rem;
+    height: 0.4rem;
+    padding: 0;
+    background: var(--sub);
+    font-size: 0;
+  }
+
+  .br-cell[aria-pressed='true'] .br-chip-event {
+    background: var(--sub);
+  }
+
+  .br-more {
+    display: none;
+  }
+}
+
 .br-event {
   display: grid;
   grid-template-columns: 2.8rem minmax(0, 1fr) auto;
