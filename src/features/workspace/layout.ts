@@ -1,5 +1,7 @@
 // 내 탭 블록의 자리. 화면을 가로 48칸, 세로 24칸으로 나눠 x, y, w, h로 적는다. 넘치면 아래로 길어진다
 
+import type { Deco } from './deco'
+
 export const GX = 48
 export const GY = 24
 
@@ -7,7 +9,7 @@ type Size = readonly [width: number, height: number]
 type Info = {
   name: string
   about: string
-  group: '종목' | '브리핑' | '내 계좌'
+  group: '꾸미기' | '종목' | '브리핑' | '내 계좌'
   min: Size
   /** 처음 놓을 때의 크기 */
   size: Size
@@ -16,6 +18,8 @@ type Info = {
 }
 
 export const BLOCKS = {
+  txt: { name: '글', about: '제목과 메모. 크기, 색, 정렬', group: '꾸미기', min: [3, 1], size: [16, 2], many: true },
+  line: { name: '구분선', about: '가로·세로 선으로 나누기', group: '꾸미기', min: [1, 1], size: [24, 1], many: true },
   chart: { name: '차트', about: '봉 차트, 지표, 그리기', group: '종목', min: [14, 9], size: [24, 14], many: true },
   watch: { name: '관심 종목', about: '관심·보유·최근·순위', group: '종목', min: [6, 5], size: [10, 12] },
   book: { name: '호가', about: '팔려는 값과 사려는 값', group: '종목', min: [6, 7], size: [11, 12], many: true },
@@ -44,6 +48,8 @@ export type Item = Rect & {
   symbol?: string
   /** 차트의 봉 주기 */
   frame?: string
+  /** 글과 구분선의 내용과 모양 */
+  deco?: Deco
 }
 
 /** 차트나 호가가 지금 보는 종목을 따라간다 */

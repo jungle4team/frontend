@@ -1,4 +1,5 @@
 // 블록을 옮기고 크기를 바꿀 때의 자리 규칙. 화면과 상관없는 계산만 하고, 받은 배치는 고치지 않는다
+import { isDeco } from './deco'
 import { blockInfo, GX, GY, nextId, overlaps, pack, spot, type BlockType, type Item } from './layout'
 
 export type Edge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
@@ -13,7 +14,7 @@ const withAnd = (word: string) => word + ((word.charCodeAt(word.length - 1) - 0x
 
 // 다른 블록 위에 놓을 때: 좌우 가장자리는 반씩 나눠 나란히, 가운데는 자리 바꾸기, 위아래는 그 줄에 끼우기
 function dock(items: Item[], start: Item[], item: Item, origin: Item, isNew: boolean, gx: number, gy: number): string {
-  const under = start.find((other) => other.id !== item.id && gx >= other.x && gx < other.x + other.w && gy >= other.y && gy < other.y + other.h)
+  const under = start.find((other) => other.id !== item.id && other.type !== 'line' && gx >= other.x && gx < other.x + other.w && gy >= other.y && gy < other.y + other.h)
   if (!under) return ''
   const other = items.find((each) => each.id === under.id)!
   const u = (gx - under.x) / under.w
@@ -154,7 +155,9 @@ export function fill(start: Item[]): Item[] {
     }
     up.push(item)
   }
+  // 글과 선은 늘리지 않는다
   for (const item of inOrder()) {
+    if (isDeco(item.type)) continue
     while (item.x + item.w < GX) {
       item.w++
       if (hits(item, items)) {
@@ -174,6 +177,7 @@ export function fill(start: Item[]): Item[] {
   }
   const bottom = Math.max(GY, ...items.map((item) => item.y + item.h))
   for (const item of inOrder()) {
+    if (isDeco(item.type)) continue
     const end = item.y + item.h
     const below = items.filter((each) => each !== item && each.x < item.x + item.w && item.x < each.x + each.w && each.y >= end).map((each) => each.y)
     item.h += (below.length ? Math.min(...below) : bottom - end <= 12 ? bottom : end) - end
@@ -194,7 +198,7 @@ export function addBlock(items: Item[], type: BlockType, seen: Seen): { items: I
   const info = blockInfo(type)
   const has = items.some((item) => item.type === type)
   if (has && !info.many) return null
-  const symbol = has ? spare(items, type, seen) : undefined
+  const symbol = has && !isDeco(type) ? spare(items, type, seen) : undefined
   const added: Item = { id: nextId(items, type), type, ...spot(items, ...info.size), ...(symbol && { symbol }) }
   return { items: [...items, added], added }
 }
@@ -203,9 +207,22 @@ export function addBlock(items: Item[], type: BlockType, seen: Seen): { items: I
 export function copyBlock(items: Item[], id: string, seen: Seen): { items: Item[]; added: Item } | null {
   const source = items.find((item) => item.id === id)
   if (!source || !blockInfo(source.type).many) return null
-  const symbol = source.symbol ?? spare(items, source.type, seen)
+  const symbol = isDeco(source.type) ? undefined : (source.symbol ?? spare(items, source.type, seen))
   const added: Item = { ...source, id: nextId(items, source.type), ...spot(items, source.w, source.h), ...(symbol && { symbol }) }
   return { items: [...items, added], added }
+}
+
+/** 구분선의 방향을 바꾼다. 길이는 그대로 두되 너무 짧거나 길지 않게 */
+export function turnLine(start: Item[], id: string, dir: 'h' | 'v'): Item[] {
+  const items = clone(start)
+  const item = items.find((each) => each.id === id)!
+  if ((item.deco?.dir ?? 'h') === dir) return start
+  const long = Math.max(item.w, item.h)
+  item.w = dir === 'v' ? 1 : clamp(long, 12, GX)
+  item.h = dir === 'v' ? clamp(long, 6, GY) : 1
+  item.x = Math.min(item.x, GX - item.w)
+  item.deco = { ...item.deco, dir: dir === 'v' ? 'v' : undefined }
+  return pack(items, item)
 }
 
 export const removeBlock = (items: Item[], id: string) => items.filter((item) => item.id !== id)

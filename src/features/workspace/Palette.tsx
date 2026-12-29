@@ -11,7 +11,7 @@ type Props = {
 }
 
 const TYPES = Object.keys(BLOCKS) as BlockType[]
-const GROUPS = ['종목', '브리핑', '내 계좌'] as const
+const GROUPS = ['꾸미기', '종목', '브리핑', '내 계좌'] as const
 
 export function Palette({ items, open, onAdd, onRemove, onPress }: Props) {
   return (
