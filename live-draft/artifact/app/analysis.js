@@ -1,7 +1,7 @@
 // 내 계좌의 세부 탭인 성과 리포트, 포트폴리오 점검, 행동 로그(예전 '내 분석'). 세부 탭 줄도 여기서 그림. 계산과 기록은 history.js, 모양은 index.html의 '계좌 분석' 부분.
 // 사실만 보여 주고 매매 의견은 내지 않음. 비중 조정 칸은 data-agent="off-limits"라 사람이 누른 것만 받음
 import { sym, isUS } from '../src/market/index.js';
-import { S, A, M, cv, esc, won, pct, cls, signed, q, fx, setAccount, go, load, save, key, pageNow } from './core.js';
+import { S, A, M, cv, esc, won, pct, cls, signed, q, fx, setAccount, go, load, save, key, pageNow, TEAM } from './core.js';
 import { morph, showSym } from './layout.js';
 import { user, setUser } from './user.js';
 import { ready } from './account.js';
@@ -15,7 +15,7 @@ const picked = () => ({ who: st.who ?? 'hunter', calm: !!st.calm });
 H.setDemo(picked());
 const V = { sel: null, list: false, open: null, edit: null, comp: '종목', delta: {}, extra: [], filter: '전체', more: false, ask: false, strip: '', form: null };
 /* 내 계좌의 세부 탭과 그 옆의 한 줄 설명. 첫 칸(잔고·주문)은 account.js, 나머지 셋은 여기서 그림 */
-const SUBTABS = [['bal', '잔고·주문', ''], ['report', '성과 리포트', '지난 기간에 팔아서 얼마를 벌었는지'], ['port', '포트폴리오 점검', '지금 계좌의 구성과 위험, 산 이유가 아직 맞는지'], ['log', '행동 로그', '지금까지의 내 행동, 나는 어떻게 투자하는 사람인지']];
+const SUBTABS = TEAM ? [['bal', '잔고·주문', '']] : [['bal', '잔고·주문', ''], ['report', '성과 리포트', '지난 기간에 팔아서 얼마를 벌었는지'], ['port', '포트폴리오 점검', '지금 계좌의 구성과 위험, 산 이유가 아직 맞는지'], ['log', '행동 로그', '지금까지의 내 행동, 나는 어떻게 투자하는 사람인지']];
 const KINDS = [['week', '주간'], ['month', '월간'], ['quarter', '분기'], ['year', '연간']];
 
 const wons = v => signed(v) + '원';

@@ -29,6 +29,8 @@ const openDraft: Plugin = {
 // 공유 페이지에는 이 서버가 없어서 언제나 지어낸 값만 나옴
 // 음성과 주문하는 말만 로컬의 팀 AI 서버(FastAPI 8000)로 넘김 (2026-12-29). 서버를 켜지 않으면 정해 둔 규칙으로만 답함
 const AI = 'http://127.0.0.1:8000';
+// 팀 백엔드(Spring 8080). '시연' 칸에서 '팀 백엔드'를 고르면 로그인, 시세, 계좌, 주문을 여기로 보냄
+const BACKEND = 'http://127.0.0.1:8080';
 // 마이크를 켜면 OpenAI 요금이 나와서 이 컴퓨터에서만 열리게 함
 const here = (req: { socket: { remoteAddress?: string } }) => (['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '') ? undefined : false);
 
@@ -42,6 +44,10 @@ export default defineConfig({
     proxy: {
       '/__jay/voice': { target: AI, ws: true, changeOrigin: false, bypass: here },
       '/agent/': { target: AI, bypass: here },
+      '/api/': { target: BACKEND, bypass: here },
+      '/oauth2/': { target: BACKEND, bypass: here },
+      '/login/oauth2/': { target: BACKEND, bypass: here },
+      '/ws/market': { target: BACKEND, ws: true, changeOrigin: false, bypass: here },
     },
   },
 });

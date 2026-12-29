@@ -10,9 +10,10 @@ import { syncPages, LOCKED } from './mypage.js';
 import { syncAnalysis, recordView, openAnalysis } from './analysis.js';
 import { syncBriefing, openBriefing } from './briefing.js';
 import { syncHome } from './home.js';
-import { SYMS, known, setMaster } from '../src/market/index.js';
+import { SYMS, known, setMaster, useMaster } from '../src/market/index.js';
 import { venues } from '../src/market/venue.js';
-import { BANK, LINK, LOCAL, useFeed } from './real.js';
+import { BANK, LINK, LOCAL, TEAM, useFeed } from './real.js';
+import { logout } from './team.js';
 import { first } from './bank.js';
 import { forgetMemo } from './blocks.js';
 import { syncMine } from './extra.js';
@@ -47,7 +48,7 @@ function state() {
   const h = `<span>${o}${old ? ` ${old}` : ''}</span><span class="tip2" id="feedTip" role="tooltip"><b>${say2[0]}</b>${say2[1]}</span>`; if (t.innerHTML !== h) t.innerHTML = h; t.dataset.on = !old && ph === '장중'; t.dataset.bad = old ? s.word : '';
   if (!!old !== oldOn) { oldOn = !!old; $('#app').classList.toggle('old', oldOn); look(); redraw('order') } link(s, ph === '장중'); // 마지막 값을 지금 가격처럼 보이지 않게
   const on = S.linked, n = on ? box.filter(b => !b.read).length : 0, B = $('#inboxBtn b'); B.hidden = !n; B.textContent = n; $('#stopbar').hidden = !on || !A.now.stopped; 
-  const tag = $('#acctTag'), label = !on ? '연결 전' : REAL && !BANK.ready ? '계좌 없음' : ACCT === '실계좌' ? '실계좌' : ACCT === '예시' ? '예시 계좌' : ACCT === '시험용 가짜' ? '시험용 가짜 계좌' : '모의 계좌'; if (tag.textContent !== label) { tag.textContent = label; tag.classList.toggle('paper', !on || ACCT !== '실계좌'); tag.title = !on ? 'KIS API를 연결하기 전이에요' : REAL ? BANK.ready ? `한국투자증권 ${BANK.account}. 주문을 넣으면 진짜로 나가요` : BANK.why : '시안이라 실제 계좌에는 연결하지 않았고, 주문도 나가지 않아요' }
+  const tag = $('#acctTag'), label = !on ? '연결 전' : REAL && !BANK.ready ? '계좌 없음' : ACCT === '실계좌' ? '실계좌' : ACCT === '예시' ? '예시 계좌' : ACCT === '시험용 가짜' ? '시험용 가짜 계좌' : '모의 계좌'; if (tag.textContent !== label) { tag.textContent = label; tag.classList.toggle('paper', !on || ACCT !== '실계좌'); tag.title = !on ? 'KIS API를 연결하기 전이에요' : REAL ? BANK.ready ? `${TEAM ? '팀 백엔드로 연결한 내 계좌' : `한국투자증권 ${BANK.account}`}. 주문을 넣으면 진짜로 나가요` : BANK.why : '시안이라 실제 계좌에는 연결하지 않았고, 주문도 나가지 않아요' }
   const mock = REAL && (S.tab === 'briefing' || S.tab === 'account' && S.acct !== 'bal' || S.tab === 'my' && !!$('.block[data-b^=br],.block[data-b^=an]', cv)), M0 = $('#mockbar'); if (M0) M0.hidden = !mock
 }
 /* 시세가 끊기면 예약을 미루고 알려 줌. 다시 이어지면 조건을 새로 확인함 */
@@ -119,7 +120,7 @@ const askStop = () => {
 };
 
 /* ───────── 화면을 바꾸는 일 ───────── */
-let main = null; const follow = () => { const L = [...new Set([...S.list.KR, ...S.list.US, ...Object.keys(A.now.holdings), ...alerts.filter(a => a.sym !== '*').map(a => a.sym), ...A.now.orders.filter(o => o.state === '대기' || o.state === '예약' || o.state === '확인 중').map(o => o.code), ...S.recent, ...(pageNow() === 'home' ? SYMS.map(x => x.code) : []), ...(S.pair ? [S.pair.sym] : [])])]; M.feed.follow(S.sym, L, S.pair?.sym); main = S.sym }; // 홈의 표는 모든 종목의 값이 움직임
+let main = null; const follow = () => { const L = [...new Set([...S.list.KR, ...S.list.US, ...Object.keys(A.now.holdings), ...alerts.filter(a => a.sym !== '*').map(a => a.sym), ...A.now.orders.filter(o => o.state === '대기' || o.state === '예약' || o.state === '확인 중').map(o => o.code), ...S.recent, ...(pageNow() === 'home' ? SYMS.map(x => x.code) : []), ...(S.pair ? [S.pair.sym] : [])])]; M.feed.follow(S.sym, L, S.pair?.sym); M.feed.look?.(S.sym, S.venue); main = S.sym }; // 홈의 표는 모든 종목의 값이 움직임
 const RANGED = ['why', 'cmp', 'flow'];
 let asked = null;
 export async function setSym(c) {
@@ -143,11 +144,12 @@ function theme(mode = S.dark ? 'light' : 'dark') {
 }
 sysDark.addEventListener('change', () => { if (S.mode === 'system') theme('system') });
 /* 주소의 #account-report 처럼 내 계좌의 세부 탭도 주소에 남김. 예전 #analysis 주소는 성과 리포트로 보냄 */
-const fromHash = () => { const h = location.hash.slice(1), sub = /^account-(report|port|log)$/.exec(h)?.[1] ?? (h.startsWith('analysis') ? 'report' : h === 'account' ? 'bal' : null); if (sub) { S.acct = sub; return 'account' } return ['mypage', 'settings', 'briefing', 'my', 'stock'].find(t => h.startsWith(t)) ?? 'home' };
+const fromHash = () => { const h = location.hash.slice(1); if (TEAM && /^(briefing|account-|analysis)/.test(h)) return h[0] === 'b' ? 'home' : 'account'; const sub = /^account-(report|port|log)$/.exec(h)?.[1] ?? (h.startsWith('analysis') ? 'report' : h === 'account' ? 'bal' : null); if (sub) { S.acct = sub; return 'account' } return ['mypage', 'settings', 'briefing', 'my', 'stock'].find(t => h.startsWith(t)) ?? 'home' };
 const hashOf = t => '#' + (t === 'account' && S.acct !== 'bal' ? `account-${S.acct}` : t);
 const shutNote = t => say({ t: `${josa(LOCKED[t], '은')} KIS API를 연결하면 쓸 수 있어요.\n마이페이지에서 연결할 수 있어요.`, acts: [['tab', 'mypage', '연결하기']] });
 let from = 'home'; // 마이페이지와 설정에서 돌아갈 탭
 function goTab(t) {
+  if (TEAM && t === 'briefing') return say({ t: '브리핑은 아직 준비 중이에요.' });
   if (!S.linked && LOCKED[t]) { history.replaceState(null, '', hashOf(S.tab)); shutNote(t); return } // 연결 전에 잠긴 탭: 화면은 그대로 두고 노치로 알림
   if (t === S.tab) { if (location.hash !== hashOf(t)) { history.replaceState(null, '', hashOf(t)); apply() } return } // 내 계좌의 세부 탭처럼 탭은 같고 속만 바뀐 때
   const was = S.tab; if (was !== 'mypage' && was !== 'settings') from = was === 'stock' ? S.opener : was;
@@ -155,13 +157,13 @@ function goTab(t) {
   endEdit(); S.tab = t; S.big = null; history.replaceState(null, '', hashOf(t)); apply(); follow();
 }
 /* 내 계좌의 세부 탭을 엶 */
-function goAcct(v) { if (S.linked) S.acct = v; goTab('account') }
+function goAcct(v) { if (TEAM && v !== 'bal') return say({ t: '계좌 분석은 아직 준비 중이에요.' }); if (S.linked) S.acct = v; goTab('account') }
 const info = v => { S.info = v; redraw('info') }, levels = () => go.levels();
 /* 위 메뉴. 연결 전에는 내 계좌와 내 탭이 잠겨 있음 */
 const PAGE = { 홈: 'home', 브리핑: 'briefing', '내 계좌': 'account', '내 탭': 'my' };
 const page = t => PAGE[t] && goTab(PAGE[t]);
 Object.assign(go, { cur: v => DO.cur(v), bars, note, look: () => look(), follow: () => follow(), sym: setSym, pick, theme, tab: goTab, acct: goAcct, info, state,
-  venue: v => { if (S.venue === v) return; S.venue = v; look(true); redraw('book', 'trades'); syncPair(); syncCharts() } });
+  venue: v => { if (S.venue === v) return; S.venue = v; M.feed.look?.(S.sym, v); look(true); redraw('book', 'trades', 'order'); syncPair(); syncCharts() } });
 
 /* ───────── 누르기 ───────── */
 const DO = {
@@ -222,11 +224,11 @@ $('#ask')?.remove();
 /* ───────── 실시간: 들어온 변화를 모아서 화면이 새로 그려질 때 한 번만 반영 ───────── */
 let hit = new Set(), raf = 0, slow = 0, why0 = '';
 /* 가상 계좌가 바뀌었으면 저장하고, 무엇이 체결되거나 끝났는지 알림 */
-function settle(a) {
+function settle(a, quiet) { // quiet: 체결 알림이 따로 오는 팀 백엔드에서는 잔고만 바꿈
   if (a === A.now) return; const old = A.now, n = o => o.fills.reduce((s, f) => s + f.qty, 0); setAccount(paper.newDay(a));
   for (const o of a.orders) {
     const w = old.orders.find(x => x.id === o.id), who = `${sym(o.code).name} ${o.side === 'buy' ? '매수' : '매도'}`; if (!w || w === o) continue; const got = n(o) - n(w);
-    if (w.state === '예약' && o.state !== '예약' && o.state !== '만료') note('예약', `${sym(o.code).name} 예약 조건이 맞아서 주문했어요`, o.code);
+    if (quiet) continue; if (w.state === '예약' && o.state !== '예약' && o.state !== '만료') note('예약', `${sym(o.code).name} 예약 조건이 맞아서 주문했어요`, o.code);
     if (got) note('체결', `${who} ${o.left ? `${won(got)}주 체결, ${won(o.left)}주 ${o.state === '대기' ? '남음' : '취소'}` : `${won(o.qty)}주 체결`}`, o.code); else if (w.state !== o.state && o.state === '만료') note('주문 끝', `${who} ${won(o.left)}주. ${o.why}`, o.code);
   }
   levels(); refresh(['order', 'book']); drawAccount();
@@ -263,21 +265,22 @@ function stage(on) {
 go.stage = stage;
 
 /* ───────── 시작 ───────── */
-go.bank = settle;
+go.bank = a => settle(a, TEAM);
 /* 실제 시세를 쓸 때는 첫 화면에 필요한 것을 받은 다음에 그림. 예시 값이 잠깐 보였다가 바뀌지 않게 */
 async function connect() {
-  setMaster(await fetch('/local/market/symbols').then(r => { if (!r.ok) throw Error('종목 목록을 받지 못했어요.'); return r.json() })); venues.real = true;
-  const real = c => known(c) && !sym(c).demo; S.list = { KR: S.list.KR.filter(real), US: S.list.US.filter(real) }; S.recent = S.recent.filter(real); if (!real(S.sym)) S.sym = '005930';
-  const { KisFeed } = await import('../src/market/kis.js'), late = new Promise((_, no) => setTimeout(() => no(Error('한국투자증권의 답이 늦어지고 있어요.')), 20000));
-  M.feed = await Promise.race([KisFeed.start(S.sym, [...new Set([...S.list.KR, ...S.list.US])]), late]); await first();
+  if (TEAM && BANK.step === 'off') throw Error(BANK.why);
+  const T = TEAM && await import('../src/market/team.js'); if (T) useMaster(await T.master()); else setMaster(await fetch('/local/market/symbols').then(r => { if (!r.ok) throw Error('종목 목록을 받지 못했어요.'); return r.json() })); venues.real = true;
+  const real = c => known(c) && !sym(c).demo; S.list = { KR: S.list.KR.filter(real), US: S.list.US.filter(real) }; S.recent = S.recent.filter(real); if (!real(S.sym)) S.sym = S.list.KR[0] ?? '005930';
+  const { KisFeed, source } = await import('../src/market/kis.js'), late = new Promise((_, no) => setTimeout(() => no(Error(TEAM ? '백엔드의 답이 늦어지고 있어요.' : '한국투자증권의 답이 늦어지고 있어요.')), 20000));
+  M.feed = await Promise.race([KisFeed.start(S.sym, [...new Set([...S.list.KR, ...S.list.US])], T && (f => { f.team = new T.TeamLink(f); source.ask = T.sourceOf(f.team); f.look(S.sym, S.venue) })), late]); await first();
 }
 if (REAL) {
   const wait = document.createElement('div'); wait.className = 'boot'; wait.setAttribute('role', 'status'); cv.append(wait);
   for (let ok = false; !ok;) try { wait.innerHTML = '<div class="wait"><i></i><i></i><i></i><span>실제 시세와 계좌를 받는 중이에요</span></div>'; await connect(); ok = true } catch (e) {
-    wait.innerHTML = `<div class="ask"><p class="lead">실제 시세를 받지 못했어요</p><p class="det">${esc(e.message)}</p><div class="go2"><button data-boot="sample">예시로 보기</button><button class="main" style="--c:var(--ink)" data-boot="again">다시 시도</button></div></div>`;
-    if (await new Promise(r => { wait.onclick = e => { const b = e.target.closest('[data-boot]'); if (b) r(b.dataset.boot) } }) === 'sample') { useFeed('sample'); await new Promise(() => {}) }
+    wait.innerHTML = `<div class="ask"><p class="lead">${TEAM ? '팀 백엔드에 연결하지 못했어요' : '실제 시세를 받지 못했어요'}</p><p class="det">${esc(e.message)}</p><div class="go2"><button data-boot="${TEAM ? 'real' : 'sample'}">${TEAM ? '내 키로 직접 보기' : '예시로 보기'}</button><button class="main" style="--c:var(--ink)" data-boot="again">다시 시도</button></div></div>`;
+    if (await new Promise(r => { wait.onclick = e => { const b = e.target.closest('[data-boot]'); if (b) r(b.dataset.boot) } }) !== 'again') { useFeed(TEAM ? 'real' : 'sample'); await new Promise(() => {}) } if (TEAM) { location.reload(); await new Promise(() => {}) }
   }
-  wait.remove(); const bar = document.createElement('p'); bar.id = 'mockbar'; bar.hidden = true; bar.textContent = '브리핑과 계좌 분석에는 아직 지어낸 예시가 섞여 있어요'; cv.append(bar);
+  wait.remove(); const bar = document.createElement('p'); bar.id = 'mockbar'; bar.hidden = true; if (TEAM) { bar.remove(); $('#menu [data-tab="브리핑"]').hidden = true; $('#menu').style.setProperty('--n', 2) } bar.textContent = '브리핑과 계좌 분석에는 아직 지어낸 예시가 섞여 있어요'; if (!TEAM) cv.append(bar);
 }
 M.feed.onChange(wake); if (S.linked && !REAL) { setAccount(paper.sweep(A.now, c => M.feed.closedAt(c))); resume() }
 onUser(applyLink);
@@ -286,4 +289,5 @@ S.tab = fromHash(); const shut = !S.linked && LOCKED[S.tab] ? S.tab : null; if (
 addEventListener('hashchange', () => { const sub = S.acct, t = fromHash(); if (t === S.tab && t === 'account' && S.acct !== sub) apply(); else goTab(t) }); // 주소를 직접 고쳐 세부 탭만 바꾼 때도 다시 그림
 document.fonts?.ready.then(() => E.repaint());
 if (LOCAL && !REAL && !LINK.chosen && LINK.why) note('시세', `실제 시세를 받지 못해서 예시로 열었어요. ${LINK.why}`);
+go.logout = async () => { await logout(); location.reload() };
 Object.assign(window, { __app: { S, A, M, E, go, run, chart } }); // 확인할 때 쓰는 손잡이. 주문 함수는 넣지 않음

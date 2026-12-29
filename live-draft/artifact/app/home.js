@@ -4,7 +4,7 @@ import { SYMS, sym, search, isUS, sampleCompany } from '../src/market/index.js';
 import { rng } from '../src/market/sample.js';
 import { rsi } from '../src/chart/indicators.js';
 import * as B from '../src/market/brief.js';
-import { S, A, M, cv, esc, pct, cls, won, shares, fp, q, fx, md, daysOf, load, save, go, badges, moneyS, pageNow, REAL } from './core.js';
+import { S, A, M, cv, esc, pct, cls, won, shares, fp, q, fx, md, daysOf, load, save, go, badges, moneyS, pageNow, REAL, TEAM } from './core.js';
 import { morph, showSym, myTabs, homeTab, setHomeTab } from './layout.js';
 import { spark, pools } from './blocks.js';
 import { watch } from './slide.js';
@@ -84,6 +84,7 @@ const sectors = () => SECTORS.map(name => {
 /* 표에 보일 종목과 차례 */
 function picked() {
   if (V.q.trim()) return search(V.q).map(s => s.code);
+  if (TEAM) return []; // 순위와 조건검색은 백엔드에 아직 없음
   let L = SYMS.filter(real);
   if (V.region !== '전체') L = L.filter(s => (s.region === 'US') === (V.region === '해외'));
   if (V.hide) L = L.filter(s => !s.warn);
@@ -116,7 +117,7 @@ const head = () => `<h2>${seg('mode', ['순위', '조건검색'], V.mode, '보�
 const thead = () => `<tr><th class="c-n"></th><th class="c-name"${V.sort === 'name' ? ` aria-sort="${V.dir < 0 ? 'descending' : 'ascending'}"` : ''}><button data-h="sort" data-v="name">종목</button>${tx('region', ['전체', '국내', '해외'], V.region, '시장')}<button class="hm-hide" data-h="hide" aria-pressed="${V.hide}">투자위험 숨기기</button></th>${cols().map(k => `<th class="c-${k}"${V.sort === k ? ` aria-sort="${V.dir < 0 ? 'descending' : 'ascending'}"` : ''}><button data-h="sort" data-v="${k}">${COL[k][0]}</button></th>`).join('')}<th class="c-sp">30일</th></tr>`;
 function rows() {
   const L = cols();
-  if (!ORDER.length) return `<tr class="none"><td colspan="${L.length + 3}">${V.q ? '찾는 종목이 없어요' : '맞는 종목이 없어요'}</td></tr>`;
+  if (!ORDER.length) return `<tr class="none"><td colspan="${L.length + 3}">${V.q ? '찾는 종목이 없어요' : TEAM ? '순위와 조건검색은 아직 준비 중이에요.<br>위의 검색 칸에서 종목을 찾아 주세요.' : '맞는 종목이 없어요'}</td></tr>`;
   return ORDER.map((c, i) => { const s = sym(c), m = metrics(c); return `<tr data-code="${c}"><td class="c-n">${i + 1}</td><td class="c-name"><span class="hm-nm">${star(c)}<button data-act="sym" data-v="${c}"><b>${s.name}</b>${badge(c)}<small>${s.sector}${isUS(c) ? ', 미국' : ''}</small></button></span></td>${L.map(k => `<td class="c-${k}">${m.price ? COL[k][2](m, c) : '–'}</td>`).join('')}<td class="c-sp">${spark(c)}</td></tr>` }).join('');
 }
 function condBar() {
@@ -129,7 +130,7 @@ const stockRow = c => {
   return `<li><button data-act="sym" data-v="${c}"><span class="nm">${s.name}${badge(c)}<small class="sub">${h ? `${h.qty}주 <span class="${cls(g)}">${moneyS(c, g).replace('원', '')}</span>` : s.sector}</small></span>${spark(c)}<span class="pr">${x.price ? `${fp(c, x.price)}<small class="${cls(chg)}">${pct(chg)}</small>` : '–'}</span></button>${star(c)}</li>`;
 };
 const stockList = (L, none) => `<ul class="wl list">${L.map(stockRow).join('') || `<li class="none">${none}</li>`}</ul>`;
-const mine = () => `<h2>${tx('mine', ['관심', '보유'], V.mine, '내 종목 고르기')}</h2>${V.mine === '보유' ? stockList(pools(), S.linked ? '비어 있어요' : 'KIS API를 연결하면 보유 종목이 보여요') : stockList(watched(), '표의 ☆을 누르면 여기에 담겨요')}`;
+const mine = () => TEAM && V.mine !== '보유' && !watched().length ? `<h2>${tx('mine', ['관심', '보유'], V.mine, '내 종목 고르기')}</h2><p class="none">관심종목이 없어요. 종목을 검색해서 ☆을 눌러 넣어 주세요. 지금은 이 기기에만 저장돼요.</p>` : `<h2>${tx('mine', ['관심', '보유'], V.mine, '내 종목 고르기')}</h2>${V.mine === '보유' ? stockList(pools(), S.linked ? '비어 있어요' : 'KIS API를 연결하면 보유 종목이 보여요') : stockList(watched(), '표의 ☆을 누르면 여기에 담겨요')}`;
 const recent = () => `<h2><b>최근 본</b></h2>${stockList(S.recent, '종목을 열어 보면 여기에 쌓여요')}`;
 const sectorList = now => `<h2><b>뜨는 섹터</b><span class="meta">평균 등락률</span></h2><ul class="list hm-sec">${SECT.map(name => { const x = now.find(z => z.name === name); return `<li><button data-h="sector" data-v="${name}" aria-pressed="${V.sector === name}"><span>${name}</span><small>${x.up}/${x.n} 상승</small><small>${eok(x.value)}</small><b class="${cls(x.avg)}">${pct(x.avg)}</b></button></li>` }).join('')}</ul>`;
 function news() {
@@ -156,7 +157,7 @@ const indexes = () => [...M.feed.indexes(), ...(REAL ? [] : B.EXTRA_INDEXES)].ma
 let el = null, drawn = null;
 const cell = {};
 function build() {
-  el = document.createElement('div'); el.className = 'home-page'; el.hidden = true;
+  el = document.createElement('div'); el.className = `home-page${TEAM ? ' team' : ''}`; el.hidden = true;
   el.innerHTML = `<section class="pn hm-idx" data-hm="idx" aria-label="시장 지표"></section>
 <div class="hm-left"><section class="pn hm-mine" data-hm="mine" aria-label="내 종목"></section><section class="pn hm-recent" data-hm="recent" aria-label="최근 본 종목"></section></div>
 <section class="pn hm-rank" aria-label="종목 순위와 조건검색"><div class="hm-top"><div data-hm="head"></div><label class="hm-open" data-hm="open"></label><label class="find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/></svg><input type="search" data-h="q" placeholder="종목 이름이나 코드" aria-label="종목 찾기" autocomplete="off"></label></div><div class="hm-bar" data-hm="cond" hidden></div><div class="hm-scroll"><table class="hm-tb"><thead data-hm="th"></thead><tbody data-hm="rows"></tbody></table></div></section>

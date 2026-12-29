@@ -1,8 +1,8 @@
 // 모든 파일이 같이 쓰는 도우미와 상태
 import { SampleFeed, paper, sym, known, isUS, pctOf, WATCH_KR, WATCH_US } from '../src/market/index.js';
 import { linked } from './user.js';
-import { REAL, BANK, LOCAL } from './real.js';
-export { REAL, BANK };
+import { REAL, BANK, LOCAL, TEAM } from './real.js';
+export { REAL, BANK, TEAM };
 
 export const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const root = document.documentElement, cv = $('#cv');
@@ -60,21 +60,22 @@ export const HANDS = new Set(['order', 'acRsv', 'acOrd']);
 
 // 공유 페이지의 시세, 소식, 계좌는 모두 지어낸 값(SampleFeed). 이 컴퓨터에서 열면 실제 시세와 계좌를 씀(REAL, real.js).
 // 둘은 가격과 계좌가 달라서 계좌, 그림, 알림을 따로 저장함
-export const key = k => k + (REAL ? '-kis' : '');
+// 팀 백엔드는 로그인한 사람마다 따로 둠. 관심종목도 여기 들어 있어서 다른 사람과 섞이지 않음
+export const key = k => k + (TEAM ? `-team${BANK.userId ?? ''}` : REAL ? '-kis' : '');
 
-const st = load(key('draft4-look'), null) ?? load('draft4-look', {});
+const st = load(key('draft4-look'), null) ?? (TEAM ? { mode: load('draft4-look', {}).mode } : load('draft4-look', {}));
 export const LOOK = { frame: 'day', type: 'candle', ma: [5, 20, 60], on: ['ma', 'vol'], more: [], mine: [], sr: null, magnet: false, moves: true };
 /* 색상 모드: light, dark, system(컴퓨터 설정을 따라감) */
 export const sysDark = matchMedia('(prefers-color-scheme: dark)'), darkIn = mode => mode === 'system' ? sysDark.matches : mode === 'dark';
 export const S = {
-  tab: 'home', opener: 'home', mode: st.mode ?? 'light', dark: darkIn(st.mode), sym: sym(st.sym ?? '005930').code,
+  tab: 'home', opener: 'home', mode: st.mode ?? 'light', dark: darkIn(st.mode), sym: TEAM ? st.sym ?? st.list?.KR[0] ?? '005930' : sym(st.sym ?? '005930').code,
   linked: linked(), // KIS API를 연결했는지. 바뀌면 main.js의 applyLink가 화면을 맞춤
   on: new Set(st.on ?? ['acct', 'watch', 'book', 'why', 'flow', 'info', 'order']), big: null,
   my: null, edit: false, acct: 'bal', // acct: 내 계좌의 세부 탭. bal(잔고·주문), report, port, log
   venue: 'KRX', pair: null, // 보는 시장(KRX, NXT, 통합)과 두 종목 보기의 오른쪽 종목
   rg: null, ev: null, // 고른 구간 [처음 날, 마지막 날]과 그 구간의 이유
   rgOff: false, // 차트의 빈 곳을 눌러 구간 표시를 지웠는지. 옆 블록 내용은 그대로 둠
-  watch: { tab: '관심', region: 'ALL', q: '' }, list: st.list ?? { KR: WATCH_KR, US: WATCH_US }, recent: (st.recent ?? []).filter(known), // 예전에 남은 모르는 코드는 뺌 (그대로 두면 삼성전자로 보임)
+  watch: { tab: '관심', region: 'ALL', q: '' }, list: st.list ?? (TEAM ? { KR: [], US: [] } : { KR: WATCH_KR, US: WATCH_US }), recent: (st.recent ?? []).filter(c => TEAM || known(c)), // 예전에 남은 모르는 코드는 뺌 (그대로 두면 삼성전자로 보임)
   flow: '투자자', info: 'AI 분석', per: '연간', open: null, rank: '오름',
   look: { ...LOOK, ...st.look }, formulas: st.formulas ?? [], won: st.won ?? false,
 };

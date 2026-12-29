@@ -1,12 +1,14 @@
 // 내 탭에 놓는 다른 화면의 칸: 브리핑, 내 계좌, 계좌 분석. 내용과 누르기는 그 화면의 것을 그대로 쓰고, 여기서는 블록으로 잇기만 함
-import { S, cv, go } from './core.js';
+import { S, cv, go, TEAM } from './core.js';
 import { VIEW } from './blocks.js';
 import * as account from './account.js';
 import * as briefing from './briefing.js';
 import * as analysis from './analysis.js';
 
 Object.assign(VIEW, account.BLOCK, briefing.BLOCK, analysis.BLOCK);
-export const GROUPS = [['내 계좌', Object.keys(account.BLOCK)], ['계좌 분석', Object.keys(analysis.BLOCK)], ['브리핑', Object.keys(briefing.BLOCK)]];
+const soon = () => '<section class="pn"><p class="none">아직 준비 중이에요</p></section>'; // 팀 백엔드에 자료가 없는 블록. 지어낸 자료를 보이지 않음
+if (TEAM) for (const k of [...Object.keys(analysis.BLOCK), ...Object.keys(briefing.BLOCK), 'acRsv']) VIEW[k] = soon;
+export const GROUPS = [['내 계좌', Object.keys(account.BLOCK).filter(k => !TEAM || k !== 'acRsv')], ...(TEAM ? [] : [['계좌 분석', Object.keys(analysis.BLOCK)], ['브리핑', Object.keys(briefing.BLOCK)]])];
 const OWN = GROUPS.flatMap(g => g[1]);
 
 /* 블록 안의 누르기와 적기는 그 화면이 받던 대로 넘김. 내 계좌의 것은 main.js가 화면 전체에서 받음. 배치를 바꾸는 중에는 받지 않음 */

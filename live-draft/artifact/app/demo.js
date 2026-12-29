@@ -2,13 +2,14 @@
 import { paper, sym, isUS, snap } from '../src/market/index.js';
 import { S, A, M, $, q, p, go, josa, pct, span, signed, movesOf, setAccount } from './core.js';
 import { linkKis } from './user.js';
-import { LOCAL, REAL, BANK, useFeed } from './real.js';
+import { LOCAL, REAL, TEAM, BANK, useFeed } from './real.js';
 import { leave } from './onboard.js';
 import { say, hear } from './ai.js';
 import { drawAccount, ready } from './account.js';
 import { openAnalysis, demoState, demoSet, demoConsent, redrawAnalysis } from './analysis.js';
 import * as H from './history.js';
 
+const FEED = () => TEAM ? 'team' : REAL ? 'real' : 'sample';
 const box = $('#demo'), btn = $('#demoBtn');
 const nm = c => sym(c).name, kr = () => isUS(S.sym) ? '005930' : S.sym; // VI와 공시는 국내 종목으로 보여 줌
 const inApp = () => { if (S.tab === 'mypage' || S.tab === 'settings') go.tab('home') };
@@ -141,8 +142,8 @@ let sure = false, seen = ''; // sure: '처음부터 다시'를 한 번 눌렀는
 setInterval(() => { if (!box.hidden && seen !== JSON.stringify(now())) draw() }, 500); // 체결되거나 화면에서 직접 바꾼 개수도 따라감
 function draw() {
   if (box.hidden) return; const n = now(); seen = JSON.stringify(n); const y = box.scrollTop, f = document.activeElement?.closest('#demo') ? [document.activeElement.dataset.x, document.activeElement.dataset.v] : null;
-  const feed = LOCAL ? `<h3>시세와 계좌</h3>${chips('feed', [['real', '실제'], ['sample', '예시']], REAL ? 'real' : 'sample')}` : '';
-  if (REAL) { box.innerHTML = `<h2><b>시연 도구</b><span class="meta"></span><button data-x="close">닫기</button></h2>${feed}<p class="sub">${BANK.ready ? `지금은 한국투자증권의 실제 시세와 내 계좌(${BANK.account})예요. 주문을 넣으면 진짜로 나가요.` : `지금은 한국투자증권의 실제 시세예요. ${BANK.why}`}</p><p class="sub">급등락, 체결, 공시 같은 일을 만들어 보려면 예시로 바꿔 주세요.</p>`; return }
+  const feed = LOCAL ? `<h3>시세와 계좌</h3>${chips('feed', [['team', '팀 백엔드'], ['real', '내 키로 직접'], ['sample', '예시']], FEED())}` : '';
+  if (REAL) { box.innerHTML = `<h2><b>시연 도구</b><span class="meta"></span><button data-x="close">닫기</button></h2>${feed}<p class="sub">${BANK.ready ? `지금은 ${TEAM ? '팀 백엔드로 받는' : '한국투자증권의'} 실제 시세와 내 계좌(${BANK.account})예요. 주문을 넣으면 진짜로 나가요.` : TEAM ? `지금은 팀 백엔드에 연결돼 있어요. ${BANK.why}` : `지금은 한국투자증권의 실제 시세예요. ${BANK.why}`}</p><p class="sub">급등락, 체결, 공시 같은 일을 만들어 보려면 예시로 바꿔 주세요.</p>`; return }
   box.innerHTML = `<h2><b>시연 도구</b><span class="meta"></span><button data-x="close">닫기</button></h2><p class="sub">발표할 때만 써요. 실제 서비스에는 없어요. 시세, 잔고, 공시, 기사는 모두 지어낸 예시예요.</p>${feed}
 <h3>화면</h3>${chips('screen', Object.entries(SCREEN), S.linked ? 'on' : 'off')}
 <h3>장 상태</h3>${chips('market', Object.entries(MARKET), !S.linked ? '' : M.feed.play.cut ? 'cut' : M.feed.play.shut ? 'shut' : 'open')}
@@ -159,7 +160,7 @@ btn.addEventListener('click', () => openDemo());
 box.addEventListener('click', e => {
   const b = e.target.closest('[data-x]'); if (!b || b.disabled) return; const { x, v } = b.dataset; if (x !== 'reset') sure = false;
   if (x === 'close') { openDemo(false); btn.focus() }
-  else if (x === 'feed') { if ((v === 'real') !== REAL) useFeed(v) }
+  else if (x === 'feed') { if (v !== FEED()) useFeed(v) }
   else if (x === 'screen') { if (v === 'login' || v === 'join') { openDemo(false); leave(v === 'join' ? 'terms' : 'land') } else { linkKis(v === 'on'); inApp(); draw() } }
   else if (x === 'market') { if (!S.linked) linkKis(true); M.feed.pretend({ shut: v === 'shut', cut: v === 'cut' }); go.state(); go.redraw('order'); draw() }
   else if (x === 'less' || x === 'more') count(v, now()[v] + (x === 'more' ? 1 : -1));

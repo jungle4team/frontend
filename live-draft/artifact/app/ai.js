@@ -4,7 +4,7 @@
 import { findSyms, missedSym, search, sym, isUS, ratios, checks, paper, limitsOf } from '../src/market/index.js';
 import { EXAMPLES } from '../src/chart/extras.js';
 import { ranked } from './blocks.js';
-import { S, A, M, $, josa, similar, NAME, esc, won, pct, cls, signed, uk, big, fp, money, md, span, kst, q, p, load, save, go, movesOf, REAL, stat, worth, todayGain, dayOf, fx, times, moveNow, lastDays, buyers, ACCT, dayWord, STOCK, HANDS } from './core.js';
+import { S, A, M, $, josa, similar, NAME, esc, won, pct, cls, signed, uk, big, fp, money, md, span, kst, q, p, load, save, key as store0, go, movesOf, REAL, stat, worth, todayGain, dayOf, fx, times, moveNow, lastDays, buyers, ACCT, dayWord, STOCK, HANDS } from './core.js';
 import { act, INAME, TYPES, GROUPS, undo, drawingCount, chartNow, chartBack, histLen, fewText, maName } from './chart.js';
 import { isOn, arrange, myTabs, myOpen, myAdd, mySnap, lay, PRESETS, presetBlocks, MYMAX } from './layout.js';
 import { ready as acctReady, openOrders, whyMoved, worthTrend, realized, dividends } from './account.js';
@@ -13,9 +13,10 @@ import { kept } from './analysis.js';
 import { briefAsk } from './briefing.js';
 import { watch } from './slide.js';
 import { LOCAL, askServer, listen } from './voice.js';
-import { BUSY, confirming, orderByAI } from './order.js';
+import { TEAM } from './real.js';
+import { BUSY, confirming, orderByAI, orderByReference } from './order.js';
 
-const N = $('#notch'), KEY = 'draft4-chats', wave = '<i class="wv" aria-hidden="true"><b></b><b></b><b></b><b></b></i>', ic = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const N = $('#notch'), KEY = TEAM ? store0('draft4-chats') : 'draft4-chats', wave = '<i class="wv" aria-hidden="true"><b></b><b></b><b></b><b></b></i>', ic = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 N.innerHTML = `<div class="nbar">${wave}<button class="ntx" data-n="open">AI에게 말하기</button><button class="nundo" data-act="aiundo" hidden>되돌리기</button><button class="nend" data-n="micEnd" hidden>끝내기</button><span class="nact"><button data-n="close" aria-label="AI 접기">접기</button></span></div><aside class="nside" aria-label="지난 대화"><button class="nnew" data-n="new">새 대화</button><label class="nfind"><input data-n="find" placeholder="지난 대화에서 찾기" aria-label="지난 대화에서 찾기" autocomplete="off"></label><div class="nlist"></div><small class="nuse" title="오늘 AI를 쓴 횟수예요. 한도는 예시예요"></small></aside><div class="nmsg" role="status"><button data-n="open"><b></b><small></small></button><span></span></div><div class="nbody"></div><div class="nfoot"><div class="nqs"></div><form><input id="q" autocomplete="off" aria-label="AI에게 말하기" placeholder="차트나 화면에 대해 물어보세요"><button type="button" class="mic" data-n="mic" aria-label="음성으로 말하기">${ic('M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3')}</button><button class="send">보내기</button></form></div>`;
 const X = { tx: $('.ntx', N), msg: $('.nmsg', N), body: $('.nbody', N), qs: $('.nqs', N), form: $('form', N), inp: $('#q', N), list: $('.nlist', N), use: $('.nuse', N), find: $('[data-n=find]', N) };
 watch(X.qs);
@@ -27,7 +28,7 @@ const DEMO = [
   { id: 'd2', at: ago(1, 9, 41), sym: '000660', demo: 1, msgs: [{ me: 1, t: '하이닉스 이평선 20, 60으로 바꿔줘' }, { t: '이동평균선을 20일, 60일로 바꿨어요.' }] },
   { id: 'd3', at: ago(3, 10, 5), sym: '035420', demo: 1, msgs: [{ me: 1, t: '네이버 재무 보여줘' }, { t: '종목 정보의 재무를 열었어요. 연간과 분기를 바꿔 볼 수 있어요.' }] },
 ];
-let chats = load(KEY, null) ?? DEMO, cur = null, st = '', T = 0, find = '', unread = false, stay = false, seen = false;
+let chats = load(KEY, null) ?? (REAL ? [] : DEMO), cur = null, st = '', T = 0, find = '', unread = false, stay = false, seen = false;
 const store = () => save(KEY, chats.slice(0, 80)), talk = () => { if (!cur) { cur = { id: 'c' + Date.now().toString(36), at: Date.now(), sym: S.sym, msgs: [] }; chats.unshift(cur) } return cur };
 const when = t => { const a = new Date(t), b = new Date(), d = Math.round((new Date(b).setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5); return [d === 0 ? '오늘' : d === 1 ? '어제' : `${a.getMonth() + 1}월 ${a.getDate()}일`, `${String(a.getHours()).padStart(2, '0')}:${String(a.getMinutes()).padStart(2, '0')}`] };
 
@@ -105,10 +106,11 @@ function mic() {
   v.stop = listen({
     ready: () => put('듣고 있어요'), heard: put, start: () => { v.turn++; N.classList.add('busy') }, drop: () => { v.turn++; N.classList.remove('busy') },
     async command(m, text) {
-      const my = v.turn, live = () => V === v && my === v.turn, order = m.action?.type === 'open_order_review'; put(text);
+      const my = v.turn, live = () => V === v && my === v.turn, order = ['open_order_review', 'request_limit_reference'].includes(m.action?.type), bare = TEAM && !order && plainOrder(text); put(text);
       try {
         const ask = m.status !== 'success' && ORDER.test(text); // 주문하려는 말인데 빠진 것이 있어서 되묻는 답
-        if (confirming() && !ask && !order) { talk().msgs.push({ me: 1, t: text, at: Date.now() }); say({ t: BUSY, own: 1, stay: 1 }); return BUSY.replace('\n', ' ') } // 확인하던 주문을 두고 화면을 바꾸지 않음
+        if (confirming() && !ask && !order && !bare) { talk().msgs.push({ me: 1, t: text, at: Date.now() }); say({ t: BUSY, own: 1, stay: 1 }); return BUSY.replace('\n', ' ') } // 확인하던 주문을 두고 화면을 바꾸지 않음
+        if (bare) { talk().msgs.push({ me: 1, t: text, at: Date.now() }); const r = await noPrice(bare, text, live); if (!r) return null; say(r); return r.t.replaceAll('\n', ' ') }
         if (!order && !ask) { const r = await run(text); return live() ? (r.fail && m.answer && m.status !== 'success' ? m.answer : r.t).replaceAll('\n', ' ') : null }
         talk().msgs.push({ me: 1, t: text, at: Date.now() }); const r = order ? await openOrder(m, text, live) : { t: m.answer, stay: 1 }; if (!r) return null; say(r); return r.t.replaceAll('\n', ' ');
       } finally { if (live()) { N.classList.remove('busy'); put('듣고 있어요') } }
@@ -118,7 +120,25 @@ function mic() {
 }
 const notFound = w => ({ t: `${josa(w, '을')} 찾지 못했어요.\n종목 이름이나 여섯 자리 코드로 다시 말해 주세요.`, own: 1, fail: 1, stay: 1 });
 /* AI 서버가 읽은 주문 조건으로 확인 단계를 엶. 그사이 새로 말했으면(live가 거짓) 아무것도 하지 않음 */
+/* 가격 없이 말한 가장 단순한 주문: "(종목) 1주 사 줘". 문장 전체가 이 모양일 때만 읽고, 부정하거나 다른 말이 섞이면 읽지 않음 */
+const COUNT = { 한: 1, 하나: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10 };
+function plainOrder(t) {
+  const m = /^\s*(.*?)\s*(\d{1,5}|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*주(?:를|만)?\s*(사|매수|매입|팔|매도)\s*(?:아|해)?\s*(?:줘|주세요|줄래|줄래요)\s*[.!?]?\s*$/.exec(t); if (!m) return null;
+  const name = m[1].replace(/\s*(을|를|은|는|이|가)$/, '').trim(), L = findSyms(name), lost = missedSym(name), side = /사|매수|매입/.test(m[3]) ? 'buy' : 'sell', qty = +m[2] || COUNT[m[2]];
+  if (name && (lost || L.length !== 1)) return { lost: lost || name }; return { code: L[0] ?? null, side, qty, venue: null };
+}
+/* 종목을 말하지 않았으면 보고 있는 차트의 종목. 차트가 없으면 되물음 */
+async function noPrice(z, text, live) {
+  if (z.lost) return notFound(z.lost); if (!S.linked) return { ...needKis(), own: 1 }; const code = z.code ?? (S.tab === 'stock' && !S.pair ? S.sym : null); if (!code) return { t: '어느 종목인지 함께 말해 주세요.', own: 1, stay: 1 };
+  const no = await orderByReference({ ...z, code }, text, live), w = `${sym(code).name} ${won(z.qty)}주 ${z.side === 'buy' ? '매수' : '매도'}`;
+  return no === null ? null : no ? { t: no, own: 1, stay: 1 } : { t: `${josa(w, '을')} 지금 호가로 채웠어요.\n가격과 금액을 확인한 뒤 직접 눌러 주세요.`, note: '주문은 아직 나가지 않았어요.', own: 1 };
+}
 async function openOrder(m, text, live = () => true) {
+  if (m.action?.type === 'request_limit_reference') { // AI와 약속한 이벤트(backend docs/voice-limit-reference.md)
+    const p = m.action.params ?? {}; if (!TEAM || m.status !== 'success' || !/^(BUY|SELL)$/.test(p.side) || !(Number.isSafeInteger(p.quantity) && p.quantity > 0) || (p.venue != null && !/^(KRX|NXT)$/.test(p.venue))) return { t: '주문 조건을 읽지 못해 주문을 열지 않았어요.', own: 1, fail: 1 };
+    if (p.symbol_source === 'EXPLICIT' ? sym(p.symbol).code !== p.symbol || sym(p.symbol).lost : p.symbol_source !== 'CURRENT_CHART') return { t: '종목을 확인하지 못했어요. 종목 이름을 다시 말해 주세요.', own: 1, fail: 1, stay: 1 };
+    return noPrice({ code: p.symbol_source === 'EXPLICIT' ? p.symbol : null, side: p.side === 'BUY' ? 'buy' : 'sell', qty: p.quantity, venue: p.venue ?? null }, text, live);
+  }
   const p = m.action?.params ?? {}, ok = m.status === 'success' && /^(BUY|SELL)$/.test(p.side) && Number.isSafeInteger(p.quantity) && p.quantity > 0; if (!ok) return { t: '주문 조건을 읽지 못해 주문을 열지 않았어요.', own: 1, fail: 1 };
   if (p.order_type !== 'LIMIT' || !(Number.isSafeInteger(p.limit_price) && p.limit_price > 1)) return { t: '말로 하는 주문은 지정가만 돼요. 한 주에 얼마인지 함께 말해 주세요.', own: 1, stay: 1 };
   /* 말한 종목과 AI가 읽은 종목이 다르면 열지 않음. 종목을 말하지 않았으면("한 주 사 줘") AI가 앞 대화에서 고른 것을 씀 */
@@ -203,6 +223,7 @@ const PEOPLE = [[/젠슨/, '젠슨 황', 'NVDA'], [/머스크|일론/, '일론 �
 const SECTOR = { 배터리: '2차전지', 은행: '금융' };
 const see = (v, label) => [['ana', v, label]];
 async function analysisAsk(t, L) {
+  if (TEAM) return null; // 계좌 분석은 백엔드에 아직 없음
   const s = t.match(/(반도체|2차전지|배터리|인터넷|자동차|금융|은행|바이오|통신|방산|조선|원전|필수소비재|유틸리티|코스피|지수|시장|환율|달러).{0,8}?(\d+(?:\.\d+)?) ?(?:%|퍼센트|퍼|프로).{0,6}?(빠|내|떨|하락|오르|올|상승)/);
   if (s && /면/.test(t) && !L.length && !/사 ?줘|팔아|주문|매수|매도/.test(t) && (!/알려 ?줘|알림|지켜/.test(t) || /어떻게|얼마나|영향/.test(t))) {
     need(); await acctReady();
@@ -299,8 +320,8 @@ export function run(t, free) { // free: 시연은 쓴 횟수에 넣지 않고, �
 }
 /* 글로 적은 주문. AI 서버가 있으면 거기서 조건을 읽음. 없거나 주문하는 말이 아니면 null이고, 정해 둔 규칙이 답함 */
 async function orderTalk(t) {
-  if (!S.linked || !WISH.test(t)) return null; const m = await askServer(t, talk().id); if (!m || m.status === 'error') return null;
-  return m.action?.type === 'open_order_review' ? openOrder(m, t) : m.status === 'needs_clarification' ? { t: m.answer, own: 1, stay: 1 } : null;
+  if (!S.linked || !WISH.test(t)) return null; const bare = TEAM && plainOrder(t); if (bare) return noPrice(bare, t, () => true); const m = await askServer(t, talk().id); if (!m || m.status === 'error') return null;
+  return ['open_order_review', 'request_limit_reference'].includes(m.action?.type) ? openOrder(m, t) : m.status === 'needs_clarification' ? { t: m.answer, own: 1, stay: 1 } : null;
 }
 export const talkSoon = m => { say(m); undoBar() };
 go.showDraft = a => talkSoon(card(a));

@@ -2,7 +2,7 @@
 // 총자산 흐름, 움직인 이유, 확정 손익, 배당은 화면에 늘어놓지 않고 AI 노치가 물으면 답함 (아래쪽에서 내보내는 것)
 // 주문을 바꾸는 칸과 단추에는 data-agent="off-limits"를 붙여서 사람이 직접 누른 것만 받음 (main.js의 guard)
 import { paper, sym, isUS } from '../src/market/index.js';
-import { S, A, M, cv, esc, won, pct, cls, signed, uk, fp, q, p, fx, worth, setAccount, go, times, ACCT, REAL, DAY, daysOf, movesOf, ms, md, josa, load, pageNow } from './core.js';
+import { S, A, M, cv, esc, won, pct, cls, signed, uk, fp, q, p, fx, worth, setAccount, go, times, ACCT, REAL, TEAM, DAY, daysOf, movesOf, ms, md, josa, load, pageNow } from './core.js';
 import { morph, isOn, toggle, showSym } from './layout.js';
 import { cancelOrders, form } from './order.js';
 
@@ -29,8 +29,8 @@ function sum() {
   return `<div class="kpis"><div class="total"><span class="sub">총자산</span><b>${won(worth())}원</b><small class="sub">${ACCT}, 주식과 현금</small></div>`
     + item('평가 손익', wons(gain), cost ? pct(gain / cost * 100) : '–', cls(gain))
     + item('평가 금액', won(value) + '원', `${R.length}종목`)
-    + item('원화 주문 가능', won(paper.freeCash(a, '005930')) + '원', `예수금 ${won(a.cash)}원`)
-    + item('달러 예수금', usd(a.usd), `약 ${won(a.usd * fx())}원, 1달러 ${won(fx())}원`)
+    + (TEAM ? item('예수금', won(a.cash) + '원', '이틀 뒤 정산까지 반영') : item('원화 주문 가능', won(paper.freeCash(a, '005930')) + '원', `예수금 ${won(a.cash)}원`)
+    + item('달러 예수금', usd(a.usd), `약 ${won(a.usd * fx())}원, 1달러 ${won(fx())}원`))
     + '</div>';
 }
 
@@ -84,7 +84,7 @@ function ord() {
   const a = A.now, today = paper.today(), from = ago(PERIOD[V.period]);
   const T = a.orders.filter(o => o.day >= from && o.day <= today && !reserved(o)), L = T.filter(KIND[V.kind]).sort((x, y) => (y.day + y.time).localeCompare(x.day + x.time));
   return head('주문 내역', `<select data-a="period" aria-label="기간">${Object.keys(PERIOD).map(x => `<option${x === V.period ? ' selected' : ''}>${x}</option>`).join('')}</select>`)
-    + `<p class="lim sub">오늘 주문 ${paper.usedCount(a)} / ${a.limits.count}번, 손실 한도 ${won(Math.max(0, a.limits.loss - a.loss))}원 남음. 한도에 닿아도 가진 주식은 팔 수 있어요.</p>`
+    + (TEAM ? '' : `<p class="lim sub">오늘 주문 ${paper.usedCount(a)} / ${a.limits.count}번, 손실 한도 ${won(Math.max(0, a.limits.loss - a.loss))}원 남음. 한도에 닿아도 가진 주식은 팔 수 있어요.</p>`)
     + `<div class="acct-row"><span class="tx" role="group" aria-label="주문 상태">${Object.keys(KIND).map(k => `<button data-a="kind" data-v="${k}" aria-pressed="${k === V.kind}">${k} ${T.filter(KIND[k]).length}</button>`).join('')}</span><span class="said" role="status">${V.at === 'ord' ? V.msg : ''}</span></div>`
     + (L.length ? `<div class="list"><table class="tb ot"><tr><th>${V.period === '오늘' ? '시각' : '날짜'}</th><th>종목</th><th>수량, 가격</th><th>상태</th><th>경로</th></tr>${L.map(orderRow).join('')}</table></div>`
       : `<div class="void">${V.kind !== '전체' ? '해당하는 주문이 없어요.' : V.period === '오늘' ? '오늘 낸 주문이 없어요.' : '이 기간에 낸 주문이 없어요.'}</div>`);
@@ -96,14 +96,14 @@ function draft() {
 }
 
 /* ───────── 화면 ───────── */
-const PANELS = [['sum', '요약'], ['draft', '주문 초안', true], ['hold', '보유 종목'], ['rsv', '예약 주문', true], ['ord', '주문 내역', true]];
+const PANELS = [['sum', '요약'], ['draft', '주문 초안', true], ['hold', '보유 종목'], ['rsv', '예약 주문', true], ['ord', '주문 내역', true]].filter(x => !TEAM || x[0] !== 'rsv'); // 예약 주문은 백엔드에 아직 없음
 const DRAW = { sum, draft, hold, rsv, ord };
 /* 내 탭의 블록. 내 계좌 화면의 칸과 같은 내용이고, 정렬과 기간처럼 고른 값도 함께 씀 */
 const OWN = { acSum: 'sum', acHold: 'hold', acRsv: 'rsv', acOrd: 'ord' };
 export const BLOCK = Object.fromEntries(Object.entries(OWN).map(([k, p]) => [k, () => `<section class="pn" data-p="${p}">${DRAW[p]()}</section>`]));
 let el = null; const cell = {};
 function build() {
-  el = document.createElement('div'); el.className = 'acct-page'; el.hidden = true;
+  el = document.createElement('div'); el.className = `acct-page${TEAM ? ' team' : ''}`; el.hidden = true;
   el.innerHTML = PANELS.map(([k, label, off]) => `<section class="pn" data-p="${k}" aria-label="${label}"${off ? ' data-agent="off-limits"' : ''}></section>`).join('');
   cv.append(el); for (const [k] of PANELS) cell[k] = el.querySelector(`[data-p=${k}]`);
 }

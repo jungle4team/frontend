@@ -56,12 +56,38 @@ export function setMaster(v) {
 }
 const US_EX = { NAS: 'NASDAQ', NYS: 'NYSE', AMS: 'AMEX' };
 const GEAR = /레버리지|인버스|2X|곱버스/i;
+// 팀 백엔드를 쓸 때는 백엔드의 종목 마스터(GET /api/stocks)만 씀. 위에 적어 둔 예시 종목은 모두 잊고, 줄여 부르는 이름만 마스터에 있는 종목에 붙임
+let strict = false;
+const VAGUE = new Set(['삼성', '레버리지', '국민은행']); // 여러 회사를 뜻할 수 있는 말
+const NICK = new Map(SYMS.filter((s) => !s.demo).map((s) => [s.code, s.alias.filter((a) => !VAGUE.has(a) && a !== s.name.toLowerCase().replace(/\s/g, ''))]));
+export function useMaster(rows) {
+  strict = true;
+  SYMS.splice(0);
+  map.clear();
+  BASE.clear();
+  sectors = Object.fromEntries(rows.filter((r) => r.sector).map((r) => [r.sector.code, r.sector.name]));
+  lines = new Map(rows.map((r) => [r.symbol, [r.symbol, r.name, r.market === 'KOSDAQ' ? '코스닥' : '코스피', { ETF: 'EF', REIT: 'RT', OTHER: 'FS' }[r.stockType] ?? 'ST', r.sector?.code ?? '']]));
+}
+// 마스터에 없는 코드. 다른 종목으로 바꿔 보여 주지 않음
+const lost = (code) => ({ code, name: code, base: 0, shares: 0, region: 'KR', board: '', sector: '기타', about: '', alias: [], lost: true });
+// 두 글자 이름(기아, 농심)은 낱말로 따로 있을 때만. 흔한 말과 같은 이름은 빼 둠
+const COMMON = new Set(['대상', '미래', '선진', '진도', '한국', '대한', '세기', '동방', '화신', '국보', '보해', '하이']);
+const spoken = (text) => {
+  const t = plain(text), out = [];
+  for (const [code, a] of NICK) if (lines.has(code)) for (const x of a) if (t.includes(x)) out.push([x, code]);
+  for (const [code, name, , group] of lines.values()) {
+    const a = name.toLowerCase().replace(/\s/g, '');
+    if (t.includes(code.toLowerCase())) out.push([code.toLowerCase(), code]);
+    if (a.length > (group === 'EF' ? 4 : 2) ? t.includes(a) : group === 'ST' && a.length === 2 && !COMMON.has(a) && new RegExp(`(^|\\s)${a}(은|는|이|가|을|를|도|의|랑|와|과)?(\\s|$)`).test(text)) out.push([a, code]);
+  }
+  return out;
+};
 const fromLine = ([code, name, board, group, sector, shares = 0]) => {
   const us = board in US_EX;
   const etf = group === 'EF';
   return {
     code, name, base: 0, shares, region: us ? 'US' : 'KR', board: us ? US_EX[board] : etf ? `${board} ETF` : board, sector: etf ? 'ETF' : us ? '미국 주식' : sectors[sector] ?? '기타', sectorCode: sector || undefined, ...(us && { ex: board }),
-    about: '', alias: [name.toLowerCase().replace(/\s/g, '')], ...(etf && GEAR.test(name) && { noBuy: NOBUY }),
+    about: '', alias: [name.toLowerCase().replace(/\s/g, ''), ...(strict ? NICK.get(code) ?? [] : [])], ...(etf && GEAR.test(name) && { noBuy: NOBUY }),
   };
 };
 export const known = (code) => map.has(code) || lines.has(code);
@@ -69,7 +95,7 @@ export function sym(code) {
   const s = map.get(code);
   if (s) return s;
   const x = lines.get(code);
-  if (!x) return map.get('005930');
+  if (!x) return strict ? lost(code) : map.get('005930');
   const v = fromLine(x);
   map.set(code, v);
   return v;
@@ -99,13 +125,13 @@ export function missedSym(text) {
   let t = plain(text);
   for (const c of findSyms(text)) for (const a of [sym(c).name.toLowerCase().replace(/\s/g, ''), ...sym(c).alias]) if (!OTHER[a]?.test(t)) t = t.replaceAll(a, '|');
   for (const re of Object.values(OTHER)) { const m = re.exec(t); if (m) return m[0]; }
-  return '';
+  return (strict && /삼성|현대|한화|롯데|두산|포스코/.exec(t)?.[0]) || ''; // 회사 묶음 이름만 말하면 어느 회사인지 되물음
 }
 export function findSyms(text) {
   let t = plain(text);
   const out = [];
-  const names = SYMS.flatMap((s) => [...s.alias, s.code.toLowerCase()].map((a) => [a, s.code]));
-  for (const [code, name, , group] of lines.values()) if (group === 'ST' && /^\d/.test(code) && !BASE.has(code) && name.length > 2) { const a = name.toLowerCase().replace(/\s/g, ''); if (t.includes(a)) names.push([a, code]); }
+  const names = strict ? spoken(text) : SYMS.flatMap((s) => [...s.alias, s.code.toLowerCase()].map((a) => [a, s.code]));
+  if (!strict) for (const [code, name, , group] of lines.values()) if (group === 'ST' && /^\d/.test(code) && !BASE.has(code) && name.length > 2) { const a = name.toLowerCase().replace(/\s/g, ''); if (t.includes(a)) names.push([a, code]); }
   for (const [a, code] of names.sort((x, y) => y[0].length - x[0].length))
     if (t.includes(a) && !OTHER[a]?.test(t)) {
       if (!out.includes(code)) out.push(code);
@@ -118,7 +144,7 @@ export const search = (q) => {
   if (!t) return [];
   const mine = SYMS.filter((s) => !(lines.size && s.demo) && (s.code.toLowerCase().startsWith(t) || s.alias.some((a) => a.includes(t))));
   const rest = [];
-  for (const x of lines.values()) if (!mine.some((s) => s.code === x[0]) && (x[0].toLowerCase().startsWith(t) || x[1].toLowerCase().replace(/\s/g, '').includes(t))) rest.push(x);
+  for (const x of lines.values()) if (!mine.some((s) => s.code === x[0]) && (x[0].toLowerCase().startsWith(t) || x[1].toLowerCase().replace(/\s/g, '').includes(t) || (strict && NICK.get(x[0])?.some((a) => a.includes(t))))) rest.push(x);
   const rank = (name, code, group = 'ST') => (name === t || code.toLowerCase() === t ? 0 : name.startsWith(t) ? 1 : 2) + (group === 'ST' ? 0 : 3);
   return [...mine.map((s) => [rank(s.alias[0], s.code) - 0.5, s.code]), ...rest.map((x) => [rank(x[1].toLowerCase().replace(/\s/g, ''), x[0], x[3]) + x[1].length / 100, x[0]])].sort((a, b) => a[0] - b[0]).slice(0, 40).map((x) => sym(x[1]));
 };

@@ -2,7 +2,8 @@
 // 연결과 저장은 사람이 직접 해야 해서 화면 전체에 data-agent="off-limits"를 붙임
 import { S, $, cv, esc, md, kst, go, won, REAL, BANK } from './core.js';
 import { setup } from './bank.js';
-import { LOCAL, LINK, useFeed } from './real.js';
+import { LOCAL, LINK, TEAM, useFeed } from './real.js';
+import * as team from './team.js';
 import { morph } from './layout.js';
 import { user, setUser, linkKis, GOOGLE } from './user.js';
 
@@ -23,14 +24,14 @@ const VIEW = {
     const { kis, tg } = user;
     return `<h1>마이페이지</h1>
 <section class="pn" aria-label="내 정보">
-${row('이름', `<input data-m="nick" maxlength="12" autocomplete="off" value="${esc(user.nick ?? '')}">`, 'label')}
-${row('로그인한 Google 계정', `<p>${esc(user.google ?? GOOGLE)}</p>`)}
-${row('알림 받을 이메일', `<input data-m="mail" type="email" autocomplete="off" value="${esc(user.mail ?? user.google ?? GOOGLE)}">`, 'label')}
+${row('이름', TEAM ? `<p>${esc(BANK.nick || '투자자')}</p>` : `<input data-m="nick" maxlength="12" autocomplete="off" value="${esc(user.nick ?? '')}">`, 'label')}
+${TEAM ? '' : row('로그인한 Google 계정', `<p>${esc(user.google ?? GOOGLE)}</p>`)}
+${TEAM ? '' : row('알림 받을 이메일', `<input data-m="mail" type="email" autocomplete="off" value="${esc(user.mail ?? user.google ?? GOOGLE)}">`, 'label')}
 <p class="me-note" role="status">${msg}</p>
 </section>
 <section class="pn" aria-label="KIS API 연결">${head('KIS API 연결', REAL ? BANK.ready : kis)}
 ${LOCAL && !REAL ? `<p class="sub">지금은 예시로 보고 있어요.${LINK.why ? ` ${esc(LINK.why)}` : ''}</p><button class="me-main" data-m="real">실제 시세와 내 계좌 쓰기</button>` : ''}
-${REAL && !BANK.ready ? `<p class="sub">실제 시세는 받고 있어요. 계좌번호를 넣으면 내 잔고와 주문까지 쓸 수 있어요.</p>
+${TEAM ? teamCard() : REAL && !BANK.ready ? `<p class="sub">실제 시세는 받고 있어요. 계좌번호를 넣으면 내 잔고와 주문까지 쓸 수 있어요.</p>
 ${row('계좌번호', `<input id="me-acct" inputmode="numeric" autocomplete="off" maxlength="13" placeholder="12345678-01">`, 'label')}
 <p class="me-note" role="status">${acct ? esc(acct) : '이 컴퓨터의 .env 파일에만 저장하고, 한국투자증권 말고는 어디에도 보내지 않아요.'}</p>
 <button class="me-main" data-m="acct"${busy ? ' disabled' : ''}>${busy ? '확인하는 중…' : '계좌 연결하기'}</button>` : REAL ? `<p>계좌 ${BANK.account}에 연결했어요.</p><p class="sub">${BANK.order ? `한 건에 ${won(BANK.max)}원, 하루에 ${won(BANK.dayMax)}원까지 살 수 있어요. 한도는 이 컴퓨터의 .env 파일에서 바꿔요.` : esc(BANK.why)}</p>` : kis ? `<p>계좌 ${esc(kis.account)}, ${esc(kis.at)}에 연결했어요.</p><p class="sub">오늘 시세, 주문, 내 계좌, 내 탭을 쓸 수 있어요.</p><button class="me-sub" data-m="unlink">연결 끊기</button>`
@@ -41,16 +42,27 @@ ${row('계좌번호', fixed('00000000-01'), 'label')}
 <p class="me-note">시안이라 실제 키는 받지 않아요. 예시 값이 채워져 있어요.</p>
 <button class="me-main" data-m="link">연결하기</button>`}
 </section>
-<section class="pn" aria-label="텔레그램 연결">${head('텔레그램 연결', tg)}
+${TEAM ? '' : `<section class="pn" aria-label="텔레그램 연결">${head('텔레그램 연결', tg)}
 ${tg ? `<p class="sub">${esc(tg.at)}에 연결했어요. 체결과 알림을 텔레그램으로도 받아요.</p><button class="me-sub" data-m="tgoff">연결 끊기</button>`
       : code ? `<p class="sub">텔레그램 봇에게 이 코드를 보내 주세요.</p><p class="me-code">${code}</p><button class="me-main" data-m="tgdone">보냈어요</button><p class="me-note">시안이라 텔레그램에는 연결하지 않아요.</p>`
         : '<p class="sub">체결과 알림을 텔레그램으로도 받아요.</p><button class="me-main" data-m="tgcode">연결 코드 받기</button>'}
-</section>`;
+</section>`}`;
   },
   settings: () => `<h1>설정</h1><section class="pn"><h3 id="me-mode">색상 모드</h3><div class="me-modes" role="radiogroup" aria-labelledby="me-mode">${MODES.map(([v, name, pic]) => `<label><input type="radio" name="mode" data-m="mode" value="${v}"${S.mode === v ? ' checked' : ''}><span class="me-art">${pic}</span><span>${name}</span></label>`).join('')}</div></section>`,
 };
 
 let acct = '', busy = false; // 계좌번호를 넣은 결과와 확인 중인지
+/* 팀 백엔드의 다음 할 일: 로그인, 가입, 계좌 연결 */
+const teamCard = () => {
+  const note = (t = '') => `<p class="me-note" role="status">${esc(acct || t)}</p>`, go2 = (m, t) => `<button class="me-main" data-m="${m}"${busy ? ' disabled' : ''}>${busy ? '확인하는 중…' : t}</button>`;
+  if (BANK.step === 'link') return `<p class="sub">본인 한국투자증권 실전계좌를 연결해요.</p>${FIELDS.map(([k, t, secret]) => row(t, `<input data-acc="${k}" ${secret ? 'type="password"' : ''} autocomplete="off" maxlength="200">`, 'label')).join('')}${note('백엔드에만 보내고, 백엔드가 암호화해서 저장해요. 이 브라우저에는 남기지 않아요.')}${go2('tlink', '계좌 연결하기')}`;
+  return BANK.ready ? `<p>팀 백엔드로 내 계좌를 연결했어요.</p><p class="sub">${BANK.order ? '주문 한도와 종목은 백엔드의 오늘 권한을 따라요.' : esc(BANK.why)}</p>` : `<p class="sub">${esc(BANK.why)}</p>`;
+};
+const FIELDS = [['appKey', '앱키'], ['appSecret', '앱시크릿', true], ['account', '계좌번호 (12345678-01)'], ['htsId', 'HTS 아이디']];
+async function teamLink() {
+  if (busy) return; const v = Object.fromEntries(FIELDS.map(([k]) => [k, $(`[data-acc=${k}]`, el).value.trim()])), m = /^(\d{8})-?(\d{2})$/.exec(v.account); if (Object.values(v).some(x => !x) || !m) { acct = '네 칸을 모두 적어 주세요. 계좌번호는 10자리예요.'; return draw() }
+  busy = true; acct = ''; draw(); const r = await team.link({ appKey: v.appKey, appSecret: v.appSecret, accountNumber: m[1], productCode: m[2], htsId: v.htsId }); busy = false; if (r.ok) return location.reload(); acct = r.why; draw();
+}
 const draw = () => morph(el, VIEW[viewOf()]());
 /* 계좌번호를 넣고 누르면 서버가 잔고를 받아 보고 저장함. 저장되면 서버가 다시 켜지므로 준비될 때까지 기다렸다가 새로 엶 */
 async function linkAccount() {
@@ -64,7 +76,7 @@ function build() {
   el = document.createElement('div'); el.className = 'me-page'; el.hidden = true; el.dataset.agent = 'off-limits'; cv.append(el);
   el.addEventListener('click', e => {
     const m = e.target.closest('button[data-m]')?.dataset.m; if (!m) return;
-    if (m === 'acct') return void linkAccount();
+    if (m === 'acct') return void linkAccount(); if (m === 'tlink') return void teamLink();
     if (m === 'real') return useFeed('real');
     if (m === 'link' || m === 'unlink') linkKis(m === 'link');
     else if (m === 'tgcode') code = String(Math.floor(1e5 + Math.random() * 9e5)).replace(/(\d{3})/, '$1 ');

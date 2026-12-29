@@ -2,6 +2,8 @@
 // Google 클라이언트 ID가 있으면 localhost에서는 진짜 Google로 로그인하고(google.js), 없으면 흉내 창을 씀. 적은 것은 이 브라우저에만 둠. 가입과 로그아웃은 data-agent="off-limits"라 사람이 직접 눌러야 함
 import { user, setUser, onUser, GOOGLE } from './user.js';
 import { real, load, signIn } from './google.js';
+import { TEAM, BANK } from './real.js';
+import * as team from './team.js';
 
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } };
 const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -95,7 +97,7 @@ const land = () => `<div class="g-land">
       <button class="g-google" data-g="auth"><i aria-hidden="true">G</i>Google로 시작하기</button>
       <p class="g-small" data-note role="status">처음이어도 같은 단추로 가입해요.</p>
     </div>
-    ${demo()}
+    ${TEAM ? '' : demo()}
   </div>
   <ul class="g-feats">${FEATURES.map(([a, b]) => `<li><h3>${a}</h3><p>${b}</p></li>`).join('')}</ul>
 </div>`;
@@ -157,13 +159,20 @@ async function photo(file) {
 function onSubmit(e) {
   e.preventDefault(); if ($('.g-main', e.target).disabled) return;
   if (e.target.dataset.step === 'terms') return open('profile');
+  if (TEAM) return void join(e.target);
   const { account, ...filled } = draft;
   setUser({ ...filled, nick: draft.nick.trim(), sub: account?.sub, google: account?.email || GOOGLE, signedIn: true, welcomed: false }); remember(); draft = null; try { localStorage.removeItem(DRAFT) } catch { } history.replaceState(null, '', '#home'); dispatchEvent(new HashChangeEvent('hashchange')); close(); tour();
+}
+/* 팀 백엔드에 가입함. 고른 약관과 프로필을 그대로 보냄 */
+async function join(form) {
+  const b = $('.g-main', form); b.disabled = true; b.textContent = '가입하는 중…'; const r = await team.signup({ terms: draft.terms, nick: draft.nick.trim(), style: draft.style, interests: draft.interests });
+  if (r.ok) { draft = null; try { localStorage.removeItem(DRAFT) } catch { } history.replaceState(null, '', '#mypage'); return location.reload() } // 다음은 계좌 연결
+  b.disabled = false; b.textContent = '가입 완료'; let p = $('.g-err', form); if (!p) { p = document.createElement('p'); p.className = 'g-err sub'; p.setAttribute('role', 'alert'); b.before(p) } p.textContent = r.why;
 }
 function onGate(e) {
   e.stopPropagation(); // 뒤의 앱이 이 누르기를 받지 않게
   const b = e.target.closest('[data-g]'); if (!b) return; const g = b.dataset.g;
-  if (g === 'auth') real() ? googleAuth(b) : auth();
+  if (g === 'auth') TEAM ? team.login() : real() ? googleAuth(b) : auth(); // 팀 백엔드는 백엔드의 Google 로그인으로 감
   else if (g === 'land' || g === 'terms') open(g);
   else if (g === 'scene') show?.play(+b.dataset.v);
   else if (g === 'halt') { halt = !halt; b.innerHTML = HALT[+halt]; show?.halt(halt) }
@@ -254,7 +263,7 @@ const showPop = on => { if (on) pop.style.top = `${who.getBoundingClientRect().b
 who.addEventListener('click', () => showPop(pop.hidden));
 pop.addEventListener('click', e => {
   e.stopPropagation(); const g = e.target.closest('[data-g]')?.dataset.g; if (!g) return;
-  if (g === 'logout') leave();
+  if (g === 'logout') TEAM ? team.logout().then(() => location.reload()) : leave();
   else { showPop(false); location.hash = g }
 });
 onUser(drawWho); // 마이페이지에서 이름을 바꾸면 위 줄도 바로 바뀜
@@ -265,4 +274,6 @@ addEventListener('keydown', e => {
   else if (e.key === 'Escape' && !pop.hidden) { showPop(false); who.focus(); e.stopImmediatePropagation() }
 }, true);
 
-if (user.signedIn) drawWho(); else open('land');
+if (TEAM) { // 로그인했는지는 백엔드만 앎. 이 브라우저에 남은 시안용 로그인은 보지 않음
+  if (BANK.step === 'signup') { draft = read(DRAFT, null)?.draft ?? { terms: {}, interests: [], nick: '', style: null, image: null }; open('terms') } else if (BANK.step === 'login') open('land'); else { if (!user.signedIn || user.nick !== BANK.nick) setUser({ ...user, nick: BANK.nick || '투자자', signedIn: true, welcomed: true }); drawWho() }
+} else if (user.signedIn) drawWho(); else open('land');
