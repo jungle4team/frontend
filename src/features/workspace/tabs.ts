@@ -60,7 +60,7 @@ function readPanes(value: unknown): Panes {
 }
 
 /** 없는 영역에 담긴 블록은 밖으로 꺼낸다 */
-function readItems(values: unknown[]): Item[] {
+export function readItems(values: unknown[]): Item[] {
   const items = values.map(readItem).filter((item) => item !== null)
   for (const item of items) {
     const area = items.find((each) => each.id === item.inside?.id)

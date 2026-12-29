@@ -30,6 +30,9 @@ export type Editor = {
   onTurn: (id: string, dir: 'h' | 'v') => void
   /** 고른 탭 나누기의 도구 줄에 건네는 것 */
   pane: (area: Item) => PaneActions
+  /** 내 모음을 만들려고 블록을 고르는 중이면 고른 번호들 */
+  picked: string[] | null
+  onPick: (id: string) => void
 }
 
 export type GridProps = {
@@ -94,10 +97,11 @@ export function Grid({ items, market, account, plane, editor, onFrame, onPane, o
   }
   const drop = drag && !items.some((item) => item.id === drag.id && !drag.free) ? next?.find((item) => item.id === drag.id) : undefined
 
-  const chosen = editor && !drag ? items.find((item) => item.id === editor.selected && isDeco(item.type)) : undefined
+  const picked = editor?.picked
+  const chosen = editor && !drag && !picked ? items.find((item) => item.id === editor.selected && isDeco(item.type)) : undefined
 
   return (
-    <div className="my-grid" onPointerDown={editor && ((event) => !(event.target as Element).closest('.my-cell,.my-tools') && editor.onSelect(''))}>
+    <div className="my-grid" data-picking={picked ? true : undefined} onPointerDown={editor && ((event) => !(event.target as Element).closest('.my-cell,.my-tools') && editor.onSelect(''))}>
       <div className="my-plane" ref={plane} style={{ '--rows': rowsOf(next ?? items) } as CSSProperties}>
         {ordered.map((item) => {
           const held = drag?.id === item.id ? drag.free : undefined
@@ -113,8 +117,9 @@ export function Grid({ items, market, account, plane, editor, onFrame, onPane, o
               data-fresh={editor?.fresh === item.id || undefined}
               data-selected={chosen?.id === item.id || undefined}
               data-inside={inner ? true : undefined}
+              data-pick={picked?.includes(item.id) || undefined}
               role="group"
-              aria-label={blockInfo(item.type).name}
+              aria-label={picked?.includes(item.id) ? `${blockInfo(item.type).name} 고름` : blockInfo(item.type).name}
               tabIndex={editor ? 0 : undefined}
               style={{ ...place(shown), ...held }}
               onPointerDown={
@@ -125,14 +130,16 @@ export function Grid({ items, market, account, plane, editor, onFrame, onPane, o
                   // 적고 있는 글 칸 안에서는 커서를 옮긴다
                   if (target.closest('button,select') || (target.tagName === 'TEXTAREA' && target === document.activeElement)) return
                   event.currentTarget.focus({ preventScroll: true })
-                  editor.onPress(event, item)
+                  if (!picked) editor.onPress(event, item)
                 })
               }
               onKeyDown={editor && ((event) => editor.onKey(event, item.id))}
-              onFocus={editor && ((event) => event.target === event.currentTarget && editor.onSelect(item.id))}
+              onFocus={editor && ((event) => event.target === event.currentTarget && !picked && editor.onSelect(item.id))}
               onClick={
                 editor &&
                 ((event) => {
+                  // 고르는 동안에도 안쪽 탭은 눌러 바꾼다
+                  if (picked) return (event.target as Element).closest('[role=tab]') ? undefined : editor.onPick(item.id)
                   if (Math.hypot(event.clientX - pressed.current.x, event.clientY - pressed.current.y) >= CLICK) return
                   editor.onSelect(item.id)
                   event.currentTarget.querySelector('textarea')?.focus({ preventScroll: true })

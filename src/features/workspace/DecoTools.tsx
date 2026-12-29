@@ -3,8 +3,9 @@ import { useState, type CSSProperties, type ReactNode } from 'react'
 import { Icon } from '../../shared/ui/Icon'
 import { SureButton } from '../../shared/ui/SureButton'
 import { INKS, LINE_WEIGHT, SIZES, TEXT_SIZE, type Deco } from './deco'
-import { COPY, MINUS, PLUS, TAKE, TRASH } from './icons'
+import { COPY, KEEP, MINUS, PLUS, TAKE, TRASH } from './icons'
 import { GX, PANE_COLORS, PANE_MAX, PANE_NAME, type Item } from './layout'
+import { NAME_LENGTH } from './tabs'
 
 type Props = {
   item: Item
@@ -28,6 +29,7 @@ export type PaneActions = {
   onAdd: () => void
   onRemove: () => void
   onColor: (color: string) => void
+  onSave: (name: string) => void
 }
 
 const ALIGNS = [
@@ -96,7 +98,40 @@ function Take({ outside, onTake, onClose }: { outside: PaneActions['outside']; o
   )
 }
 
+function SaveTemplate({ auto, onSave, onClose }: { auto: string; onSave: (name: string) => void; onClose: () => void }) {
+  const [name, setName] = useState('')
+  return (
+    <form
+      className="my-take"
+      role="dialog"
+      aria-label="내 템플릿으로 저장"
+      onSubmit={(event) => {
+        event.preventDefault()
+        onSave(name.trim() || auto)
+        onClose()
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return
+        event.preventDefault()
+        onClose()
+      }}
+    >
+      <b>내 템플릿으로 저장</b>
+      <input className="my-pane-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={NAME_LENGTH} placeholder={auto} aria-label="템플릿 이름" autoComplete="off" autoFocus />
+      <footer>
+        <button type="button" onClick={onClose}>
+          취소
+        </button>
+        <button type="submit" className="ok">
+          저장
+        </button>
+      </footer>
+    </form>
+  )
+}
+
 function PaneTools({ item, pane }: { item: Item; pane: PaneActions }) {
+  const [saving, setSaving] = useState(false)
   const panes = item.panes!
   const name = panes.names[panes.current]
   return (
@@ -132,10 +167,28 @@ function PaneTools({ item, pane }: { item: Item; pane: PaneActions }) {
       )}
       <Cut />
       <span className="my-take-at">
-        <Tool label="있는 블록 넣기" pressed={pane.taking} onClick={() => pane.onTaking(!pane.taking)}>
+        <Tool
+          label="있는 블록 넣기"
+          pressed={pane.taking}
+          onClick={() => {
+            setSaving(false)
+            pane.onTaking(!pane.taking)
+          }}
+        >
           <Icon d={TAKE} />
         </Tool>
         {pane.taking && <Take outside={pane.outside} onTake={pane.onTake} onClose={() => pane.onTaking(false)} />}
+        <Tool
+          label="내 템플릿으로 저장"
+          pressed={saving}
+          onClick={() => {
+            pane.onTaking(false)
+            setSaving(!saving)
+          }}
+        >
+          <Icon d={KEEP} />
+        </Tool>
+        {saving && <SaveTemplate auto={panes.names.join('·').slice(0, NAME_LENGTH)} onSave={pane.onSave} onClose={() => setSaving(false)} />}
       </span>
       <Cut />
       {PANE_COLORS.map((color) => (

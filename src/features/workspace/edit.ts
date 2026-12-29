@@ -1,6 +1,6 @@
 // 블록을 옮기고 크기를 바꿀 때의 자리 규칙. 화면과 상관없는 계산만 하고, 받은 배치는 고치지 않는다
 import { isDeco } from './deco'
-import { areaOf, blockInfo, canGoInside, childrenOf, groupKey, GX, GY, inReadingOrder, newPanes, nextId, overlaps, PANE_MAX, PANE_NAME, pack, spot, type BlockType, type Item, type Panes } from './layout'
+import { absOf, areaOf, blockInfo, canGoInside, childrenOf, groupKey, GX, GY, inReadingOrder, newPanes, nextId, overlaps, PANE_MAX, PANE_NAME, pack, spot, type BlockType, type Item, type Panes } from './layout'
 
 export type Edge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
 export const EDGES: readonly Edge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
@@ -380,4 +380,56 @@ export function removePane(items: Item[], areaId: string): Item[] {
     .filter((item) => !(item.inside?.id === areaId && item.inside.pane === gone))
     .map((item) => (item.inside?.id === areaId && item.inside.pane > gone ? { ...item, inside: { id: areaId, pane: item.inside.pane - 1 } } : item))
   return changePanes(kept, areaId, (each) => ({ ...each, names: each.names.filter((_, at) => at !== gone), current: Math.max(0, gone - 1) }))
+}
+
+/** 모음의 블록을 자리째로 빈 곳에 넣는다. 하나만 두는 블록이 이미 있으면 빼고 넣는다. 넣을 게 없으면 null */
+export function insertSet(start: Item[], set: readonly Item[]): { items: Item[]; added: Item[] } | null {
+  const items = clone(start)
+  const ids = new Map<string, string>()
+  const added: Item[] = []
+  // 영역을 먼저 넣어야 담긴 블록이 새 번호를 따라간다
+  for (const source of [...set].sort((a, b) => Number(!!a.inside) - Number(!!b.inside))) {
+    if (!blockInfo(source.type).many && items.some((item) => item.type === source.type)) continue
+    const area = source.inside && ids.get(source.inside.id)
+    if (source.inside && !area) continue
+    const item: Item = { ...source, id: nextId([...items, ...added], source.type), ...(area && { inside: { id: area, pane: source.inside!.pane } }) }
+    ids.set(source.id, item.id)
+    added.push(item)
+  }
+  const top = added.filter((item) => !item.inside)
+  if (!top.length) return null
+  // 모음 안의 자리 관계는 그대로 두고 통째로 옮긴다
+  const left = Math.min(...top.map((item) => item.x))
+  const up = Math.min(...top.map((item) => item.y))
+  const to = spot(
+    items.filter((item) => !item.inside),
+    Math.max(...top.map((item) => item.x + item.w)) - left,
+    Math.max(...top.map((item) => item.y + item.h)) - up,
+  )
+  for (const item of top) {
+    item.x += to.x - left
+    item.y += to.y - up
+  }
+  items.push(...added)
+  settle(items)
+  return { items, added }
+}
+
+/** 고른 블록으로 모음을 만든다. 영역을 고르면 안의 블록도 담고, 안의 블록만 고르면 밖에 놓인 것처럼 담는다 */
+export function pickSet(items: Item[], ids: readonly string[]): Item[] {
+  return items
+    .filter((item) => ids.includes(item.id) || (item.inside && ids.includes(item.inside.id)))
+    .map((item) => {
+      if (!item.inside || ids.includes(item.inside.id)) return { ...item }
+      const out = { ...item, ...absOf(items, item) }
+      delete out.inside
+      return out
+    })
+}
+
+/** 탭 나누기 하나를 안의 블록까지. 왼쪽 위에 놓고 첫 탭을 연 모습으로 */
+export function templateOf(items: Item[], areaId: string): Item[] {
+  const area = items.find((item) => item.id === areaId)
+  if (!area?.panes) return []
+  return [{ ...area, x: 0, y: 0, panes: { ...area.panes, current: 0 } }, ...childrenOf(items, areaId).map((item) => ({ ...item }))]
 }
