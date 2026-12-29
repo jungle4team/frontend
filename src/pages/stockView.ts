@@ -3,7 +3,7 @@
 import { isIntraday } from '../features/chart/frames'
 import type { Selection, Venue } from '../features/market/types'
 import type { MinuteFrame } from '../features/market/view'
-import { STOCKS } from '../features/stock/mock'
+import { isSymbol } from '../features/stock/catalog'
 import { createStore } from '../shared/store'
 
 export type StockView = {
@@ -38,7 +38,8 @@ export function setOrderFill(next: OrderFill | undefined) {
   fillListeners.forEach((listener) => listener())
 }
 
-const remembered = createStore<StockView>(() => ({ symbol: STOCKS[0].symbol, venue: 'KRX' }))
+/** 처음 여는 종목. 홈에서 고르면 바뀐다 */
+const remembered = createStore<StockView>(() => ({ symbol: '005930', venue: 'KRX' }))
 
 export const stockView = remembered.get
 export const subscribeStockView = remembered.subscribe
@@ -66,4 +67,5 @@ export function rememberStockView(next: Partial<StockView>) {
   remembered.set({ ...remembered.get(), ...next })
 }
 
-export const canShowStock = (symbol: string) => STOCKS.some((stock) => stock.symbol === symbol)
+/** 목록에 있는지는 보지 않는다. 시세를 받을 수 있는지는 상세 창이 알린다 */
+export const canShowStock = isSymbol

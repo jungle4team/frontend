@@ -1,30 +1,27 @@
-// 화면을 만들기 위한 예시 값이다. 실제 계좌가 아니다.
-// 로그인이 붙고 백엔드 계좌 주소를 부를 수 있게 되면 이 파일을 호출 코드로 바꾼다
-import { quote } from '../stock/mock'
+// 자동 시험에서만 쓰는 지어낸 계좌. 화면 코드에서 불러오지 않는다
 import type { Balance, OrderStatus, TodayOrder } from './types'
 
 const DEPOSIT = 2_312_000
 const D2_DEPOSIT = 1_805_299
 
-// 종목, 수량, 평균 단가
-const HELD: [symbol: string, quantity: number, average: number][] = [
-  ['005930', 40, 68_900],
-  ['000660', 12, 178_000],
-  ['373220', 4, 330_000],
-  ['035420', 6, 205_000],
-  ['035720', 20, 41_200],
-  ['033780', 5, 119_000],
-  ['105560', 6, 88_200],
-  ['017670', 10, 54_800],
-  ['015760', 20, 29_300],
-  ['000100', 4, 134_000],
+// 종목, 이름, 수량, 평균 단가, 현재가, 전일 종가
+const HELD: [symbol: string, name: string, quantity: number, average: number, price: number, prevClose: number][] = [
+  ['005930', '삼성전자', 40, 68_900, 72_400, 71_500],
+  ['000660', 'SK하이닉스', 12, 178_000, 186_600, 189_300],
+  ['373220', 'LG에너지솔루션', 4, 330_000, 340_000, 345_500],
+  ['035420', 'NAVER', 6, 205_000, 198_100, 196_800],
+  ['035720', '카카오', 20, 41_200, 39_850, 40_550],
+  ['033780', 'KT&G', 5, 119_000, 128_000, 128_800],
+  ['105560', 'KB금융', 6, 88_200, 96_400, 95_200],
+  ['017670', 'SK텔레콤', 10, 54_800, 57_200, 57_500],
+  ['015760', '한국전력', 20, 29_300, 28_500, 28_450],
+  ['000100', '유한양행', 4, 134_000, 127_900, 128_200],
 ]
 
 const round2 = (value: number) => Math.round(value * 100) / 100
 
 export function balance(): Balance {
-  const rows = HELD.map(([symbol, quantity, average]) => {
-    const { name, price, prevClose } = quote(symbol)
+  const rows = HELD.map(([symbol, name, quantity, average, price, prevClose]) => {
     const day = round2((price / prevClose - 1) * 100)
     return {
       symbol,

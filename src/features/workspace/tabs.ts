@@ -1,7 +1,7 @@
 // 내 탭 목록. 서버에 저장하게 되기 전까지는 브라우저에 둔다
 import { useSyncExternalStore } from 'react'
 import { createStore } from '../../shared/store'
-import { STOCKS } from '../stock/mock'
+import { isSymbol } from '../stock/catalog'
 import { isDeco, readDeco } from './deco'
 import { canGoInside, follows, GX, isBlockType, newPanes, PANE_COLORS, PANE_MAX, PANE_NAME, type Item, type Panes } from './layout'
 
@@ -26,8 +26,6 @@ const KEY = 'jay.mytabs'
 
 const EMPTY: Tabs = { list: [], current: 0, next: 1 }
 
-const known = (symbol: unknown): symbol is string => STOCKS.some((stock) => stock.symbol === symbol)
-
 const count = (value: unknown, min: number, max: number) => Number.isInteger(value) && (value as number) >= min && (value as number) <= max
 
 function readItem(value: unknown): Item | null {
@@ -44,7 +42,7 @@ function readItem(value: unknown): Item | null {
     w,
     h,
     ...(typeof frame === 'string' && { frame }),
-    ...(known(symbol) && { symbol }),
+    ...(isSymbol(symbol) && { symbol }),
     ...(deco && { deco }),
     ...(type === 'tabs' && { panes: readPanes(item.panes) }),
     ...(inside && typeof inside.id === 'string' && count(inside.pane, 0, PANE_MAX - 1) && { inside: { id: inside.id, pane: inside.pane } }),
@@ -77,7 +75,7 @@ export function parseTabs(text: string | null): Tabs {
     const list = value.list
       .filter((tab) => tab && Number.isInteger(tab.id) && typeof tab.name === 'string' && tab.name && Array.isArray(tab.items))
       .slice(0, MAX_TABS)
-      .map((tab) => ({ id: tab.id, name: tab.name.slice(0, NAME_LENGTH), items: readItems(tab.items), ...(known(tab.start) && { start: tab.start }) }))
+      .map((tab) => ({ id: tab.id, name: tab.name.slice(0, NAME_LENGTH), items: readItems(tab.items), ...(isSymbol(tab.start) && { start: tab.start }) }))
     const current = list.some((tab) => tab.id === value.current) ? value.current! : (list[0]?.id ?? 0)
     const home = list.find((tab) => tab.id === value.home)?.id
     return { list, current, next: Math.max(value.next ?? 1, ...list.map((tab) => tab.id + 1)), ...(home !== undefined && { home }) }

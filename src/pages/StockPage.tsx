@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { recordView } from '../features/analysis/log'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useSession } from '../features/auth/session'
 import { CandleChart } from '../features/chart/CandleChart'
 import { DrawingMenu } from '../features/chart/DrawingMenu'
-import { aggregate, isIntraday } from '../features/chart/frames'
+import { isIntraday } from '../features/chart/frames'
 import { IndicatorMenu } from '../features/chart/IndicatorMenu'
 import { loadSettings, saveSettings, subscribeSettings, tooFew } from '../features/chart/settings'
 import type { Bar } from '../features/chart/types'
@@ -17,13 +16,12 @@ import { useMarket, type Market } from '../features/market/useMarket'
 import { MINUTE_FRAMES, minuteBars, prevCloseOf, VENUES, type MinuteFrame } from '../features/market/view'
 import { OrderPanel } from '../features/order/OrderPanel'
 import { orderTarget } from '../features/order/target'
-import { dailyBars, orderBook, quote } from '../features/stock/mock'
+import { useStockNames } from '../features/stock/catalog'
 import { useHistory } from '../features/stock/history'
 import { HistoryEmpty } from '../features/stock/HistoryEmpty'
 import { useQuotes } from '../features/stock/quotes'
 import { OrderBookTable } from '../features/stock/OrderBookTable'
-import { StockHeader } from '../features/stock/StockHeader'
-import { recentList, remembered, useList, watchList } from '../features/stock/watch'
+import { rememberRecent, useWatched } from '../features/stock/watch'
 import { Watchlist } from '../features/stock/Watchlist'
 import { Segmented } from '../shared/ui/Segmented'
 import { useIsDark } from '../shared/ui/theme'
@@ -70,26 +68,25 @@ export function StockPage() {
   const dark = useIsDark()
   const drawing = useDrawing(view.symbol)
 
-  const stock = useMemo(() => quote(view.symbol), [view.symbol])
   const { tick } = state
   const prevClose = prevCloseOf(tick)
-  const watched = useList(watchList)
-  // 실시간 시세가 붙었을 때만 서버 값을 쓴다. 일·주·월봉과 같은 조건이다
+  const watch = useWatched()
+  const watched = watch.symbols
+  const nameOf = useStockNames()
+  const name = nameOf(view.symbol)
+  // 실시간 연결이 없어도 로그인했으면 현재가와 일·주·월봉은 조회할 수 있다
   const session = useSession()
-  const userId = live && session.status === 'member' ? session.me.userId : undefined
-  // 고른 종목은 관심 목록에 없어도 받는다. 이름 옆의 표시에 쓴다
+  const userId = session.status === 'member' ? session.me.userId : undefined
+  // 고른 종목은 관심 목록에 없어도 받는다. 이름 옆의 표시와, 체결이 아직 없을 때의 현재가에 쓴다
   const quotes = useQuotes(userId, [view.symbol, ...watched.filter((symbol) => symbol !== view.symbol)], view.venue)
-  const flags = quotes.kind === 'live' ? quotes.bySymbol[view.symbol]?.flags : undefined
-  // 실시간일 때 고른 종목은 목록에도 같은 값을 적는다
+  const quote = quotes.bySymbol[view.symbol]
+  // 고른 종목은 목록에도 실시간 값을 적는다
   const items = watched.map((symbol) => {
-    const sample = quote(symbol)
-    const got = quotes.kind === 'live' ? quotes.bySymbol[symbol] : undefined
-    const item = quotes.kind === 'sample' ? sample : { ...sample, ...got, unknown: !got }
-    return live && tick && symbol === view.symbol ? { ...item, unknown: false, price: tick.price, prevClose: prevClose ?? item.prevClose } : item
+    const got = quotes.bySymbol[symbol]
+    const now = tick && symbol === view.symbol ? { price: tick.price, prevClose: prevClose ?? got?.prevClose ?? tick.price } : got
+    return { symbol, name: nameOf(symbol), quote: now }
   })
-  useEffect(() => recentList.set(remembered(recentList.get(), view.symbol)), [view.symbol])
-  // 내 계좌의 행동 로그가 쓰는 조회 기록
-  useEffect(() => recordView(view.symbol), [view.symbol])
+  useEffect(() => rememberRecent(view.symbol), [view.symbol])
   const frame = live ? (view.frame ?? '1m') : view.frame && !isIntraday(view.frame) ? view.frame : 'day'
   const minute = isIntraday(frame)
   const display = pairDisplay(view, live)
@@ -99,11 +96,8 @@ export function StockPage() {
     showFrame(visibleFrame, isPair)
     return () => showFrame(undefined)
   }, [visibleFrame, isPair])
-  // 실시간 시세가 붙었을 때만 실제 일·주·월봉을 부른다. 예시 화면에는 예시 봉을 둔다
   const { history, retry } = useHistory(userId, view.symbol, view.venue, minute ? null : (frame as 'day' | 'week' | 'month'))
-  const sampleBars = useMemo(() => (minute ? [] : aggregate(dailyBars(view.symbol), frame)), [view.symbol, frame, minute])
-  const bars = history.kind === 'sample' ? sampleBars : history.kind === 'real' ? history.bars : NO_BARS
-  const sampleBook = useMemo(() => orderBook(view.symbol), [view.symbol])
+  const bars = history.kind === 'real' ? history.bars : NO_BARS
 
   const frameLabel = [...MINUTE_FRAMES, ...FRAMES].find((item) => item.value === frame)!.label
   const count = minute ? minuteBars(state.tradingDay, state.candles, frame as MinuteFrame, view.venue).length : bars.length
@@ -111,11 +105,10 @@ export function StockPage() {
   const missing = count ? tooFew(count, chart) : []
   const chartProps = { indicators: chart.on, extras: chart.extras, mas: chart.mas, dark }
 
-  // 시세 서버에 붙었으면 호가와 참고가는 서버 값만 쓴다
-  const liveBook = visibleBook(state)
-  const reference = live ? referencePrice(state) : stock.price
-  const bestAsk = live ? liveBook?.asks[0].price || null : sampleBook.asks[0].price
-  const bestBid = live ? liveBook?.bids[0].price || null : sampleBook.bids[0].price
+  const reference = referencePrice(state)
+  const book = visibleBook(state)
+  const bestAsk = book?.asks[0]?.price || null
+  const bestBid = book?.bids[0]?.price || null
 
   if (display) {
     return <Pair market={market} frame={display.frame} pair={display.pair} chart={chartProps} />
@@ -124,16 +117,12 @@ export function StockPage() {
   return (
     <div className="stock-page">
       <div className="stock-side">
-        <Watchlist items={items} selected={view.symbol} onSelect={(symbol) => change({ symbol })} note={!live || quotes.kind === 'live' ? undefined : tick ? '다른 종목은 예시' : '예시'} />
-        {live ? (
-          <OrderBookTable book={liveBook} price={tick?.price ?? null} prevClose={prevClose} ratio={liveBook?.quantityRatio ?? null} empty={state.unavailable ? '받을 수 없어요' : undefined} />
-        ) : (
-          <OrderBookTable book={sampleBook} price={stock.price} prevClose={stock.prevClose} />
-        )}
+        <Watchlist items={items} selected={view.symbol} onSelect={(symbol) => change({ symbol })} empty={watch.state === 'failed' ? '관심 종목을 불러오지 못했어요.' : '관심 종목이 없어요.'} />
+        <OrderBookTable book={book} price={tick?.price ?? null} prevClose={prevClose} ratio={book?.quantityRatio ?? null} empty={!live ? '시세에 연결되면 보여요' : state.unavailable ? '받을 수 없어요' : undefined} />
       </div>
-      <section className="stock-main" aria-label={`${stock.name} 차트`}>
+      <section className="stock-main" aria-label={`${name} 차트`}>
         <div className="stock-bar">
-          {live ? <LiveQuote state={state} name={stock.name} flags={flags} /> : <StockHeader {...stock} />}
+          <LiveQuote state={state} name={name} quote={quote} />
           <div className="stock-tools">
             {live && <Segmented label="시장" options={VENUES} value={view.venue} onChange={(venue) => change({ venue })} />}
             {live ? (
@@ -164,7 +153,6 @@ export function StockPage() {
           <div className="stock-note">
             <FeedStatus market={market} />
           </div>
-          {live && !minute && history.kind === 'sample' && <p className="stock-note sub">일·주·월봉은 예시 값이에요.</p>}
           {missing.length > 0 && (
             <p className="stock-note sub" role="status">
               봉이 {count}개라 아직 못 그려요: {missing.join(', ')}
@@ -172,28 +160,29 @@ export function StockPage() {
           )}
         </div>
         {minute ? (
-          <LiveChart {...chartProps} state={state} frame={frame as MinuteFrame} onOlder={market.loadOlder} label={`${stock.name} ${frameLabel}봉 차트`} drawing={drawing} />
+          <LiveChart {...chartProps} state={state} frame={frame as MinuteFrame} onOlder={market.loadOlder} label={`${name} ${frameLabel}봉 차트`} drawing={drawing} />
         ) : bars.length > 0 ? (
-          <CandleChart {...chartProps} label={`${stock.name} ${frameLabel}봉 차트`} bars={bars} frame={frame} drawing={drawing} />
+          <CandleChart {...chartProps} label={`${name} ${frameLabel}봉 차트`} bars={bars} frame={frame} drawing={drawing} />
         ) : (
           <HistoryEmpty history={history} label={frameLabel} onRetry={retry} />
         )}
       </section>
       <div className="stock-order">
         <OrderPanel
-          // 시세가 붙어도 새로 만들지 않아 직접 넣은 가격이 남는다. 예시 값은 sample일 때 주문 칸에 들어가지 않는다
-          key={`${stock.symbol}:${round}`}
-          symbol={stock.symbol}
-          name={stock.name}
+          // 시세가 붙어도 새로 만들지 않아 직접 넣은 가격이 남는다. 시세에 닿기 전에는 값을 채우지 않는다.
+          // 종목이나 거래소를 바꾸면 새로 만들어 앞의 지정가와 수량을 비운다
+          key={`${view.symbol}:${view.venue}:${round}`}
+          symbol={view.symbol}
+          name={name}
           price={reference}
           bestAsk={bestAsk}
           bestBid={bestBid}
           stale={live && reference === null}
-          sample={!live}
+          offline={!live}
           venue={view.venue}
           quoteBlock={orderBlock(state)}
           quoteNote={orderNote(state)}
-          initial={fill?.symbol === stock.symbol ? fill : undefined}
+          initial={fill?.symbol === view.symbol ? fill : undefined}
         />
       </div>
     </div>

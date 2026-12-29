@@ -1,5 +1,5 @@
 // 내 탭의 블록. 다른 화면에서 쓰는 칸을 그대로 가져다 놓는다
-import { useMemo, useSyncExternalStore, type ReactNode } from 'react'
+import { useSyncExternalStore, type ReactNode } from 'react'
 import { goPage } from '../../pages/routes'
 import { canShowStock, stockView, subscribeStockView } from '../../pages/stockView'
 import { changeClass, formatNumber, formatRate } from '../../shared/format'
@@ -8,19 +8,12 @@ import { useIsDark } from '../../shared/ui/theme'
 import '../account/account.css'
 import { AccountSummary } from '../account/AccountSummary'
 import { HoldingsTable } from '../account/HoldingsTable'
-import { holdingsOf, reloadAccount, type AccountData } from '../account/live'
-import { balance, todayOrders } from '../account/mock'
+import { accountNote, reloadAccount, type AccountData } from '../account/live'
 import { TodayOrders } from '../account/TodayOrders'
 import { useSession } from '../auth/session'
-import { EventList } from '../briefing/EventList'
-import { IssueCards } from '../briefing/Issues'
-import { EVENTS, FLOWS, INDEXES, LAST_DAY, NEWS, SECTOR_NOTE } from '../briefing/mock'
-import { NewsFeed } from '../briefing/NewsFeed'
-import { ClosingSummary, IndexGrid, InvestorFlows } from '../briefing/Signal'
-import { lookup, rateOf, SECTORS, useIssues } from '../briefing/stocks'
 import { CandleChart } from '../chart/CandleChart'
 import { DrawingMenu } from '../chart/DrawingMenu'
-import { aggregate, isIntraday, type Frame } from '../chart/frames'
+import { isIntraday, type Frame } from '../chart/frames'
 import { IndicatorMenu } from '../chart/IndicatorMenu'
 import { loadSettings, saveSettings, subscribeSettings } from '../chart/settings'
 import type { Bar } from '../chart/types'
@@ -32,9 +25,9 @@ import { useMarket, type Market } from '../market/useMarket'
 import { prevCloseOf, type MinuteFrame } from '../market/view'
 import { useHistory, type HistoryFrame } from '../stock/history'
 import { HistoryEmpty } from '../stock/HistoryEmpty'
-import { dailyBars, orderBook, quote } from '../stock/mock'
+import { useStockNames } from '../stock/catalog'
 import { OrderBookTable } from '../stock/OrderBookTable'
-import { useList, watchList } from '../stock/watch'
+import { useQuotes } from '../stock/quotes'
 import type { Item } from './layout'
 import { LineBlock, TextBlock } from './DecoBlock'
 import { newPanes } from './layout'
@@ -68,10 +61,10 @@ const LIVE_FRAMES = [{ value: '1m', label: '1분' }, { value: '5m', label: '5분
 
 const useSymbol = () => useSyncExternalStore(subscribeStockView, stockView).symbol
 
-/** 서버에서 시세를 받을 사람. 주식현황처럼 실시간 시세가 붙었고 로그인한 때만 */
-function useOwner(market: Market) {
+/** 서버에서 시세를 받을 사람. 실시간 연결이 없어도 로그인했으면 조회할 수 있다 */
+function useOwner() {
   const session = useSession()
-  return market.live && session.status === 'member' ? session.me.userId : undefined
+  return session.status === 'member' ? session.me.userId : undefined
 }
 
 const NO_BARS: Bar[] = []
@@ -83,25 +76,25 @@ function ChartBlock({ item, market, onFrame, drawable }: Props & { market: Marke
   const dark = useIsDark()
   const drawing = useDrawing(symbol)
   const { state, live } = market
-  const stock = useMemo(() => quote(symbol), [symbol])
-  const price = live ? (state.tick?.price ?? null) : stock.price
-  const prevClose = live ? prevCloseOf(state.tick) : stock.prevClose
+  const owner = useOwner()
+  const name = useStockNames()(symbol)
+  const quote = useQuotes(owner, [symbol], state.want.venue).bySymbol[symbol]
+  const price = state.tick?.price ?? quote?.price ?? null
+  const prevClose = prevCloseOf(state.tick) ?? quote?.prevClose ?? null
   const wanted = (item.frame ?? (live ? '1m' : 'day')) as Frame
   // 시세 서버가 없으면 분봉이 없다
   const frame: Frame = live || !isIntraday(wanted) ? wanted : 'day'
   const minute = isIntraday(frame)
-  const { history, retry } = useHistory(useOwner(market), symbol, state.want.venue, minute ? null : (frame as HistoryFrame))
-  const sampleBars = useMemo(() => (minute ? [] : aggregate(dailyBars(symbol), frame)), [symbol, frame, minute])
-  const bars = history.kind === 'sample' ? sampleBars : history.kind === 'real' ? history.bars : NO_BARS
+  const { history, retry } = useHistory(owner, symbol, state.want.venue, minute ? null : (frame as HistoryFrame))
+  const bars = history.kind === 'real' ? history.bars : NO_BARS
   const frameLabel = LIVE_FRAMES.find((option) => option.value === frame)?.label ?? frame
   const chart = { indicators: settings.on, extras: settings.extras, mas: settings.mas, dark, drawing: drawable ? drawing : undefined }
-  const label = `${stock.name} ${frameLabel}봉 차트`
+  const label = `${name} ${frameLabel}봉 차트`
 
   return (
-    <section className="my-chart" aria-label={`${stock.name} 차트`}>
+    <section className="my-chart" aria-label={`${name} 차트`}>
       <header>
-        <h2>{stock.name}</h2>
-        {!live ? <span className="mock-tag">예시 데이터</span> : !minute && history.kind === 'sample' && <span className="mock-tag">예시 값</span>}
+        <h2>{name}</h2>
         {price !== null && (
           <p className={prevClose === null ? '' : changeClass(price - prevClose)}>
             {formatNumber(price)}
@@ -132,91 +125,58 @@ function BookBlock({ market, own }: { market: Market; own?: string }) {
   const followed = useSymbol()
   const symbol = own ?? followed
   const { state, live } = market
-  const stock = useMemo(() => quote(symbol), [symbol])
-  const sample = useMemo(() => orderBook(symbol), [symbol])
-  if (!live) return <OrderBookTable name={stock.name} book={sample} price={stock.price} prevClose={stock.prevClose} />
+  const name = useStockNames()(symbol)
   const book = visibleBook(state)
   return (
     <OrderBookTable
-      name={stock.name}
+      name={name}
       book={book}
       price={state.tick?.price ?? null}
       prevClose={prevCloseOf(state.tick)}
       ratio={book?.quantityRatio ?? null}
-      empty={state.unavailable ? '받을 수 없어요' : undefined}
+      empty={!live ? '시세에 연결되면 보여요' : state.unavailable ? '받을 수 없어요' : undefined}
     />
   )
 }
 
 function LiveWatchBlock({ market, account, onOpenStock }: Props & { market: Market }) {
   const symbol = useSymbol()
-  const userId = useOwner(market)
+  const userId = useOwner()
   const { tick } = market.state
   return (
     <WatchBlock
       selected={symbol}
       live={market.live && tick ? { price: tick.price, prevClose: prevCloseOf(tick) } : undefined}
-      note={!market.live ? undefined : tick ? '다른 종목은 예시' : '예시'}
-      quoteFor={userId === undefined ? undefined : { userId, venue: market.state.want.venue }}
+      userId={userId}
+      venue={market.state.want.venue}
       account={account}
       onSelect={onOpenStock}
     />
   )
 }
 
-function IssueBlock({ account, onOpenStock }: Props) {
-  const holdings = holdingsOf(account)
-  const issues = useIssues(holdings)
-  return <IssueCards issues={issues} lookup={lookup} rateOf={rateOf} onOpenStock={onOpenStock} />
-}
-
-function NewsBlock({ account, onOpenStock }: Props) {
-  const holdings = holdingsOf(account)
-  const held = useMemo(() => holdings.map((holding) => holding.symbol), [holdings])
-  const watched = useList(watchList)
-  return <NewsFeed news={NEWS} lookup={lookup} sectors={SECTORS} held={held} watched={watched} lastDay={LAST_DAY} onOpenStock={onOpenStock} />
-}
-
-function CalendarBlock({ account, onOpenStock }: Props) {
-  const holdings = holdingsOf(account)
-  const watched = useList(watchList)
-  return <EventList events={EVENTS} held={holdings.map((holding) => holding.symbol)} watched={watched} onOpenStock={onOpenStock} />
-}
-
 function AccountBlock({ item, account, onOpenStock }: Props) {
-  const sample = useMemo(() => ({ balance: balance(), orders: todayOrders() }), [])
-  if (account.kind === 'loading') {
+  if (account.kind !== 'live') {
     return (
-      <p className="my-note sub" role="status">
-        계좌를 불러오고 있어요
-      </p>
-    )
-  }
-  if (account.kind === 'failed') {
-    return (
-      <div className="my-note">
-        <p role="alert">{account.text}</p>
-        <button type="button" className="account-link" onClick={() => void reloadAccount()}>
-          다시 불러오기
-        </button>
+      <div className="my-note" role={account.kind === 'failed' ? 'alert' : 'status'}>
+        <p className="sub">{accountNote(account)}</p>
+        {account.kind === 'failed' && (
+          <button type="button" className="account-link" onClick={() => void reloadAccount()}>
+            다시 불러오기
+          </button>
+        )}
+        {account.kind === 'unlinked' && (
+          <button type="button" className="account-link" onClick={() => goPage('mypage')}>
+            연결하기
+          </button>
+        )}
       </div>
     )
   }
-  if (account.kind === 'unlinked') {
-    return (
-      <div className="my-note">
-        <p className="sub">KIS API를 연결하면 보여요</p>
-        <button type="button" className="account-link" onClick={() => goPage('mypage')}>
-          연결하기
-        </button>
-      </div>
-    )
-  }
-  const shown = account.kind === 'live' ? account : sample
-  if (item.type === 'acSum') return <AccountSummary balance={shown.balance} onRefresh={account.kind === 'live' ? reloadAccount : undefined} />
-  if (item.type === 'acHold') return <HoldingsTable holdings={shown.balance.holdings} canOpen={canShowStock} onOpen={onOpenStock} />
-  return shown.orders ? (
-    <TodayOrders orders={shown.orders} accountId={account.kind === 'live' ? account.accountId : undefined} />
+  if (item.type === 'acSum') return <AccountSummary balance={account.balance} onRefresh={reloadAccount} />
+  if (item.type === 'acHold') return <HoldingsTable holdings={account.balance.holdings} canOpen={canShowStock} onOpen={onOpenStock} />
+  return account.orders ? (
+    <TodayOrders orders={account.orders} accountId={account.accountId} />
   ) : (
     <p className="my-note sub" role="alert">
       오늘 주문을 불러오지 못했어요.
@@ -247,18 +207,6 @@ export function Block(props: Props) {
       return feed((own) => <BookBlock market={own} own={item.symbol} />)
     case 'watch':
       return market && <LiveWatchBlock {...props} market={market} />
-    case 'brIdx':
-      return <IndexGrid indexes={INDEXES} lastDay={LAST_DAY} />
-    case 'brFlow':
-      return <InvestorFlows spans={FLOWS} lastDay={LAST_DAY} />
-    case 'brSum':
-      return <ClosingSummary indexes={INDEXES} kospi={FLOWS[0].kospi} sectorNote={SECTOR_NOTE} lastDay={LAST_DAY} />
-    case 'brIssue':
-      return <IssueBlock {...props} />
-    case 'brNews':
-      return <NewsBlock {...props} />
-    case 'brCal':
-      return <CalendarBlock {...props} />
     default:
       return <AccountBlock {...props} />
   }

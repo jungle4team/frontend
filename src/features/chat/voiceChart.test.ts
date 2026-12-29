@@ -1,10 +1,13 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, expect, it, vi } from 'vitest'
 import { pairDisplay, rememberStockView, showFrame, stockView } from '../../pages/stockView'
 import { viewControls } from '../../pages/viewControls'
+import { setCatalog } from '../stock/catalog'
+import { STOCKS } from '../stock/testData'
 import { before, changed } from './commands'
 import { voiceChart, type ChartAction } from './voiceChart'
 
 const initial = stockView()
+beforeAll(() => setCatalog(STOCKS))
 afterEach(() => {
   showFrame(undefined)
   rememberStockView({ ...initial, frame: initial.frame, pair: initial.pair })

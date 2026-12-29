@@ -6,19 +6,6 @@
   gap: 0.5rem;
 }
 
-.my-sample {
-  position: absolute;
-  left: 0.4rem;
-  bottom: 0.4rem;
-  z-index: 2;
-}
-
-/* 예시 표시는 화면에 한 번만 */
-.my-block .br-panel .mock-tag,
-.my-block .account-summary .mock-tag {
-  display: none;
-}
-
 .my-work {
   flex: 1;
   min-height: 0;
@@ -118,33 +105,6 @@
   text-align: center;
 }
 
-/* 좁은 블록에서는 칸을 줄인다 */
-@container (max-width: 44rem) {
-  .my-block .br-panel ul.br-issues,
-  .my-block .br-flow-columns {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .my-block .br-index ul {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@container (max-width: 34rem) {
-  .my-block .br-item {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .my-block .br-item > .br-chips,
-  .my-block .br-source {
-    display: none;
-  }
-
-  .my-block .br-text {
-    padding-left: 0;
-  }
-}
-
 /* 탭이 하나도 없을 때 */
 .my-start {
   margin: auto;
@@ -229,7 +189,7 @@
 }
 
 .my-dialog .my-choices {
-  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .my-dialog .my-card {

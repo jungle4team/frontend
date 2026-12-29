@@ -1,18 +1,15 @@
 // 대화창이 정해 둔 규칙으로 알아듣는 말. 화면을 바꿀 값만 돌려주고, 주문하는 길은 없다.
 // 주문 조건과 여기서 못 알아듣는 말은 forAgent로 골라 AI 서버에 묻는다
 import { changeClass, formatNumber, formatRate, formatSigned } from '../../shared/format'
-import { balance, todayOrders } from '../account/mock'
+import { accountNote } from '../account/live'
 import { timeText } from '../account/rules'
 import type { Balance } from '../account/types'
 import { GROUPS, isOn, parseMas, toggle, type ChartSettings } from '../chart/settings'
-import { quote } from '../stock/mock'
 import { findStocks, nameOf } from './stocks'
 import type { Action, Reply, Row, Screen, View } from './types'
 
 /** back은 되돌리기, past는 지난 대화 펼치기 */
 export type Answer = { reply: Reply; change?: Partial<View>; back?: 'undo' | 'redo'; past?: boolean; unknown?: boolean }
-
-const MOCK = '예시 데이터예요.'
 
 // 받침에 맞춰 조사를 붙인다
 const hasBatchim = (word: string) => {
@@ -27,18 +24,21 @@ const no = (text: string, more: Partial<Reply> = {}): Answer => say(text, { ...m
 
 const openStock = (label: string, symbol: string): Action => ({ label, kind: 'apply', change: { screen: 'stock', symbol } })
 
-const SCREEN_NAMES: Record<Screen, string> = { home: '홈', account: '내 계좌', briefing: '브리핑', my: '내 탭', settings: '설정', mypage: '마이페이지', stock: '상세 창' }
-const TAB_NAMES: Record<View['accountTab'], string> = { balance: '잔고·주문', report: '성과 리포트', portfolio: '포트폴리오 점검', log: '행동 로그' }
+const SCREEN_NAMES: Record<Screen, string> = { home: '홈', account: '내 계좌', my: '내 탭', settings: '설정', mypage: '마이페이지', stock: '상세 창' }
+
+/** 서버에 아직 없는 자료. 다른 값으로 바꿔 답하지 않는다 */
+const noData = (name: string) => no(`${josa(name, '은')} 서버에 아직 없어서 보여 드릴 수 없어요.`)
+const NEWS = /뉴스|기사|공시|소식/
+const MISSING: [said: RegExp, name: string][] = [
+  [/성과|리포트|실현\s*(손익|수익)|누적\s*수익|승률|((이번|지난|저번)\s*(주|달|분기|해)|올해|작년|지난해).*(수익|손익|벌|잃)/, '지난 기간의 성과'],
+  [/포트폴리오|점검|분산|위험|(구매|산|매수)\s*이유|행동\s*(로그|기록)|투자\s*성향|(매매|투자)\s*(습관|패턴|스타일)/, '계좌 분석'],
+  [/브리핑|일정|코스피|코스닥|증시|시장(?!가)|지수/, '시장 지표와 일정'],
+  [/순위|상위|급등|급락|조건\s*검색/, '시장 순위'],
+]
 
 function go(view: View, screen: Screen, opened: string): Answer {
   if (view.screen === screen) return say(`지금 보고 있는 화면이 ${copula(SCREEN_NAMES[screen])}.`)
   return { reply: { text: opened }, change: { screen } }
-}
-
-function goTab(view: View, tab: View['accountTab']): Answer {
-  const name = TAB_NAMES[tab]
-  if (view.screen === 'account' && view.accountTab === tab) return say(`지금 보고 있는 화면이 ${copula(name)}.`)
-  return { reply: { text: `${josa(name, '을')} 열었어요.` }, change: { screen: 'account', accountTab: tab } }
 }
 
 // 주문과 돈 옮기기는 하지 않고, 사라거나 팔라는 말도 하지 않는다
@@ -155,33 +155,41 @@ function chartAnswer(text: string, view: View, symbol: string | undefined): Answ
   return { reply: { text: did.join('\n') }, change }
 }
 
-const priceRow = (symbol: string): Row => {
-  const stock = quote(symbol)
-  return [stock.name, `${formatNumber(stock.price)}원, ${formatRate(stock.price, stock.prevClose)}`, changeClass(stock.price - stock.prevClose)]
+const priceRow = (view: View) => (symbol: string): Row => {
+  const known = view.quoteOf?.(symbol)
+  if (!known) return [nameOf(symbol), '–']
+  const { price, prevClose } = known.quote
+  return [nameOf(symbol), `${formatNumber(price)}원, ${formatRate(price, prevClose)}`, changeClass(price - prevClose)]
 }
 
+/** 화면이 받아 둔 현재가로 답한다. 받은 적이 없으면 상세 창을 열어 서버에서 받는다 */
 function priceAnswer(view: View, symbols: string[]): Answer {
   const [first] = symbols
-  const stock = quote(first)
+  const name = nameOf(first)
+  const known = view.quoteOf?.(first)
+  if (!known) {
+    if (view.screen === 'stock' && view.symbol === first) return say(`${josa(name, '은')} 지금 창 위쪽의 현재가를 봐 주세요.`)
+    return { reply: { text: `${name} 상세 창을 열었어요.\n현재가는 창 위쪽에 나와요.` }, change: { screen: 'stock', symbol: first } }
+  }
+  const { price, prevClose } = known.quote
   const reply: Reply = {
-    text: `${josa(stock.name, '은')} ${formatNumber(stock.price)}원이에요.\n전날보다 ${formatRate(stock.price, stock.prevClose)} 움직였어요.`,
-    rows: symbols.length > 1 ? symbols.map(priceRow) : undefined,
-    note: MOCK,
+    text: `${josa(name, '은')} ${formatNumber(price)}원이에요.\n전날보다 ${formatRate(price, prevClose)} 움직였어요.`,
+    rows: symbols.length > 1 ? symbols.map(priceRow(view)) : undefined,
+    note: `${timeText(new Date(known.at).toISOString())}에 받은 KRX 현재가예요.`,
   }
   // 상세 창을 보고 있으면 그 종목으로 바꾸고, 아니면 열 수 있는 단추만 둔다
   if (view.screen === 'stock') return { reply, change: { symbol: first } }
   return { reply: { ...reply, actions: [openStock('상세 창 열기', first)] } }
 }
 
-// 실제 계좌를 아직 읽을 수 없으면 지어낸 값을 말하지 않는다
+// 계좌를 아직 읽을 수 없으면 까닭을 말한다
 function knownAccount(view: View): { data: Balance; note: string; personal?: boolean } | { reply: Reply } {
-  const account = view.account ?? { kind: 'sample' as const }
-  if (account.kind === 'sample') return { data: balance(), note: MOCK }
+  const account = view.account ?? { kind: 'none' as const }
   if (account.kind === 'live') return { data: account.balance, note: `실계좌 ${timeText(account.balance.fetchedAt)} 기준이에요.`, personal: true }
   if (account.kind === 'unlinked') {
     return { reply: { text: 'KIS API를 연결하면 알려드릴 수 있어요.', actions: [{ label: '연결하기', kind: 'apply', change: { screen: 'mypage' } }] } }
   }
-  const text = account.kind === 'loading' ? '계좌를 불러오는 중이에요.\n잠시 뒤에 다시 물어봐 주세요.' : account.text
+  const text = account.kind === 'loading' ? '계좌를 불러오는 중이에요.\n잠시 뒤에 다시 물어봐 주세요.' : accountNote(account)!
   return { reply: { text, failed: true } }
 }
 
@@ -213,8 +221,8 @@ const TOTAL = /계좌|총\s*자산|내\s*자산|내\s*(손익|수익)|평가\s*(
 // 계좌는 읽기만 한다. "보여줘"라고 하면 내 계좌로 옮긴다
 function accountAnswer(text: string, view: View): Answer | undefined {
   const show = /보여|열어|띄워|가\s*줘|이동|옮겨/.test(text)
-  const there = view.screen === 'account' && view.accountTab === 'balance'
-  const balanceTab: Partial<View> = { screen: 'account', accountTab: 'balance' }
+  const there = view.screen === 'account'
+  const balanceTab: Partial<View> = { screen: 'account' }
   if (!CASH.test(text) && !HOLDINGS.test(text) && !TOTAL.test(text)) return
   const known = knownAccount(view)
   const personal = 'reply' in known ? undefined : known.personal
@@ -258,10 +266,10 @@ function accountAnswer(text: string, view: View): Answer | undefined {
 function ordersAnswer(view: View): Answer {
   const known = knownAccount(view)
   if ('reply' in known) return { reply: known.reply }
-  const orders = view.account?.kind === 'live' ? view.account.orders : todayOrders()
+  const orders = view.account?.kind === 'live' ? view.account.orders : null
   if (!orders) return { reply: { text: '오늘 주문은 불러오지 못했어요.\n잠시 뒤에 다시 물어봐 주세요.', failed: true } }
   return {
-    ...goTab(view, 'balance'),
+    change: view.screen === 'account' ? undefined : { screen: 'account' },
     reply: { text: `오늘 주문은 ${orders.length}건이에요.\n내 계좌의 '오늘 주문'에 있어요.`, note: known.note, personal: known.personal },
   }
 }
@@ -271,7 +279,7 @@ function watchAnswer(text: string, view: View, symbols: string[]): Answer | unde
     if (!/보여|열|알려|뭐/.test(text)) return
     const actions: Action[] = [{ label: '홈에서 보기', kind: 'apply', change: { screen: 'home' } }]
     if (!view.watch.length) return say('관심 종목이 아직 없어요.', { actions })
-    return say(`관심 종목이 ${view.watch.length}개 있어요.`, { rows: view.watch.slice(0, 8).map(priceRow), note: MOCK, actions })
+    return say(`관심 종목이 ${view.watch.length}개 있어요.`, { rows: view.watch.slice(0, 8).map(priceRow(view)), actions })
   }
   const names = symbols.map(nameOf).join(', ')
   if (OFF.test(text) || /삭제|취소/.test(text)) {
@@ -282,7 +290,7 @@ function watchAnswer(text: string, view: View, symbols: string[]): Answer | unde
   if (/추가|넣|담|등록|찍|해\s*줘/.test(text)) {
     const added = symbols.filter((symbol) => !view.watch.includes(symbol))
     if (!added.length) return say(`${josa(names, '은')} 이미 관심 종목이에요.`)
-    return { reply: { text: `${josa(added.map(nameOf).join(', '), '을')} 관심 종목에 넣었어요.` }, change: { watch: [...view.watch, ...added] } }
+    return { reply: { text: `${josa(added.map(nameOf).join(', '), '을')} 관심 종목에 넣었어요.` }, change: { watch: [...added, ...view.watch] } }
   }
 }
 
@@ -328,30 +336,30 @@ export function answer(text: string, view: View): Answer {
   }
   if (/관심/.test(t)) {
     const watch = watchAnswer(t, view, symbols)
+    if (watch && view.watchReady === false) return no('관심 종목을 아직 불러오지 못했어요.\n잠시 뒤에 다시 말해 주세요.')
     if (watch) return watch
   }
   const chart = chartAnswer(t, view, symbol)
   if (chart) return chart
 
   if (symbol && /갖고|가지고|보유|들고|몇\s*주|평단|평균\s*단가|수익/.test(t)) return holdingAnswer(view, symbol)
-  if (/뉴스|기사|공시|소식/.test(t)) return go(view, 'briefing', '소식은 브리핑에 모여 있어요. 브리핑을 열었어요.')
+  if (NEWS.test(t)) return noData('뉴스와 공시')
   if (symbol) {
     if (/얼마|가격|시세|현재가|어때|어떤데|올랐|내렸|떨어졌|몇\s*(%|퍼|프로)/.test(t)) return priceAnswer(view, symbols)
     if (view.screen === 'stock' && view.symbol === symbol) return say(`지금 보고 있는 종목이 ${copula(nameOf(symbol))}.`)
     return { reply: { text: `${nameOf(symbol)} 상세 창을 열었어요.` }, change: { screen: 'stock', symbol } }
   }
 
-  if (/성과|리포트|실현\s*(손익|수익)|누적\s*수익|승률|((이번|지난|저번)\s*(주|달|분기|해)|올해|작년|지난해).*(수익|손익|벌|잃)/.test(t)) return goTab(view, 'report')
-  if (/포트폴리오|점검|분산|비중|위험|(구매|산|매수)\s*이유/.test(t)) return goTab(view, 'portfolio')
-  if (/행동\s*(로그|기록)|투자\s*성향|(매매|투자)\s*(습관|패턴|스타일)/.test(t)) return goTab(view, 'log')
   if (/(주문|매매|체결|거래)\s*(내역|현황|기록)/.test(t)) return ordersAnswer(view)
   const account = accountAnswer(t, view)
   if (account) return account
   // 종목 이름 없이 평단이나 보유 수량을 물으면 보고 있는 종목으로 답하고, 아니면 종목을 묻는다
   if (LOOKUP.test(t)) return view.screen === 'stock' ? holdingAnswer(view, view.symbol) : say('어느 종목인지 함께 말해 주세요.\n"삼성전자 평단 얼마야?"처럼요.')
 
+  const missing = MISSING.find(([said]) => said.test(t))
+  if (missing) return noData(missing[1])
+
   if (/^홈$|홈\s*(으로|에서|화면|탭)?\s*(가|열|보여|옮|이동|돌아)|첫\s*화면/.test(t)) return go(view, 'home', '홈으로 옮겼어요.')
-  if (/브리핑|일정|코스피|코스닥|증시|시장(?!가)|지수/.test(t)) return go(view, 'briefing', '브리핑을 열었어요.')
   if (/설정/.test(t)) return go(view, 'settings', '설정을 열었어요.')
   // 상세 창에서 종목 이름 없이 물으면 보고 있는 종목으로 답한다
   if (view.screen === 'stock' && /얼마|가격|시세|현재가/.test(t)) return priceAnswer(view, [view.symbol])
@@ -362,7 +370,7 @@ export function answer(text: string, view: View): Answer {
         ['종목', '"삼성전자 얼마야?"'],
         ['차트', '"일봉으로 바꾸고 20일선 넣어줘"'],
         ['계좌', '"예수금 얼마 있어?"'],
-        ['화면', '"성과 리포트 보여줘"'],
+        ['화면', '"내 계좌 보여줘"'],
       ],
     }),
     unknown: true,

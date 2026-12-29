@@ -71,7 +71,7 @@ npm run dev     # http://localhost:5173
 
 ## 실시간 시세
 
-종목 상세 창은 `/ws/market`([규격](https://github.com/jungle4team/backend/blob/develop/docs/market-websocket.md))에 붙고, 붙지 못하면 예시 값을 보여 줍니다. 개발할 때는 `localhost:8080`(backend)으로 넘어갑니다. 백엔드 없이 팀에서 나눠 준 시세 모의 서버를 쓰려면 서버를 켜고 대상을 바꿔 실행합니다.
+종목 상세 창은 `/ws/market`([규격](https://github.com/jungle4team/backend/blob/develop/docs/market-websocket.md))에 붙고, 붙지 못하면 비워 둡니다. 개발할 때는 `localhost:8080`(backend)으로 넘어갑니다. 백엔드 없이 팀에서 나눠 준 시세 모의 서버를 쓰려면 서버를 켜고 대상을 바꿔 실행합니다.
 
 ```bash
 node mock-server/server.js                              # 받은 ZIP을 푼 폴더에서
@@ -86,14 +86,11 @@ MARKET_WS_TARGET=ws://127.0.0.1:18080 npm run dev       # PowerShell: $env:MARKE
 | --- | --- |
 | `pages` | 탭별 화면. `features`를 가져와 배치만 한다 |
 | `features/auth` | 회원 인증, 계좌 연결, 동의·설정 |
-| `features/stock` | 종목 검색, 현재가, 호가, 종목 정보 |
+| `features/stock` | 종목 목록, 관심 종목, 현재가, 호가 |
 | `features/chart` | 캔버스 차트 |
 | `features/order` | 주문서, 예약 주문 |
 | `features/account` | 잔고, 주문 내역 |
-| `features/analysis` | 내 분석 |
-| `features/briefing` | 시장 지표와 기준 시각, 시장 수급, 이슈 카드 |
 | `features/alert` | 알림함, 체결 알림 |
-| `features/screener` | 조건검색 |
 | `features/workspace` | 내 탭 |
 | `features/chat` | 대화창 |
 | `features/agent` | AI 서버 요청과 action 처리(문자·음성 공용) |
@@ -103,6 +100,8 @@ MARKET_WS_TARGET=ws://127.0.0.1:18080 npm run dev       # PowerShell: $env:MARKE
 
 ## 규칙
 
+- 화면의 값은 백엔드 API에서 받은 것만 쓴다. 목업이나 예시 값으로 채우지 않고, 받지 못한 값은 비우고 까닭을 적는다. 시험 자료(`testData.ts`)는 자동 시험에서만 불러온다.
+- 종목 이름과 `stockId`는 로그인한 뒤 `/api/stocks`를 한 번 받아 쓴다(`features/stock/catalog.ts`). 관심 종목은 `/api/watchlists`에 회원마다 저장한다.
 - `shared`는 `features`를 가져오지 않고, `features`는 `pages`를 가져오지 않는다.
 - `/api`로 시작하는 요청은 개발할 때 `localhost:8080`(backend)으로, `/agent`는 `localhost:8000`(AI 서버, `AGENT_TARGET`으로 바꿈)으로 넘어간다. 로컬 음성 경로(`/__jay/voice`)도 Vite가 AI 서버에 직접 중계한다. AI 서버를 켜지 않으면 대화창은 정해 둔 말로만 답한다.
 - AI 응답의 `action`은 `pages/agentActions.ts`에 건 기능만 실행한다. AI는 주문 칸을 채우고 확인 창을 여는 데까지만 하고, 주문은 사용자가 확인 창에서 누른다.

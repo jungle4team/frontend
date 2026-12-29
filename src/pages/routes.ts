@@ -3,7 +3,6 @@ import { useSyncExternalStore } from 'react'
 export const TABS = [
   { value: 'home', label: '홈' },
   { value: 'account', label: '내 계좌' },
-  { value: 'briefing', label: '브리핑' },
   { value: 'my', label: '내 탭' },
 ] as const
 

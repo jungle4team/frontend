@@ -1,8 +1,47 @@
-import { expect, it } from 'vitest'
-import { remembered, toggled, watchList } from './watch'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setCatalog } from './catalog'
+import { STOCKS } from './testData'
+import { changeWatch, remembered, syncWatch, toggled, toggleWatch, watchList } from './watch'
 
-it('관심 종목은 누를 때마다 넣고 뺀다', () => {
-  expect(toggled(['005930'], '000660')).toEqual(['005930', '000660'])
+const session = vi.hoisted(() => ({ now: { status: 'member', me: { userId: 1, csrfToken: 'token-1' } } as object }))
+vi.mock('../auth/session', () => ({ currentSession: () => session.now }))
+
+const idOf = (symbol: string) => STOCKS.find((stock) => stock.symbol === symbol)!.id
+
+/** 서버의 관심 종목 흉내. 최근에 넣은 것이 앞이다 */
+function server(symbols: string[]) {
+  const list = symbols.map(idOf)
+  const calls: string[] = []
+  const state = { refuse: false, wait: undefined as Promise<void> | undefined }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init: RequestInit = {}) => {
+      const method = init.method ?? 'GET'
+      if (method === 'GET') {
+        const rows = list.map((stockId) => ({ stockId, symbol: STOCKS.find((stock) => stock.id === stockId)!.symbol, active: true }))
+        await state.wait
+        return new Response(JSON.stringify({ data: rows }))
+      }
+      calls.push(`${method} ${url} ${(init.headers as Record<string, string>)['X-CSRF-TOKEN']}`)
+      if (state.refuse) return new Response(JSON.stringify({ status: 503, code: 'SERVICE_UNAVAILABLE', message: '' }), { status: 503 })
+      const id = Number(url.split('/').pop())
+      const at = list.indexOf(id)
+      if (method === 'DELETE' && at >= 0) list.splice(at, 1)
+      if (method === 'PUT' && at < 0) list.unshift(id)
+      return new Response(null, { status: 204 })
+    }),
+  )
+  return { calls, state }
+}
+
+beforeEach(() => setCatalog(STOCKS))
+afterEach(async () => {
+  await syncWatch(undefined)
+  vi.unstubAllGlobals()
+})
+
+it('관심 종목은 누를 때마다 앞에 넣고 뺀다', () => {
+  expect(toggled(['005930'], '000660')).toEqual(['000660', '005930'])
   expect(toggled(['005930', '000660'], '005930')).toEqual(['000660'])
 })
 
@@ -11,7 +50,42 @@ it('최근 본 종목은 새것이 앞이고 겹치지 않으며 정한 수를 �
   expect(remembered(['1', '2', '3'], '4', 3)).toEqual(['4', '1', '2'])
 })
 
-it('저장소가 없어도 관심 목록은 바뀐다', () => {
-  watchList.set(['005930'])
-  expect(watchList.get()).toEqual(['005930'])
+describe('서버에 저장하는 관심 종목', () => {
+  it('로그인한 사람의 목록을 받고, 넣고 뺀 것만 토큰과 함께 보낸다', async () => {
+    const { calls } = server(['005930', '000660'])
+    await syncWatch(1)
+    expect(watchList.get()).toEqual(['005930', '000660'])
+    await changeWatch(['010140', '005930'])
+    expect(watchList.get()).toEqual(['010140', '005930'])
+    expect(calls).toEqual([`PUT /api/watchlists/${idOf('010140')} token-1`, `DELETE /api/watchlists/${idOf('000660')} token-1`])
+  })
+
+  it('저장하지 못하면 서버의 목록으로 되돌린다', async () => {
+    const { state } = server(['005930'])
+    await syncWatch(1)
+    state.refuse = true
+    await toggleWatch('000660')
+    expect(watchList.get()).toEqual(['005930'])
+  })
+
+  it('종목 목록에 없는 종목은 보내지 않는다', async () => {
+    const { calls } = server(['005930'])
+    await syncWatch(1)
+    await toggleWatch('999999')
+    expect(calls).toEqual([])
+    expect(watchList.get()).toEqual(['005930'])
+  })
+
+  it('로그아웃하면 비우고, 늦게 온 앞 사람의 목록을 쓰지 않는다', async () => {
+    const { state } = server(['005930'])
+    let release = () => {}
+    state.wait = new Promise<void>((resolve) => (release = resolve))
+    const first = syncWatch(1)
+    await syncWatch(undefined)
+    release()
+    await first
+    expect(watchList.get()).toEqual([])
+    await toggleWatch('000660')
+    expect(watchList.get()).toEqual([])
+  })
 })

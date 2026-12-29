@@ -14,7 +14,7 @@ type Props = {
 }
 
 const TYPES = Object.keys(BLOCKS) as BlockType[]
-const GROUPS = ['꾸미기', '종목', '브리핑', '내 계좌'] as const
+const GROUPS = ['꾸미기', '종목', '내 계좌'] as const
 const GROUP_NAME: Partial<Record<(typeof GROUPS)[number], string>> = { 종목: '종목 상세' }
 const SETS_GROUP = '블록 모음'
 

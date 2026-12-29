@@ -1,37 +1,46 @@
-import { useMemo, useState, type ReactNode } from 'react'
-import { holdingsOf, useAccount } from '../features/account/live'
-import { IndexStrip } from '../features/briefing/IndexStrip'
-import { INDEXES, NEWS } from '../features/briefing/mock'
-import { NewsList } from '../features/briefing/NewsList'
-import { allRows, sectorsOf, type Row } from '../features/screener/rank'
-import { RankTable } from '../features/screener/RankTable'
-import { SectorList } from '../features/screener/SectorList'
+import { useMemo, useState } from 'react'
+import { accountNote, holdingsOf, useAccount } from '../features/account/live'
+import { useSession } from '../features/auth/session'
+import { listed, searchCatalog, useCatalog, useStockNames } from '../features/stock/catalog'
+import { useQuotes } from '../features/stock/quotes'
 import { StockList, type StockLine } from '../features/stock/StockList'
-import { recentList, toggled, useList, watchList } from '../features/stock/watch'
+import { StockTable, type StockRow } from '../features/stock/StockTable'
+import { toggleWatch, useRecent, useWatched } from '../features/stock/watch'
 import { follows } from '../features/workspace/layout'
 import { getTabs, homeTab, openPicked, setTabs, useTabs } from '../features/workspace/tabs'
-import { changeClass, formatSigned } from '../shared/format'
 import { Segmented } from '../shared/ui/Segmented'
 import './HomePage.css'
 import { goPage } from './routes'
-import { canShowStock, rememberStockView } from './stockView'
+import { rememberStockView } from './stockView'
 
 const MINE = [
   { value: 'watch', label: '관심' },
   { value: 'held', label: '보유' },
 ] as const
 
+/** 찾은 종목은 앞의 것만 현재가를 묻는다. 서버가 한투에 묻는 횟수가 정해져 있다 */
+const FOUND = 12
+
+const NO_WATCH = { idle: '로그인하면 관심 종목을 쓸 수 있어요.', loading: '관심 종목을 불러오고 있어요.', failed: '관심 종목을 불러오지 못했어요.', ready: '관심 종목이 없어요. 위에서 종목을 찾아 ☆을 눌러 넣어 주세요.' }
+
 export function HomePage() {
-  const rows = useMemo(() => allRows(), [])
-  const sectors = useMemo(() => sectorsOf(rows), [rows])
-  const bySymbol = useMemo(() => new Map(rows.map((row) => [row.symbol, row])), [rows])
   const account = useAccount()
   const holdings = holdingsOf(account)
-  const watched = useList(watchList)
-  const recent = useList(recentList)
+  const watch = useWatched()
+  const recent = useRecent()
+  const catalog = useCatalog()
+  const nameOf = useStockNames()
+  const session = useSession()
+  const userId = session.status === 'member' ? session.me.userId : undefined
   const [mine, setMine] = useState<(typeof MINE)[number]['value']>('watch')
-  const [sector, setSector] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
   const tabs = useTabs()
+
+  const searching = query.trim() !== ''
+  // 목록을 받은 뒤 다시 찾도록 catalog를 함께 본다
+  const found = useMemo(() => (catalog.state === 'ready' ? searchCatalog(query, FOUND) : []).map((stock) => stock.symbol), [query, catalog])
+  const symbols = searching ? found : mine === 'watch' ? watch.symbols : holdings.map((holding) => holding.symbol)
+  const quotes = useQuotes(userId, [...new Set([...symbols, ...recent])], 'KRX')
 
   const open = (symbol: string) => {
     rememberStockView({ symbol })
@@ -41,80 +50,44 @@ export function HomePage() {
     openPicked()
     goPage('my')
   }
-  const toggle = (symbol: string) => watchList.set(toggled(watchList.get(), symbol))
-  const line = (row: Row, note: ReactNode): StockLine => ({ ...row, note })
-  const linesOf = (symbols: string[]) => symbols.flatMap((symbol) => bySymbol.get(symbol) ?? []).map((row) => line(row, row.sector))
-  const held = holdings.map((holding): StockLine => {
-    const note = (
-      <>
-        {holding.quantity}주 <span className={changeClass(holding.evaluationPnlKrw)}>{formatSigned(holding.evaluationPnlKrw)}</span>
-      </>
-    )
-    const row = bySymbol.get(holding.symbol)
-    if (account.kind === 'sample' && row) return line(row, note)
-    // 실제 계좌는 조회한 값을 그대로 쓴다. 예시 흐름선은 붙이지 않는다
-    return {
-      symbol: holding.symbol,
-      name: holding.name,
-      price: holding.currentPriceKrw,
-      prevClose: holding.currentPriceKrw / (1 + holding.dayChangePct / 100),
-      closes: [],
-      note,
-      outside: !canShowStock(holding.symbol),
-    }
+  const rowOf = (symbol: string): StockRow => ({
+    symbol,
+    name: nameOf(symbol),
+    sector: listed(symbol)?.sector?.name ?? '',
+    quote: quotes.bySymbol[symbol],
+    holding: holdings.find((holding) => holding.symbol === symbol),
   })
-  const heldEmpty =
-    account.kind === 'unlinked'
-      ? 'KIS API를 연결하면 보유 종목이 보여요'
-      : account.kind === 'loading'
-        ? '계좌를 불러오고 있어요'
-        : account.kind === 'failed'
-          ? account.text
-          : '보유 종목이 없어요'
-
-  // 관심과 보유 종목의 소식을 먼저 보여 주고, 없으면 새 소식
-  const mineSymbols = useMemo(() => [...new Set([...watched, ...holdings.map((holding) => holding.symbol)])], [watched, holdings])
-  const ownNews = NEWS.filter((news) => news.symbols.some((symbol) => mineSymbols.includes(symbol)))
+  const lineOf = (symbol: string): StockLine => {
+    const quote = quotes.bySymbol[symbol]
+    return { symbol, name: nameOf(symbol), price: quote?.price ?? null, prevClose: quote?.prevClose ?? 0, note: listed(symbol)?.sector?.name ?? symbol }
+  }
+  const empty = searching
+    ? catalog.state === 'ready'
+      ? '찾는 종목이 없어요.'
+      : catalog.state === 'failed'
+        ? '종목 목록을 받지 못했어요. 새로고침해 주세요.'
+        : '종목 목록을 받고 있어요.'
+    : mine === 'watch'
+      ? NO_WATCH[watch.state]
+      : (accountNote(account) ?? '가진 종목이 없어요.')
 
   return (
     <div className="home-page">
       <h1 className="sr-only">홈</h1>
-      <div className="home-index">
-        <IndexStrip indexes={INDEXES} onOpen={() => goPage('briefing')} />
-      </div>
-      <div className="home-left">
-        <section className="home-panel home-mine" aria-label="내 종목">
-          <header>
-            <Segmented label="내 종목 고르기" options={MINE} value={mine} onChange={setMine} />
-            {(mine === 'watch' || account.kind === 'sample') && <span className="mock-tag">예시 데이터</span>}
-          </header>
-          <StockList
-            items={mine === 'watch' ? linesOf(watched) : held}
-            empty={mine === 'watch' ? '표의 ☆을 누르면 여기에 담겨요' : heldEmpty}
-            watched={watched}
-            onOpen={open}
-            onToggle={toggle}
+      <section className="home-panel home-mine" aria-label="내 종목">
+        <header>
+          <Segmented
+            label="내 종목 고르기"
+            options={MINE}
+            value={mine}
+            onChange={(next) => {
+              setMine(next)
+              setQuery('')
+            }}
           />
-        </section>
-        <section className="home-panel home-recent" aria-labelledby="recent-title">
-          <header>
-            <h2 id="recent-title">최근 본</h2>
-          </header>
-          <StockList items={linesOf(recent)} empty="종목을 열어 보면 여기에 쌓여요" watched={watched} onOpen={open} onToggle={toggle} />
-        </section>
-      </div>
-      <div className="home-rank">
-        <RankTable
-          rows={rows}
-          sector={sector}
-          onClearSector={() => setSector(null)}
-          watched={watched}
-          mine={mineSymbols}
-          onToggle={toggle}
-          onOpen={open}
-          tools={
-            tabs.list.length > 0 && (
-              <label className="rank-open">
+          <div className="home-tools">
+            {tabs.list.length > 0 && (
+              <label className="home-open">
                 종목을 누르면
                 <select aria-label="홈에서 종목을 누르면 열 화면" value={homeTab(tabs)?.id ?? ''} onChange={(event) => setTabs({ ...tabs, home: Number(event.target.value) || undefined })}>
                   <option value="">상세 창</option>
@@ -128,20 +101,23 @@ export function HomePage() {
                   })}
                 </select>
               </label>
-            )
-          }
-        />
-      </div>
-      <div className="home-side">
-        <SectorList sectors={sectors} selected={sector} onSelect={(name) => setSector((now) => (now === name ? null : name))} />
-        <NewsList
-          title={ownNews.length ? '내 종목 소식' : '새 소식'}
-          items={(ownNews.length ? ownNews : NEWS).slice(0, 10)}
-          nameOf={(symbol) => bySymbol.get(symbol)?.name}
-          onOpenStock={open}
-          onAll={() => goPage('briefing')}
-        />
-      </div>
+            )}
+            <input type="search" value={query} placeholder="종목 이름이나 코드" aria-label="종목 찾기" autoComplete="off" onChange={(event) => setQuery(event.target.value)} />
+          </div>
+        </header>
+        {watch.problem && (
+          <p className="home-problem" role="alert">
+            {watch.problem}
+          </p>
+        )}
+        <StockTable rows={symbols.map(rowOf)} held={mine === 'held' && !searching} empty={empty} watched={watch.symbols} onOpen={open} onToggle={(symbol) => void toggleWatch(symbol)} />
+      </section>
+      <section className="home-panel home-recent" aria-labelledby="recent-title">
+        <header>
+          <h2 id="recent-title">최근 본</h2>
+        </header>
+        <StockList items={recent.map(lineOf)} empty="종목을 열어 보면 여기에 쌓여요" watched={watch.symbols} onOpen={open} onToggle={(symbol) => void toggleWatch(symbol)} />
+      </section>
     </div>
   )
 }

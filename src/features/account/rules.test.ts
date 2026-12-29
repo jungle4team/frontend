@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { balance, todayOrders } from './mock'
+import { balance, todayOrders } from './testData'
 import { dateTimeText, ORDER_FILTERS, quantityText, sortHoldings, timeText } from './rules'
 
 const holdings = balance().holdings

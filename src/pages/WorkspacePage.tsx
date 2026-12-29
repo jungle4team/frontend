@@ -2,8 +2,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type PointerEvent } from 'react'
 import { useAccount } from '../features/account/live'
 import { useMarket } from '../features/market/useMarket'
-import { quote } from '../features/stock/mock'
-import { recentList, remembered, useList, watchList } from '../features/stock/watch'
+import { stockName } from '../features/stock/catalog'
+import { rememberRecent, useWatched } from '../features/stock/watch'
 import { readDeco } from '../features/workspace/deco'
 import { addBlock, addPane, colorPane, copyBlock, grow, movable, insertSet, moveInto, nudge, openPane, pickSet, removeBlock, removePane, renamePane, templateOf, turnLine, type Edge } from '../features/workspace/edit'
 import { EditBar } from '../features/workspace/EditBar'
@@ -126,7 +126,7 @@ export function WorkspacePage() {
   const tab = currentTab(tabs)
   const account = useAccount()
   const followed = useSyncExternalStore(subscribeStockView, stockView).symbol
-  const watched = useList(watchList)
+  const watched = useWatched().symbols
   // 윗줄의 '+ 내 탭'으로도 열린다
   const adding = useNewTabAsked()
   const [editingId, setEditingId] = useState<number | null>(null)
@@ -279,7 +279,7 @@ export function WorkspacePage() {
     onSelect: select,
     pane: (area) => ({
       inner: tab.items.filter((item) => item.inside?.id === area.id && item.inside.pane === area.panes?.current).length,
-      outside: movable(tab.items, area.id).map((item) => ({ id: item.id, name: item.type === 'txt' && item.deco?.text ? `글 · ${item.deco.text.slice(0, 12)}` : item.symbol ? `${blockInfo(item.type).name} · ${quote(item.symbol).name}` : blockInfo(item.type).name })),
+      outside: movable(tab.items, area.id).map((item) => ({ id: item.id, name: item.type === 'txt' && item.deco?.text ? `글 · ${item.deco.text.slice(0, 12)}` : item.symbol ? `${blockInfo(item.type).name} · ${stockName(item.symbol)}` : blockInfo(item.type).name })),
       taking: taking === area.id,
       onTaking: (open) => {
         setSelected(area.id)
@@ -318,7 +318,7 @@ export function WorkspacePage() {
   // 차트나 호가가 지금 종목을 따라가면 그 자리에서 종목만 바꾸고, 없으면 상세 창을 연다
   const openStock = (symbol: string) => {
     rememberStockView({ symbol })
-    recentList.set(remembered(recentList.get(), symbol))
+    rememberRecent(symbol)
     if (!tab.items.some(follows)) goPage('stock')
   }
   const props = {
@@ -332,19 +332,15 @@ export function WorkspacePage() {
     onOpenStock: openStock,
   }
   const usesMarket = tab.items.some((item) => item.type === 'watch' || follows(item))
-  // 증시 소식은 아직 예시고, 계좌는 연결하기 전에 예시다. 차트의 예시 값은 차트가 직접 적는다
-  const sample = tab.items.some((item) => item.type.startsWith('br') || (item.type.startsWith('ac') && account.kind === 'sample'))
 
   return (
     <div className="my-page" data-editing={editing || undefined}>
       <h1 className="sr-only">내 탭</h1>
-      {editing ? (
+      {editing && (
         <EditBar tab={tab} count={tabs.list.length} listOpen={listOpen} onList={() => {
           setListOpen(!listOpen)
           setPicking(null)
         }} onEdit={edit} />
-      ) : (
-        sample && <span className="mock-tag my-sample">예시 데이터</span>
       )}
       <div className="my-work">
         {tab.items.length === 0 && !editing ? (

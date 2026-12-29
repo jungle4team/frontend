@@ -1,0 +1,95 @@
+.stock-table-empty {
+  padding: 2.5rem 1rem;
+  text-align: center;
+}
+
+.stock-table-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  container-type: inline-size;
+}
+
+.stock-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.stock-table :is(th, td) {
+  padding: 0.35em 0.55em;
+  text-align: right;
+  white-space: nowrap;
+  font-weight: 400;
+}
+
+.stock-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  color: var(--sub);
+}
+
+.stock-table thead button {
+  padding: 0;
+}
+
+.stock-table th:first-child {
+  text-align: left;
+}
+
+.stock-table [aria-sort] button {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.stock-table [aria-sort='descending'] button::after {
+  content: ' ▾';
+}
+
+.stock-table [aria-sort='ascending'] button::after {
+  content: ' ▴';
+}
+
+.stock-table tbody th {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+}
+
+.stock-table tbody tr:hover > * {
+  background: var(--hover);
+}
+
+.stock-table-name {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+  font-weight: 600;
+}
+
+.stock-table-name em {
+  font-style: normal;
+  font-weight: 400;
+  font-size: 0.82em;
+  color: var(--warn);
+}
+
+@container (max-width: 52rem) {
+  .stock-table [data-column='low'],
+  .stock-table [data-column='high'] {
+    display: none;
+  }
+}
+
+@container (max-width: 40rem) {
+  .stock-table [data-column='volume'],
+  .stock-table [data-column='cap'],
+  .stock-table-name small {
+    display: none;
+  }
+}

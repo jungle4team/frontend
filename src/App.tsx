@@ -7,10 +7,11 @@ import { Notch } from './features/chat/Notch'
 import { NoticeBell } from './features/order/NoticeBell'
 import { OrderReview } from './features/order/OrderReview'
 import { watchOrderTarget } from './features/order/target'
+import { useLoadCatalog } from './features/stock/catalog'
+import { syncWatch } from './features/stock/watch'
 import { TabStrip } from './features/workspace/TabStrip'
 import { AccountPage } from './pages/AccountPage'
 import './pages/agentActions'
-import { BriefingPage } from './pages/BriefingPage'
 import { HomePage } from './pages/HomePage'
 import { MyPage } from './pages/MyPage'
 import { goPage, TABS, usePage, type TabId } from './pages/routes'
@@ -51,6 +52,9 @@ export default function App() {
     void refreshSession()
   }, [])
   useEffect(() => watchOrderTarget(), [])
+  // 종목 목록과 관심 종목은 로그인한 사람에게만 받는다. 사람이 바뀌면 앞 사람의 관심 종목은 치운다
+  useLoadCatalog(owner !== undefined)
+  useEffect(() => void syncWatch(owner), [owner])
   useEffect(() => {
     if (gate && session.status === 'member') location.replace('#home')
   }, [gate, session.status])
@@ -138,8 +142,6 @@ export default function App() {
             <HomePage />
           ) : under === 'account' ? (
             <AccountPage />
-          ) : under === 'briefing' ? (
-            <BriefingPage />
           ) : (
             <WorkspacePage />
           )}

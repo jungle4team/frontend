@@ -1,4 +1,5 @@
 import { GROUPS, toggle } from '../chart/settings'
+import { catalogState } from '../stock/catalog'
 import type { Answer } from './commands'
 import { exactSymbol, findStocks, nameOf } from './stocks'
 import type { View } from './types'
@@ -42,6 +43,7 @@ export function voiceChart(action: ChartAction, view: View, transcript: string):
 
   const change: Partial<View> = { screen: 'stock' }
   const did: string[] = []
+  if (stock && catalogState() !== 'ready') return fail('종목 목록을 아직 받지 못했어요. 잠시 뒤에 다시 말씀해 주세요.')
   // 정정한 경우 마지막으로 명시한 종목과 비교한다. 모델이 임의로 고른 종목은 열지 않는다.
   const mentioned = transcript.split(/말고|아니|정정할게|잠깐/).reverse().map(findStocks)
     .find(hit => hit.symbols.length || hit.choices.length)

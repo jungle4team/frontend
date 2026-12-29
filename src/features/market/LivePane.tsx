@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { Segmented } from '../../shared/ui/Segmented'
-import { STOCKS } from '../stock/mock'
+import { useStockNames } from '../stock/catalog'
+import { useRecent, useWatched } from '../stock/watch'
 import { FeedStatus } from './FeedStatus'
 import { LiveChart } from './LiveChart'
 import { LiveQuote } from './LiveQuote'
@@ -26,16 +27,19 @@ type Props = {
 export function LivePane({ market, onSymbol, onVenue, frame, onFrame, chart, children }: Props) {
   const { state } = market
   const { symbol, venue } = state.want
-  const name = STOCKS.find((stock) => stock.symbol === symbol)?.name ?? symbol
+  // 보고 있는 종목, 관심 종목, 최근 본 종목 차례
+  const choices = [...new Set([symbol, ...useWatched().symbols, ...useRecent()])]
+  const nameOf = useStockNames()
+  const name = nameOf(symbol)
   const frameLabel = MINUTE_FRAMES.find((item) => item.value === frame)!.label
 
   return (
     <section className="live-pane" aria-label={`${name} 시세`}>
       <div className="pane-bar">
         <select aria-label="종목" value={symbol} onChange={(event) => onSymbol(event.target.value)}>
-          {STOCKS.map((stock) => (
-            <option key={stock.symbol} value={stock.symbol}>
-              {stock.name}
+          {choices.map((choice) => (
+            <option key={choice} value={choice}>
+              {nameOf(choice)}
             </option>
           ))}
         </select>

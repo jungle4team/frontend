@@ -14,9 +14,9 @@ vi.mock('./review', () => ({ useReview: () => ({ review: null, busy: null, refus
 vi.mock('./tracked', () => ({ useOrders: () => [], isBlocking: () => false }))
 vi.mock('./TrackedOrders', () => ({ TrackedOrders: () => null }))
 
-const panel = (target: OrderTarget | null, sample = false) => {
+const panel = (target: OrderTarget | null, offline = false) => {
   shown.target = target
-  return renderToStaticMarkup(<OrderPanel symbol="005930" name="삼성전자" price={70_100} bestAsk={70_200} bestBid={70_000} sample={sample} venue="KRX" />)
+  return renderToStaticMarkup(<OrderPanel symbol="005930" name="삼성전자" price={70_100} bestAsk={70_200} bestBid={70_000} offline={offline} venue="KRX" />)
 }
 
 const READY: OrderTarget = { ready: true, accountId: 7, feed: true }
@@ -107,7 +107,7 @@ describe('주문 칸의 주문 상태', () => {
     expect(html).toContain('주문은 보내지 않았어요.')
   })
 
-  it('예시 시세는 주문 칸에 채우지 않는다', () => {
+  it('시세 서버에 닿기 전에는 주문 칸에 값을 채우지 않는다', () => {
     const html = panel(READY, true)
     expect(html).not.toContain('70,200')
     expect(html).not.toContain('70,100')

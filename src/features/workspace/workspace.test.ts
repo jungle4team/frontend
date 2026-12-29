@@ -95,7 +95,7 @@ describe('내 탭 편집', () => {
     expect(renameTab(tabs, 1, '  ').list[0].name).toBe('아침')
     expect(renameTab(tabs, 1, '점심').list[0].name).toBe('점심')
     const [chart] = presetItems('watch').filter((item) => item.type === 'chart')
-    const saved = { list: [{ id: 1, name: '아침', start: '000660', items: [{ ...chart, symbol: '999999' }] }], current: 1, next: 2 }
+    const saved = { list: [{ id: 1, name: '아침', start: '000660', items: [{ ...chart, symbol: '99999x' }] }], current: 1, next: 2 }
     const [read] = parseTabs(JSON.stringify(saved)).list
     expect([read.start, read.items[0].symbol]).toEqual(['000660', undefined])
   })
@@ -103,7 +103,7 @@ describe('내 탭 편집', () => {
 
 it('홈에서 열 탭은 종목을 따라가는 블록이 있어야 하고, 지우면 상세 창으로 돌아간다', () => {
   const start: Tabs = { list: [], current: 0, next: 1 }
-  const tabs = { ...addTab(addTab(start, '종목', presetItems('watch')), '아침', presetItems('open')), home: 1 }
+  const tabs = { ...addTab(addTab(start, '종목', presetItems('watch')), '아침', presetItems('account')), home: 1 }
   expect(homeTab(tabs)?.name).toBe('종목')
   expect(homeTab({ ...tabs, home: 2 })).toBeUndefined()
   expect(removeTab(tabs, 1).home).toBeUndefined()

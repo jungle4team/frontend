@@ -33,7 +33,7 @@ export function useMarket(symbol: string, venue: Venue) {
   return {
     state,
     loadOlder,
-    /** 시세 서버를 만난 적이 있다. 이때는 예시 값을 섞지 않는다 */
+    /** 시세 서버를 만난 적이 있다 */
     live: state.source !== null,
     reconnect: () => feed.reconnect(),
     resubscribe: () => feed.resubscribe(),
