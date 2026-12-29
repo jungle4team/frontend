@@ -1,0 +1,62 @@
+/* 관심 종목 블록. 줄의 생김새는 Watchlist.css를 같이 쓴다 */
+.watchlist.my-watch {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.my-watch .my-watch-title {
+  padding-bottom: 0;
+}
+
+.my-watch > * {
+  flex: none;
+}
+
+.my-pickers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem;
+}
+
+.watchlist .my-pickers button {
+  width: auto;
+  display: block;
+  padding: 0.2rem 0.45rem;
+  font-size: 0.82rem;
+  color: var(--sub);
+}
+
+.watchlist .my-pickers button[aria-pressed='true'] {
+  color: var(--ink);
+  font-weight: 600;
+  background: var(--well);
+}
+
+.my-watch input {
+  min-width: 0;
+  margin: 0 0.4rem;
+  font-size: 0.85rem;
+}
+
+.my-watch li {
+  display: flex;
+  align-items: center;
+  gap: 0.1rem;
+}
+
+.my-watch .line {
+  flex: 1;
+  min-width: 0;
+}
+
+.my-watch .line:disabled {
+  cursor: default;
+}
+
+.my-watch li .star {
+  width: 1.5rem;
+  display: block;
+  padding: 0;
+  text-align: center;
+}

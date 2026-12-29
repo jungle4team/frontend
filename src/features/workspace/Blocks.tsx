@@ -31,8 +31,8 @@ import { prevCloseOf, type MinuteFrame } from '../market/view'
 import { dailyBars, orderBook, quote } from '../stock/mock'
 import { OrderBookTable } from '../stock/OrderBookTable'
 import { useList, watchList } from '../stock/watch'
-import { Watchlist } from '../stock/Watchlist'
 import type { Item } from './layout'
+import { WatchBlock } from './WatchBlock'
 
 type Props = {
   item: Item
@@ -122,16 +122,18 @@ function BookBlock({ market, own }: { market: Market; own?: string }) {
   )
 }
 
-function WatchBlock({ market, onOpenStock }: { market: Market; onOpenStock: Props['onOpenStock'] }) {
+function LiveWatchBlock({ market, account, onOpenStock }: Props & { market: Market }) {
   const symbol = useSymbol()
-  const watched = useList(watchList)
   const { tick } = market.state
-  const prevClose = prevCloseOf(tick)
-  const items = watched.map((code) => {
-    const item = quote(code)
-    return market.live && tick && code === symbol ? { ...item, price: tick.price, prevClose: prevClose ?? item.prevClose } : item
-  })
-  return <Watchlist items={items} selected={symbol} onSelect={onOpenStock} note={!market.live ? undefined : tick ? '다른 종목은 예시' : '예시'} />
+  return (
+    <WatchBlock
+      selected={symbol}
+      live={market.live && tick ? { price: tick.price, prevClose: prevCloseOf(tick) } : undefined}
+      note={!market.live ? undefined : tick ? '다른 종목은 예시' : '예시'}
+      account={account}
+      onSelect={onOpenStock}
+    />
+  )
 }
 
 function IssueBlock({ account, onOpenStock }: Props) {
@@ -202,7 +204,7 @@ function OwnFeed({ symbol, children }: { symbol: string; children: (market: Mark
 }
 
 export function Block(props: Props) {
-  const { item, market, onOpenStock } = props
+  const { item, market } = props
   const feed = (render: (feed: Market) => ReactNode) => (item.symbol ? <OwnFeed symbol={item.symbol}>{render}</OwnFeed> : market && render(market))
   switch (item.type) {
     case 'chart':
@@ -210,7 +212,7 @@ export function Block(props: Props) {
     case 'book':
       return feed((own) => <BookBlock market={own} own={item.symbol} />)
     case 'watch':
-      return market && <WatchBlock market={market} onOpenStock={onOpenStock} />
+      return market && <LiveWatchBlock {...props} market={market} />
     case 'brIdx':
       return <IndexGrid indexes={INDEXES} lastDay={LAST_DAY} />
     case 'brFlow':
