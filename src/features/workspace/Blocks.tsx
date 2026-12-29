@@ -33,6 +33,8 @@ import { OrderBookTable } from '../stock/OrderBookTable'
 import { useList, watchList } from '../stock/watch'
 import type { Item } from './layout'
 import { LineBlock, TextBlock } from './DecoBlock'
+import { newPanes } from './layout'
+import { PaneBlock } from './PaneBlock'
 import { WatchBlock } from './WatchBlock'
 
 type Props = {
@@ -47,6 +49,10 @@ type Props = {
   /** 편집 중에 고른 블록인지, 그리고 글을 적으면 저장할 곳 */
   selected?: boolean
   onText?: (text: string) => void
+  /** 탭 나누기: 지금 탭이 비었는지, 안쪽 탭을 열기, 밖의 블록 넣기 */
+  empty?: boolean
+  onPane?: (pane: number) => void
+  onTake?: () => void
 }
 
 const DAY_FRAMES = [
@@ -215,6 +221,8 @@ export function Block(props: Props) {
       return <TextBlock deco={item.deco ?? {}} onText={props.onText} focused={props.selected} />
     case 'line':
       return <LineBlock deco={item.deco ?? {}} />
+    case 'tabs':
+      return <PaneBlock panes={item.panes ?? newPanes()} empty={props.empty} onPane={props.onPane!} onTake={props.onTake} />
     case 'chart':
       return feed((own) => <ChartBlock key={String(props.drawable)} {...props} market={own} />)
     case 'book':

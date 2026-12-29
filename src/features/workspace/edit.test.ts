@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addBlock, copyBlock, dragTo, EDGES, fill, grow, nudge, resizeTo, turnLine } from './edit'
+import { addBlock, copyBlock, dragTo, EDGES, fill, grow, moveInto, nudge, removeBlock, removePane, resizeTo, turnLine } from './edit'
 import { blockInfo, GX, GY, overlaps, presetItems, type BlockType, type Item } from './layout'
 
 const item = (id: string, type: BlockType, x: number, y: number, w: number, h: number): Item => ({ id, type, x, y, w, h })
@@ -110,5 +110,62 @@ describe('글과 구분선', () => {
     expect(line).toMatchObject({ w: 1, h: 8, deco: { dir: 'v' } })
     const [back] = turnLine([line], 'line', 'h')
     expect(back).toMatchObject({ x: 36, w: 12, h: 1 })
+  })
+})
+
+describe('탭 나누기', () => {
+  const seen = { followed: '005930', watched: ['005930', '000660'] }
+  const area: Item = { id: 'tabs', type: 'tabs', x: 0, y: 0, w: 24, h: 16, panes: { names: ['가', '나', '다'], current: 0 } }
+  const book: Item = { id: 'book', type: 'book', x: 30, y: 0, w: 11, h: 12 }
+  const find = (items: Item[], id: string) => items.find((item) => item.id === id)!
+
+  it('영역 위에 끌어 놓으면 열어 둔 탭에 담고, 자리는 영역 기준이다', () => {
+    const { items, hint } = dragTo([area, book], book, { x: 5, y: 5 }, { x: 4, y: 4 })
+    expect(find(items, 'book')).toMatchObject({ x: 4, y: 4, inside: { id: 'tabs', pane: 0 } })
+    expect(hint).toBe('탭 나누기 안에 넣기')
+  })
+
+  it('밖으로 끌면 빠진다', () => {
+    const held: Item = { ...book, x: 0, y: 1, inside: { id: 'tabs', pane: 0 } }
+    const { items } = dragTo([area, held], held, { x: 40, y: 3 }, { x: 34, y: 2 })
+    expect(find(items, 'book').inside).toBeUndefined()
+    expect(find(items, 'book')).toMatchObject({ x: 34, y: 2 })
+  })
+
+  it('주문 내역은 안에 들어가지 않는다', () => {
+    const orders: Item = { id: 'acOrd', type: 'acOrd', x: 24, y: 0, w: 24, h: 10 }
+    const { items } = dragTo([area, orders], orders, { x: 5, y: 5 }, { x: 0, y: 2 })
+    expect(find(items, 'acOrd').inside).toBeUndefined()
+  })
+
+  it('고른 영역에 새 블록을 넣으면 탭 줄 아래에 놓인다', () => {
+    const made = addBlock([area], 'book', seen, 'tabs')!
+    expect(made.added).toMatchObject({ x: 0, y: 1, inside: { id: 'tabs', pane: 0 } })
+  })
+
+  it('밖의 블록을 빈 탭에 넣으면 영역을 채운다', () => {
+    const items = moveInto([area, book], 'tabs', ['book'])
+    expect(find(items, 'book')).toMatchObject({ x: 0, y: 1, w: 24, h: 15 })
+  })
+
+  it('영역은 안의 블록보다 작아지지 않는다', () => {
+    const inner: Item = { id: 'book', type: 'book', x: 0, y: 1, w: 20, h: 10, inside: { id: 'tabs', pane: 1 } }
+    const items = resizeTo([area, inner], 'tabs', 'se', 1, 1)
+    expect(find(items, 'tabs')).toMatchObject({ w: 20, h: 11 })
+  })
+
+  it('영역을 빼면 안의 블록도 빠지고, 복제하면 함께 복제된다', () => {
+    const items = moveInto([area, book], 'tabs', ['book'])
+    expect(removeBlock(items, 'tabs')).toEqual([])
+    const copy = copyBlock(items, 'tabs', seen)!
+    expect(find(copy.items, 'book~2').inside).toEqual({ id: 'tabs~2', pane: 0 })
+  })
+
+  it('탭을 빼면 그 탭의 블록만 빠지고 뒤 탭의 번호를 당긴다', () => {
+    const inner = (id: string, pane: number): Item => ({ id, type: 'book', x: 0, y: 1, w: 12, h: 10, inside: { id: 'tabs', pane } })
+    const items = removePane([area, inner('book', 0), inner('book~2', 2)], 'tabs')
+    expect(items.map((item) => item.id)).toEqual(['tabs', 'book~2'])
+    expect(find(items, 'tabs').panes).toMatchObject({ names: ['나', '다'], current: 0 })
+    expect(find(items, 'book~2').inside!.pane).toBe(1)
   })
 })

@@ -111,3 +111,18 @@ it('홈에서 열 탭은 종목을 따라가는 블록이 있어야 하고, 지�
   expect(parseTabs(JSON.stringify(tabs)).home).toBe(1)
   expect(parseTabs(JSON.stringify({ ...tabs, home: 9 })).home).toBeUndefined()
 })
+
+describe('저장한 탭 나누기', () => {
+  const read = (items: unknown[]) => parseTabs(JSON.stringify({ list: [{ id: 1, name: '가', items }], current: 1, next: 2 })).list[0].items
+
+  it('안쪽 탭과 담긴 자리를 되살리고, 없는 영역에 담긴 블록은 꺼낸다', () => {
+    const [area, inner, lost] = read([
+      { id: 'tabs', type: 'tabs', x: 0, y: 0, w: 24, h: 14, panes: { names: ['호가', '정보'], current: 7, color: 'red' } },
+      { id: 'book', type: 'book', x: 0, y: 1, w: 12, h: 10, inside: { id: 'tabs', pane: 1 } },
+      { id: 'chart', type: 'chart', x: 0, y: 20, w: 24, h: 14, inside: { id: 'none', pane: 0 } },
+    ])
+    expect(area.panes).toEqual({ names: ['호가', '정보'], current: 0 })
+    expect(inner.inside).toEqual({ id: 'tabs', pane: 1 })
+    expect(lost.inside).toBeUndefined()
+  })
+})

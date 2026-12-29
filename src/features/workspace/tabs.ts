@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 import { createStore } from '../../shared/store'
 import { STOCKS } from '../stock/mock'
 import { isDeco, readDeco } from './deco'
-import { follows, GX, isBlockType, type Item } from './layout'
+import { canGoInside, follows, GX, isBlockType, newPanes, PANE_COLORS, PANE_MAX, PANE_NAME, type Item, type Panes } from './layout'
 
 export type Tab = {
   id: number
@@ -34,9 +34,39 @@ function readItem(value: unknown): Item | null {
   const item = value as Partial<Item> | null
   if (!item || typeof item.id !== 'string' || !isBlockType(item.type)) return null
   if (!count(item.w, 1, GX) || !count(item.x, 0, GX - item.w!) || !count(item.y, 0, 999) || !count(item.h, 1, 999)) return null
-  const { id, type, x, y, w, h, frame, symbol } = item as Item
+  const { id, type, x, y, w, h, frame, symbol, inside } = item as Item
   const deco = isDeco(type) ? readDeco(item.deco) : undefined
-  return { id, type, x, y, w, h, ...(typeof frame === 'string' && { frame }), ...(known(symbol) && { symbol }), ...(deco && { deco }) }
+  return {
+    id,
+    type,
+    x,
+    y,
+    w,
+    h,
+    ...(typeof frame === 'string' && { frame }),
+    ...(known(symbol) && { symbol }),
+    ...(deco && { deco }),
+    ...(type === 'tabs' && { panes: readPanes(item.panes) }),
+    ...(inside && typeof inside.id === 'string' && count(inside.pane, 0, PANE_MAX - 1) && { inside: { id: inside.id, pane: inside.pane } }),
+  }
+}
+
+function readPanes(value: unknown): Panes {
+  const panes = value as Partial<Panes> | null | undefined
+  const names = Array.isArray(panes?.names) ? panes.names.filter((name) => typeof name === 'string' && name).slice(0, PANE_MAX) : []
+  if (names.length < 2) return newPanes()
+  const color = PANE_COLORS.find((each) => each.value && each.value === panes!.color)?.value
+  return { names: names.map((name) => name.slice(0, PANE_NAME)), current: count(panes!.current, 0, names.length - 1) ? panes!.current! : 0, ...(color && { color }) }
+}
+
+/** 없는 영역에 담긴 블록은 밖으로 꺼낸다 */
+function readItems(values: unknown[]): Item[] {
+  const items = values.map(readItem).filter((item) => item !== null)
+  for (const item of items) {
+    const area = items.find((each) => each.id === item.inside?.id)
+    if (item.inside && (!canGoInside(item.type) || !area?.panes || item.inside.pane >= area.panes.names.length)) delete item.inside
+  }
+  return items
 }
 
 /** 저장한 값이 깨졌으면 그 블록이나 탭만 버린다 */
@@ -47,7 +77,7 @@ export function parseTabs(text: string | null): Tabs {
     const list = value.list
       .filter((tab) => tab && Number.isInteger(tab.id) && typeof tab.name === 'string' && tab.name && Array.isArray(tab.items))
       .slice(0, MAX_TABS)
-      .map((tab) => ({ id: tab.id, name: tab.name.slice(0, NAME_LENGTH), items: tab.items.map(readItem).filter((item) => item !== null), ...(known(tab.start) && { start: tab.start }) }))
+      .map((tab) => ({ id: tab.id, name: tab.name.slice(0, NAME_LENGTH), items: readItems(tab.items), ...(known(tab.start) && { start: tab.start }) }))
     const current = list.some((tab) => tab.id === value.current) ? value.current! : (list[0]?.id ?? 0)
     const home = list.find((tab) => tab.id === value.home)?.id
     return { list, current, next: Math.max(value.next ?? 1, ...list.map((tab) => tab.id + 1)), ...(home !== undefined && { home }) }
