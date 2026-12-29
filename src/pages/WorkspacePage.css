@@ -6,53 +6,14 @@
   gap: 0.5rem;
 }
 
-.my-bar {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+.my-sample {
+  position: absolute;
+  left: 0.4rem;
+  bottom: 0.4rem;
+  z-index: 2;
 }
 
-.my-tabs {
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-/* 고른 자리 표시가 옮겨 간 흔적이 넘침으로 남지 않게 자른다. 초점 테두리는 보인다 */
-.my-tabs .seg {
-  overflow: clip;
-  overflow-clip-margin: 4px;
-  background: var(--panel);
-}
-
-.my-tabs .seg > i {
-  background: var(--well);
-}
-
-.my-add {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 2.1rem;
-  height: 2.1rem;
-  color: var(--sub);
-}
-
-.my-add:hover {
-  background: var(--hover);
-  color: var(--ink);
-}
-
-.my-add svg {
-  width: 1.15rem;
-  height: 1.15rem;
-}
-
-.my-bar .mock-tag {
-  margin-left: auto;
-}
-
-/* 예시 표시는 윗줄에 한 번만 */
+/* 예시 표시는 화면에 한 번만 */
 .my-block .br-panel .mock-tag,
 .my-block .account-summary .mock-tag {
   display: none;
@@ -292,8 +253,9 @@
 }
 
 .my-actions button[type='submit'] {
-  background: var(--ink);
-  color: var(--panel);
+  background: var(--ai);
+  color: #fff;
+  font-weight: 700;
 }
 
 /* 좁은 화면에서는 읽는 순서대로 쌓는다 */

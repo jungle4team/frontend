@@ -1,0 +1,58 @@
+.my-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  min-width: 0;
+  padding-left: 0.7rem;
+  border-left: 1px solid var(--sel);
+}
+
+.my-strip-list {
+  display: flex;
+  gap: 0.2rem;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.my-strip button {
+  flex: none;
+  max-width: 11em;
+  height: 2.15rem;
+  padding: 0 0.8rem;
+  border-radius: 0.55rem;
+  color: var(--sub);
+  font-size: 0.92rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.my-strip button:hover {
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.my-strip button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.my-strip .my-strip-add {
+  border: 1.5px dashed color-mix(in srgb, var(--sub) 70%, transparent);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.my-strip .my-strip-add:hover:not(:disabled) {
+  border-color: var(--ai);
+  background: var(--float);
+  color: var(--ai);
+}
+
+/* 좁은 화면에서는 탭을 줄이지 않고 메뉴 줄 전체를 옆으로 민다 */
+@media (max-width: 56rem) {
+  .my-strip {
+    flex: none;
+  }
+}

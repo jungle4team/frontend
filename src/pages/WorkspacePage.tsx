@@ -8,15 +8,11 @@ import { readDeco } from '../features/workspace/deco'
 import { addBlock, addPane, colorPane, copyBlock, grow, movable, insertSet, moveInto, nudge, openPane, pickSet, removeBlock, removePane, renamePane, templateOf, turnLine, type Edge } from '../features/workspace/edit'
 import { EditBar } from '../features/workspace/EditBar'
 import { Grid, type Editor, type GridProps } from '../features/workspace/Grid'
-import { PLUS } from '../features/workspace/icons'
 import { absOf, blockInfo, follows, isShown, presetItems, PRESETS, type BlockType, type Item, type PresetId } from '../features/workspace/layout'
 import { Palette } from '../features/workspace/Palette'
 import { dropSet, getSets, kindOf, saveSet, useSets, type BlockSet } from '../features/workspace/sets'
-import { addTab, changeTab, clearPicked, commitItems, currentTab, getTabs, MAX_TABS, NAME_LENGTH, openedPicked, setTabs, stepItems, useTabs } from '../features/workspace/tabs'
+import { addTab, askNewTab, changeTab, clearPicked, commitItems, currentTab, getTabs, NAME_LENGTH, openedPicked, setTabs, stepItems, useNewTabAsked, useTabs } from '../features/workspace/tabs'
 import { useBlockDrag } from '../features/workspace/useBlockDrag'
-import { Icon } from '../shared/ui/Icon'
-import { Segmented } from '../shared/ui/Segmented'
-import { sideScroll } from '../shared/ui/sideScroll'
 import { goPage } from './routes'
 import { rememberStockView, stockView, subscribeStockView } from './stockView'
 import './WorkspacePage.css'
@@ -131,7 +127,8 @@ export function WorkspacePage() {
   const account = useAccount()
   const followed = useSyncExternalStore(subscribeStockView, stockView).symbol
   const watched = useList(watchList)
-  const [adding, setAdding] = useState(false)
+  // 윗줄의 '+ 내 탭'으로도 열린다
+  const adding = useNewTabAsked()
   const [editingId, setEditingId] = useState<number | null>(null)
   const [listOpen, setListOpen] = useState(true)
   const [fresh, setFresh] = useState('')
@@ -200,8 +197,10 @@ export function WorkspacePage() {
   }
   const createAndEdit = (choice: Choice, name?: string) => {
     edit(create(choice, name))
-    setAdding(false)
+    askNewTab(false)
   }
+  // 편집 중에 윗줄에서 다른 탭을 누르면 편집 상태 그대로 그 탭을 고친다
+  if (editingId !== null && tabId !== undefined && editingId !== tabId) edit(tabId)
 
   if (!tab) {
     return (
@@ -229,6 +228,7 @@ export function WorkspacePage() {
             </>
           )}
         </div>
+        {adding && <NewTabDialog onCreate={createAndEdit} onClose={() => askNewTab(false)} />}
       </div>
     )
   }
@@ -344,17 +344,7 @@ export function WorkspacePage() {
           setPicking(null)
         }} onEdit={edit} />
       ) : (
-        <div className="my-bar">
-          <div className="my-tabs" ref={sideScroll}>
-            <Segmented label="내 탭 고르기" options={tabs.list.map((item) => ({ value: String(item.id), label: item.name }))} value={String(tab.id)} onChange={(id) => setTabs({ ...tabs, current: Number(id) })} />
-          </div>
-          {tabs.list.length < MAX_TABS && (
-            <button type="button" className="my-add" aria-label="새 탭" onClick={() => setAdding(true)}>
-              <Icon d={PLUS} />
-            </button>
-          )}
-          {sample && <span className="mock-tag">예시 데이터</span>}
-        </div>
+        sample && <span className="mock-tag my-sample">예시 데이터</span>
       )}
       <div className="my-work">
         {tab.items.length === 0 && !editing ? (
@@ -390,6 +380,10 @@ export function WorkspacePage() {
             }}
             onAdd={(type: BlockType) => put(addBlock(tab.items, type, seen, selected))}
             onRemove={(type) => commitItems(tab.id, tab.items.filter((item) => item.type !== type))}
+            onClose={() => {
+              setListOpen(false)
+              setPicking(null)
+            }}
             onPress={(event, type) => {
               const made = addBlock(tab.items, type, seen)
               if (made) start(event, tab.items, made.added)
@@ -408,7 +402,7 @@ export function WorkspacePage() {
           {drag.hint}
         </p>
       )}
-      {adding && <NewTabDialog onCreate={createAndEdit} onClose={() => setAdding(false)} />}
+      {adding && <NewTabDialog onCreate={createAndEdit} onClose={() => askNewTab(false)} />}
     </div>
   )
 }
