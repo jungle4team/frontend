@@ -1,12 +1,14 @@
 // 이번 창에서 낸 주문. 접수 여부를 모르는 주문은 종목이나 탭을 바꾸고 새로고침해도 남아야
-// 같은 주문을 또 내지 않는다
+// 같은 주문을 또 내지 않는다. 같은 창에서 사용자나 계좌가 바뀔 수 있어, 낸 사람을 함께 적고
+// 지금 사용자·계좌의 주문만 보여 주고 새 주문을 막는 데 쓴다
 import { useSyncExternalStore } from 'react'
 import { formatNumber } from '../../shared/format'
+import { currentSession, useSession } from '../auth/session'
 import type { OrderView, Rejection } from './types'
 
 /** ok는 서버가 알려 준 상태 그대로, 나머지는 우리가 확인하지 못한 경우. manual은 서버도 대조하지 못한 실전 주문 */
 export type Check = 'ok' | 'sending' | 'unknown' | 'notSent' | 'missing' | 'manual'
-export type Tracked = { name: string; view: OrderView; check: Check }
+export type Tracked = { name: string; view: OrderView; check: Check; owner?: number }
 
 export function checkOf(view: OrderView, now: number): Check {
   if (view.state === 'UNKNOWN' || view.state === 'SUBMITTING') return 'unknown'
@@ -97,16 +99,28 @@ function replace(next: Tracked[]) {
   listeners.forEach((listener) => listener())
 }
 
-/** 끝난 주문만 최근 KEEP건으로 줄인다. 진행 중이거나 접수 여부를 모르는 주문은 모두 남긴다 */
+/** 끝난 주문만 사람마다 최근 KEEP건으로 줄인다. 진행 중이거나 접수 여부를 모르는 주문은 모두 남긴다 */
 function trim(list: Tracked[]) {
-  let finished = 0
-  return list.filter((item) => isWorking(item) || isBlocking(item) || ++finished <= KEEP)
+  const finished = new Map<number | undefined, number>()
+  return list.filter((item) => {
+    if (isWorking(item) || isBlocking(item)) return true
+    const count = (finished.get(item.owner) ?? 0) + 1
+    finished.set(item.owner, count)
+    return count <= KEEP
+  })
+}
+
+const signedIn = () => {
+  const session = currentSession()
+  return session.status === 'member' ? session.me.userId : undefined
 }
 
 /** 같은 주문이면 제자리에서 고치고, 새 주문이면 맨 위에 둔다. 확인한 결과가 바로 사라지지 않게 새 주문 때만 줄인다 */
 export function saveOrder(order: Tracked) {
-  const known = orders.some((item) => item.view.id === order.view.id)
-  replace(known ? orders.map((item) => (item.view.id === order.view.id ? order : item)) : trim([order, ...orders]))
+  const known = orders.find((item) => item.view.id === order.view.id)
+  // 낸 사람은 처음 적을 때 정한다. 늦게 온 응답이 다른 사람의 목록으로 옮기지 않는다
+  const owned = { ...order, owner: known ? known.owner : (order.owner ?? signedIn()) }
+  replace(known ? orders.map((item) => (item === known ? owned : item)) : trim([owned, ...orders]))
 }
 
 export const removeOrder = (id: string) => replace(orders.filter((item) => item.view.id !== id))
@@ -118,11 +132,35 @@ const subscribe = (listener: () => void) => {
   }
 }
 
-export const currentOrders = () => orders
+let account: { userId: number; accountId: number | undefined } | null = null
+
+/** 지금 주문이 가는 계좌. 모르거나 실전 주문이 아니면 undefined이고, 그때는 그 사람의 주문을 모두 본다 */
+export function setOrderAccount(userId: number, accountId: number | undefined) {
+  if (account?.userId === userId && account.accountId === accountId) return
+  account = { userId, accountId }
+  listeners.forEach((listener) => listener())
+}
+
+let seen: { all: Tracked[]; userId?: number; accountId?: number; list: Tracked[] } | null = null
+
+/** 지금 사용자·계좌의 주문. 바뀐 것이 없으면 같은 배열을 돌려준다 */
+export function currentOrders(): Tracked[] {
+  const userId = signedIn()
+  const accountId = account && account.userId === userId ? account.accountId : undefined
+  if (!seen || seen.all !== orders || seen.userId !== userId || seen.accountId !== accountId) {
+    const list = orders.filter((item) => item.owner === userId && (accountId === undefined || !item.view.live || item.view.live.accountId === accountId))
+    seen = { all: orders, userId, accountId, list }
+  }
+  return seen.list
+}
 
 /** 실전 취소 요청의 원래 주문에 '취소 확인 중'을 적거나 지운다 */
 export function markCanceling(cancel: OrderView, pending: boolean) {
   const original = orders.find((item) => item.view.terms.clientOrderId === cancel.live?.terms.originalClientOrderId)
   if (original) saveOrder({ ...original, view: { ...original.view, cancelPending: pending } })
 }
-export const useOrders = () => useSyncExternalStore(subscribe, currentOrders)
+export function useOrders() {
+  // 로그인한 사람이 바뀌면 다시 그려야 한다
+  useSession()
+  return useSyncExternalStore(subscribe, currentOrders, currentOrders)
+}

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createLiveCancel, createLiveDraft, findLive, forgetCapacity, submitLive } from './live'
 import { cancelReview, confirmReview, resetReview, reviewState, startCancelReview, startOrderReview, type ReviewParams } from './review'
 import { orderTarget } from './target'
-import { canCancel, currentOrders, removeOrder, statusText, type Tracked } from './tracked'
+import { canCancel, currentOrders, removeOrder, setOrderAccount, statusText, type Tracked } from './tracked'
 import type { OrderState, OrderView } from './types'
 
 const session = vi.hoisted(() => ({ value: { status: 'member', me: { userId: 1, csrfToken: 'token-1' } } as object }))
@@ -194,6 +194,57 @@ describe('실전 주문 확인', () => {
     await confirmReview()
     expect(currentOrders()[0].check).toBe('unknown')
     expect((await startOrderReview(limit, '삼성전자')).ok).toBe(false)
+  })
+
+  it('다른 사용자에게는 모르는 주문이 보이지도 막지도 않고, 돌아오면 다시 지킨다', async () => {
+    fakeServer({ submit: 'down' })
+    await startOrderReview(limit, '삼성전자')
+    await confirmReview()
+    expect(currentOrders()).toHaveLength(1)
+
+    session.value = { status: 'member', me: { userId: 2, csrfToken: 'token-2' } }
+    resetReview()
+    expect(currentOrders()).toEqual([])
+    vi.unstubAllGlobals()
+    fakeServer()
+    expect(await startOrderReview(limit, '삼성전자')).toEqual({ ok: true })
+    cancelReview()
+
+    session.value = { status: 'member', me: { userId: 1, csrfToken: 'token-1' } }
+    expect(currentOrders()[0].check).toBe('unknown')
+    expect((await startOrderReview(limit, '삼성전자')).ok).toBe(false)
+  })
+
+  it('같은 사용자라도 다른 계좌의 모르는 주문은 새 계좌를 막지 않는다', async () => {
+    fakeServer({ submit: 'down' })
+    await startOrderReview(limit, '삼성전자')
+    await confirmReview()
+    expect(currentOrders()).toHaveLength(1)
+
+    setOrderAccount(1, 8)
+    expect(currentOrders()).toEqual([])
+    setOrderAccount(1, 7)
+    expect(currentOrders()[0].check).toBe('unknown')
+  })
+
+  it('보내는 동안 계정이 바뀌면 늦은 응답이 새 사람의 화면과 목록에 섞이지 않는다', async () => {
+    let answer: (() => void) | undefined
+    fakeServer({ submit: { status: 403, code: 'ORDER_LOCKED', message: '다시 인증해 주세요.' } })
+    const server = globalThis.fetch
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/submit')) await new Promise<void>((resolve) => (answer = resolve))
+      return server(url, init)
+    })
+    await startOrderReview(limit, '삼성전자')
+    const sending = confirmReview()
+    await vi.waitFor(() => expect(answer).toBeDefined())
+    session.value = { status: 'member', me: { userId: 2, csrfToken: 'token-2' } }
+    resetReview()
+    answer!()
+    await sending
+    expect(reviewState().refused).toBeNull()
+    expect(currentOrders()).toEqual([])
+    session.value = { status: 'member', me: { userId: 1, csrfToken: 'token-1' } }
   })
 
   it('취소도 확인 창에서 눌러야 나가고, 원래 주문에 취소 확인 중으로 적는다', async () => {
