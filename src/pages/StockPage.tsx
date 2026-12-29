@@ -27,7 +27,7 @@ import { Watchlist } from '../features/stock/Watchlist'
 import { Segmented } from '../shared/ui/Segmented'
 import { useIsDark } from '../shared/ui/theme'
 import './StockPage.css'
-import { orderFill, rememberStockView, setOrderFill, showFrame, stockView, subscribeStockView, type StockView } from './stockView'
+import { orderFill, rememberStockView, setOrderFill, showFrame, stockView, subscribeOrderFill, subscribeStockView, type StockView } from './stockView'
 
 const FRAMES = [
   { value: 'day', label: '일' },
@@ -47,7 +47,18 @@ export function StockPage() {
   const { state, live } = market
   // 담아 온 초안은 처음 연 종목에만 채운다. 누르든 대화창에서든 다른 종목으로 바뀌면 버린다
   const [fill, setFill] = useState(orderFill)
-  useEffect(() => setOrderFill(undefined), [])
+  // 창이 열린 채 새로 담으면 주문 칸을 새로 만든다
+  const [round, setRound] = useState(0)
+  useEffect(() => {
+    setOrderFill(undefined)
+    return subscribeOrderFill(() => {
+      const next = orderFill()
+      if (!next) return
+      setFill(next)
+      setRound((n) => n + 1)
+      setOrderFill(undefined)
+    })
+  }, [])
   if (fill && fill.symbol !== view.symbol) setFill(undefined)
   const change = (next: Partial<StockView>) => rememberStockView(next)
   const chart = useSyncExternalStore(subscribeSettings, loadSettings)
@@ -163,7 +174,7 @@ export function StockPage() {
       <div className="stock-order">
         <OrderPanel
           // 예시에서 실시간으로 바뀌면 새로 만들어, 예시 값이 주문 칸에 남지 않게 한다
-          key={`${stock.symbol}:${live ? 'live' : 'sample'}`}
+          key={`${stock.symbol}:${live ? 'live' : 'sample'}:${round}`}
           symbol={stock.symbol}
           name={stock.name}
           price={reference}

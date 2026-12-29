@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { balance, todayOrders } from '../account/mock'
 import type { AccountData } from '../account/live'
 import { DEFAULT_SETTINGS } from '../chart/settings'
-import { answer, before, changed, respond, steps } from './commands'
+import { answer, before, changed, forAgent, respond, steps } from './commands'
 import { findStocks } from './stocks'
 import type { View } from './types'
 
@@ -206,5 +206,31 @@ describe('실제 계좌', () => {
   it('연결 전에는 연결하는 곳을 알려 준다', () => {
     const { reply } = answer('내 잔고 보여줘', as({ kind: 'unlinked' }))
     expect(reply.actions).toEqual([{ label: '연결하기', kind: 'apply', change: { screen: 'mypage' } }])
+  })
+})
+
+describe('AI 서버에 묻는 말', () => {
+  it.each(['삼전 10주 시장가로 사줘', '하닉 10주 주당 15만 원에 팔아줘', '삼성전자 10주 지정가 매수', '삼성전자 3주', '주문 넣어줘', '오늘 점심 뭐 먹지'])('"%s"는 AI에게 묻는다', (text) => {
+    expect(forAgent(text, home)).toBe(true)
+  })
+
+  it.each([
+    '삼성전자 얼마야?',
+    '어두운 화면으로 바꿔줘',
+    '120일선 넣어줘',
+    '삼성전자 살까?',
+    '주문 취소해줘',
+    '주문 내역 보여줘',
+    '매수 이유 보여줘',
+    '돈 이체해줘',
+    '되돌려 줘',
+  ])('"%s"는 여기에서 답한다', (text) => {
+    expect(forAgent(text, home)).toBe(false)
+  })
+
+  it('AI가 되물은 뒤의 짧은 답은 AI에게 보내고, 화면을 시키는 말은 여기에서 한다', () => {
+    expect(forAgent('10주', home, true)).toBe(true)
+    expect(forAgent('삼성전자', home, true)).toBe(true)
+    expect(forAgent('어두운 화면으로 바꿔줘', home, true)).toBe(false)
   })
 })

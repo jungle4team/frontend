@@ -4,7 +4,9 @@ import { LoginScreen } from './features/auth/LoginScreen'
 import { logOut, refreshSession, useSession } from './features/auth/session'
 import { SignupScreen } from './features/auth/SignupScreen'
 import { Notch } from './features/chat/Notch'
+import { OrderReview } from './features/order/OrderReview'
 import { AccountPage } from './pages/AccountPage'
+import './pages/agentActions'
 import { BriefingPage } from './pages/BriefingPage'
 import { HomePage } from './pages/HomePage'
 import { MyPage } from './pages/MyPage'
@@ -132,6 +134,7 @@ export default function App() {
           </StockSheet>
         )}
       </main>
+      <OrderReview key={owner ?? 'guest'} />
     </div>
   )
 }

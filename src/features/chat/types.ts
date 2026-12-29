@@ -42,9 +42,12 @@ export type Reply = {
   failed?: boolean
   /** 실계좌 값이 담긴 답. 브라우저에 저장하지 않는다 */
   personal?: boolean
+  /** AI가 되물은 말. 다음 말은 AI에게 보낸다 */
+  asks?: boolean
 }
 
-export type Message = Reply & { me?: boolean }
+/** pending은 AI의 답을 기다리는 자리이고, 값은 요청 id다 */
+export type Message = Reply & { me?: boolean; pending?: string }
 
 /** symbol은 상세 창을 보며 시작한 대화에만 적는다 */
 export type Chat = { id: string; at: number; symbol?: string; messages: Message[] }

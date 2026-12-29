@@ -1,8 +1,11 @@
 // 위쪽 가운데에서 펼치는 AI 대화창. 마우스를 올리면 살짝, 누르면 크게 펼치고, 크게 펼친 것은 밖을 누르거나
-// 접기·Esc로만 닫는다. 화면은 controls로만 바꾸고 AI가 바꾼 것은 되돌릴 수 있다. 주문 함수는 부르지 않는다
+// 접기·Esc로만 닫는다. 화면은 controls로만 바꾸고 AI가 바꾼 것은 되돌릴 수 있다.
+// 주문 조건은 AI 서버가 읽고, 화면은 확인 창까지만 연다. 주문 함수는 부르지 않는다
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { sideScroll } from '../../shared/ui/sideScroll'
-import { before, changed, respond, type Answer } from './commands'
+import { cancelRequests, handleResponse, trackRequest } from '../agent/actions'
+import { askAgent, type AgentResult } from '../agent/api'
+import { before, changed, forAgent, respond, type Answer } from './commands'
 import { countUse, LIMIT, loadChats, saveChats, usedToday } from './history'
 import './Notch.css'
 import { PastChats } from './PastChats'
@@ -15,6 +18,13 @@ type Step = { before: Partial<View>; after: Partial<View> }
 
 /** 되돌리기 단추가 위 줄에 남는 시간 */
 const UNDO_FOR = 2 * 60 * 1000
+
+/** AI 서버의 답을 못 쓰는 까닭. 서버가 없으면 정해 둔 규칙의 답에 덧붙인다 */
+const NO_AGENT: Record<Exclude<Extract<AgentResult, { ok: false }>['reason'], 'unreachable' | 'stopped'>, string> = {
+  timeout: 'AI 서버의 답이 늦어 멈췄어요. 다시 말해 주세요.',
+  rejected: 'AI 서버가 이 말을 받지 못했어요. 더 짧게 말해 주세요.',
+  invalid: 'AI 서버의 답을 읽지 못했어요.',
+}
 
 const HOME_ASKS = ['삼성전자 보여줘', '내 계좌 어때?', '성과 리포트 보여줘', '어두운 화면으로 바꿔줘', '예수금 얼마 있어?', '브리핑 열어줘']
 const ASKS: Record<Screen, string[]> = {
@@ -50,12 +60,14 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
   const leaving = useRef(0)
   const peekedAt = useRef(0)
   const movedOver = useRef(false)
+  // 지금 AI 답을 기다리는 요청. 새 말을 하면 멈춘다
+  const asking = useRef<{ stop: AbortController; chat: string; id: string } | null>(null)
 
   const messages = chats.find((chat) => chat.id === currentId)?.messages ?? []
   const last = messages.at(-1)
-  // 골라야 하는 답은 저절로 닫지 않는다
-  const waiting = !!last?.actions?.some((action) => action.kind === 'ask')
-  const turn = `${currentId}:${messages.length}`
+  // 골라야 하는 답과 기다리는 중인 답은 저절로 닫지 않는다
+  const waiting = !!last?.pending || !!last?.actions?.some((action) => action.kind === 'ask')
+  const turn = `${currentId}:${messages.length}:${last?.pending ?? ''}`
   const name = view.screen === 'stock' ? nameOf(view.symbol) : ''
 
   const show = (next: Mode) => {
@@ -74,16 +86,97 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
     setFocus({ on: 'input' })
   }
 
+  useEffect(() => saveChats(chats, owner), [chats, owner])
+
+  /** 지금 대화에 덧붙이고 그 대화의 id를 돌려준다 */
   const add = (now: View, said: Message[]) => {
     const at = Date.now()
-    const found = chats.find((chat) => chat.id === currentId)
-    const chat: Chat = found
-      ? { ...found, at, messages: [...found.messages, ...said] }
-      : { id: `c${at.toString(36)}`, at, symbol: now.screen === 'stock' ? now.symbol : undefined, messages: said }
-    const next = [chat, ...chats.filter((other) => other.id !== chat.id)]
-    setChats(next)
-    saveChats(next, owner)
-    setCurrentId(chat.id)
+    // 대화 id는 AI 서버의 conversation_id가 되므로 다른 사람과 겹치지 않게 한다
+    const id = chats.find((chat) => chat.id === currentId)?.id ?? `c${at.toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+    setChats((prev) => {
+      const found = prev.find((chat) => chat.id === id)
+      const chat: Chat = found
+        ? { ...found, at, messages: [...found.messages, ...said] }
+        : { id, at, symbol: now.screen === 'stock' ? now.symbol : undefined, messages: said }
+      return [chat, ...prev.filter((other) => other.id !== id)]
+    })
+    setCurrentId(id)
+    return id
+  }
+
+  /** 기다리던 자리에 답을 넣는다. 그사이 대화를 지웠으면 버린다 */
+  const settle = (chat: string, id: string, ...said: Message[]) =>
+    setChats((prev) =>
+      prev.map((item) => (item.id === chat ? { ...item, messages: item.messages.flatMap((message) => (message.pending === id ? said : [message])) } : item)),
+    )
+
+  const stopAsking = () => {
+    cancelRequests()
+    const now = asking.current
+    if (!now) return
+    asking.current = null
+    now.stop.abort()
+    settle(now.chat, now.id, { text: '새로 말해서 앞의 요청은 멈췄어요.' })
+  }
+
+  // 대화창이 없어지면(로그아웃 등) 늦게 온 답이 화면을 바꾸지 못하게 한다
+  useEffect(
+    () => () => {
+      cancelRequests()
+      asking.current?.stop.abort()
+    },
+    [],
+  )
+
+  // 답이 왔을 때. 크게 펼쳐 두었으면 그대로 두고, 되물은 것은 바로 적을 수 있게 펼친다
+  const answered = (asks: boolean) => {
+    movedOver.current = false
+    setLinger(0)
+    if (asks) {
+      setMode('open')
+      setFocus({ on: 'input' })
+    } else {
+      setMode((now) => (now === 'open' ? now : 'msg'))
+    }
+  }
+
+  const ask = async (text: string, now: View, local: Answer) => {
+    const id = crypto.randomUUID()
+    const chat = add(now, [{ text, me: true }, { text: '확인하고 있어요', pending: id }])
+    const stop = new AbortController()
+    asking.current = { stop, chat, id }
+    trackRequest(id)
+    setView(now)
+    if (mode !== 'open') show('msg')
+
+    const result = await askAgent({ request_id: id, conversation_id: chat, input_type: 'text', text }, stop.signal)
+    if (asking.current?.id !== id) return
+    asking.current = null
+
+    if (!result.ok) {
+      if (result.reason === 'stopped') return
+      if (result.reason !== 'unreachable') {
+        settle(chat, id, { text: NO_AGENT[result.reason], failed: true })
+        return answered(false)
+      }
+      // AI 서버가 없으면 정해 둔 규칙으로 답한다. 주문은 열지 않는다
+      let reply = local.reply
+      if (!local.back && apply(now, local.change)) reply = { ...reply, actions: [{ label: '되돌리기', kind: 'undo' }, ...(reply.actions ?? [])] }
+      settle(chat, id, { ...reply, note: 'AI 서버에 연결되지 않아 정해 둔 말로만 답해요.' })
+      return answered(false)
+    }
+
+    const { response } = result
+    const asks = response.status === 'needs_clarification'
+    settle(chat, id, { text: response.answer, asks: asks || undefined, failed: response.status === 'error' || undefined })
+    answered(asks)
+    const outcome = await handleResponse(response)
+    if (outcome.kind === 'failed') {
+      setChats((prev) =>
+        prev.map((item) => (item.id === chat ? { ...item, messages: [...item.messages, { text: outcome.message, failed: true }] } : item)),
+      )
+      answered(false)
+    }
   }
 
   const apply = (now: View, change?: Partial<View>) => {
@@ -110,10 +203,13 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
 
   const run = (text: string) => {
     const now = controls.read()
+    const asked = !!last?.asks
+    stopAsking()
     let answer: Answer = { reply: { text: `오늘 쓸 수 있는 ${LIMIT}번을 모두 썼어요.\n시세와 주문은 그대로 쓸 수 있어요.`, failed: true } }
     if (usedToday() < LIMIT) {
       setUsed(countUse())
       answer = respond(text, now)
+      if (forAgent(text, now, asked)) return void ask(text, now, answer)
     }
     let reply = answer.back ? stepBack(answer.back === 'redo') : answer.reply
     if (!answer.back && apply(now, answer.change)) reply = { ...reply, actions: [{ label: '되돌리기', kind: 'undo' }, ...(reply.actions ?? [])] }
@@ -139,9 +235,8 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
   }
 
   const remove = (id: string) => {
-    const next = chats.filter((chat) => chat.id !== id)
-    setChats(next)
-    saveChats(next, owner)
+    if (asking.current?.chat === id) stopAsking()
+    setChats((prev) => prev.filter((chat) => chat.id !== id))
     if (id === currentId) setCurrentId(null)
   }
 

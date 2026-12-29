@@ -34,6 +34,7 @@ MARKET_WS_TARGET=ws://127.0.0.1:18080 npm run dev       # PowerShell: $env:MARKE
 | `features/screener` | 조건검색 |
 | `features/workspace` | 내 탭 |
 | `features/chat` | 대화창 |
+| `features/agent` | AI 서버 요청과 action 처리(문자·음성 공용) |
 | `features/voice` | 음성 입출력 |
 | `shared/api` | 백엔드 호출 도구 |
 | `shared/ui` | 버튼, 카드 같은 공통 부품 |
@@ -41,7 +42,8 @@ MARKET_WS_TARGET=ws://127.0.0.1:18080 npm run dev       # PowerShell: $env:MARKE
 ## 규칙
 
 - `shared`는 `features`를 가져오지 않고, `features`는 `pages`를 가져오지 않는다.
-- `/api`로 시작하는 요청은 개발할 때 `localhost:8080`(backend)으로 넘어간다. AI 서버는 직접 부르지 않는다.
+- `/api`로 시작하는 요청은 개발할 때 `localhost:8080`(backend)으로, `/agent`는 `localhost:8000`(AI 서버, `AGENT_TARGET`으로 바꿈)으로 넘어간다. AI 서버를 켜지 않으면 대화창은 정해 둔 말로만 답한다.
+- AI 응답의 `action`은 `pages/agentActions.ts`에 건 기능만 실행한다. AI는 주문 칸을 채우고 확인 창을 여는 데까지만 하고, 주문은 사용자가 확인 창에서 누른다.
 - 로그인 상태는 `features/auth/session`의 `useSession()`으로 읽는다. 바꾸는 요청에는 `me.csrfToken`을 `X-CSRF-TOKEN`으로 보내고, 토큰은 저장하지 않는다. 서버가 답하지 않으면(백엔드 없이 띄웠을 때) 로그인 없이 화면을 연다.
 
 ## 협업 기준

@@ -14,10 +14,19 @@ export type StockView = {
   pair?: Selection & { frame?: MinuteFrame }
 }
 
-/** 주문 초안에서 '주문 칸에 담기'를 누르면, 다음에 여는 상세 창의 주문 칸에 처음 값으로 한 번 채운다. 보내는 것은 사람이 한다 */
-export type OrderFill = { symbol: string; side: 'BUY' | 'SELL'; quantity: number }
+/** 주문 초안의 '주문 칸에 담기'나 AI 요청이 상세 창의 주문 칸에 처음 값으로 한 번 채운다. 보내는 것은 사람이 한다 */
+export type OrderFill = { symbol: string; side: 'BUY' | 'SELL'; quantity: number; limitPrice?: number }
 
 let filled: OrderFill | undefined
+const fillListeners = new Set<() => void>()
+
+/** 상세 창이 이미 열려 있을 때 새로 담은 값을 받는다 */
+export function subscribeOrderFill(listener: () => void) {
+  fillListeners.add(listener)
+  return () => {
+    fillListeners.delete(listener)
+  }
+}
 
 export const orderFill = () => filled
 
@@ -25,6 +34,7 @@ export function setOrderFill(next: OrderFill | undefined) {
   filled = next
   // 주문 칸은 한 종목 보기에만 있다. 담아 올 때는 두 종목 보기를 푼다
   if (next) rememberStockView({ pair: undefined })
+  fillListeners.forEach((listener) => listener())
 }
 
 const remembered = createStore<StockView>(() => ({ symbol: STOCKS[0].symbol, venue: 'KRX' }))

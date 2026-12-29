@@ -1,5 +1,5 @@
-// 대화창이 알아듣는 말. 아직 진짜 AI가 아니라 정해 둔 규칙이고, 나중에 백엔드의 에이전트로 바꾼다.
-// 화면을 바꿀 값만 돌려주고, 주문하는 길은 없다
+// 대화창이 정해 둔 규칙으로 알아듣는 말. 화면을 바꿀 값만 돌려주고, 주문하는 길은 없다.
+// 주문 조건과 여기서 못 알아듣는 말은 forAgent로 골라 AI 서버에 묻는다
 import { changeClass, formatNumber, formatRate, formatSigned } from '../../shared/format'
 import { balance, todayOrders } from '../account/mock'
 import { timeText } from '../account/rules'
@@ -10,7 +10,7 @@ import { findStocks, nameOf } from './stocks'
 import type { Action, Reply, Row, Screen, View } from './types'
 
 /** back은 되돌리기, past는 지난 대화 펼치기 */
-export type Answer = { reply: Reply; change?: Partial<View>; back?: 'undo' | 'redo'; past?: boolean }
+export type Answer = { reply: Reply; change?: Partial<View>; back?: 'undo' | 'redo'; past?: boolean; unknown?: boolean }
 
 const MOCK = '예시 데이터예요.'
 
@@ -352,14 +352,35 @@ export function answer(text: string, view: View): Answer {
   // 상세 창에서 종목 이름 없이 물으면 보고 있는 종목으로 답한다
   if (view.screen === 'stock' && /얼마|가격|시세|현재가/.test(t)) return priceAnswer(view, [view.symbol])
 
-  return no('잘 못 알아들었어요. 이런 말을 알아들어요.', {
-    rows: [
-      ['종목', '"삼성전자 얼마야?"'],
-      ['차트', '"일봉으로 바꾸고 20일선 넣어줘"'],
-      ['계좌', '"예수금 얼마 있어?"'],
-      ['화면', '"성과 리포트 보여줘"'],
-    ],
-  })
+  return {
+    ...no('잘 못 알아들었어요. 이런 말을 알아들어요.', {
+      rows: [
+        ['종목', '"삼성전자 얼마야?"'],
+        ['차트', '"일봉으로 바꾸고 20일선 넣어줘"'],
+        ['계좌', '"예수금 얼마 있어?"'],
+        ['화면', '"성과 리포트 보여줘"'],
+      ],
+    }),
+    unknown: true,
+  }
+}
+
+// 주문 조건을 말한 것. "20주선"은 이동평균이고 "주문 내역"은 조회라 뺀다
+const TRADE = /사\s*줘|사\s*주|사고\s*싶|팔고\s*싶|팔아|매수(?!\s*이유)|매도|시장가|지정가|\d+\s*주(?!봉|선|일|간)|주문\s*(넣|해|걸)/
+const SCREEN_VERB = /(보여|열어|바꿔|켜|꺼|닫아|빼|지워|가)\s*(줘|주세요|줄래)?[.!?]?$/
+
+/**
+ * AI 서버에 물어볼 말인가. 주문 조건, AI가 되물은 것에 하는 답, 규칙으로 못 알아듣는 말이다.
+ * 의견, 정정과 취소, 돈 옮기기, 되돌리기, 내역 조회는 여기에서 답한다
+ */
+export function forAgent(text: string, view: View, asked = false) {
+  const t = text.trim()
+  if (AMEND.test(t) || ADVICE.test(t) || MONEY.test(t) || REDO.test(t) || UNDO.test(t) || /내역|현황|기록|대화/.test(t)) return false
+  if (TRADE.test(t)) return true
+  const local = respond(t, view)
+  // 되묻는 중이면 "삼성전자" 같은 짧은 답이 화면 말로 읽히므로, 화면을 시키는 말만 여기에서 한다
+  if (asked) return !(local.change && SCREEN_VERB.test(t))
+  return !!local.unknown
 }
 
 // 한 문장에 두 가지를 시키면 차례로 나눈다. "어두운 화면으로 바꾸고 삼성전자 보여줘"

@@ -5,6 +5,8 @@ const CHATS = 'jay.chats'
 /** 대화 기록은 계정마다 따로 둔다 */
 const keyOf = (owner?: number) => `${CHATS}.${owner ?? 'guest'}`
 const HIDDEN: Message = { text: '실계좌 값이 담긴 답은 저장하지 않아요. 다시 물어봐 주세요.' }
+// 답을 기다리다 창을 닫은 자리
+const LOST: Message = { text: '답을 받지 못했어요. 다시 물어봐 주세요.', failed: true }
 const USE = 'jay.ai-use'
 const KEEP = 80
 
@@ -34,7 +36,7 @@ export function readChats(saved: string | null): Chat[] {
 // 다시 열었을 때 옛 단추가 눌리지 않게 단추는 빼고, 실계좌 답은 글과 표를 빼고 남긴다
 export const toSaved = (chats: Chat[]) =>
   JSON.stringify(
-    chats.slice(0, KEEP).map((chat) => ({ ...chat, messages: chat.messages.map((message) => (message.personal ? HIDDEN : message)) })),
+    chats.slice(0, KEEP).map((chat) => ({ ...chat, messages: chat.messages.map((message) => (message.personal ? HIDDEN : message.pending ? LOST : message)) })),
     (key, value: unknown) => (key === 'actions' ? undefined : value),
   )
 
