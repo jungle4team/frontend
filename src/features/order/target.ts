@@ -5,6 +5,7 @@ import { readApiResponse } from '../../shared/api/response'
 import { createStore } from '../../shared/store'
 import { listAccounts } from '../auth/kisAccount'
 import { currentSession, useSession } from '../auth/session'
+import { setOrderAccount } from './tracked'
 
 export type OrderTarget = { mode: 'virtual' } | { mode: 'live'; accountId: number } | { mode: 'unknown' }
 
@@ -42,6 +43,7 @@ export async function orderTarget(): Promise<OrderTarget> {
   const { userId } = session.me
   const target = await probe()
   store.set({ userId, target })
+  if (target.mode !== 'unknown') setOrderAccount(userId, target.mode === 'live' ? target.accountId : undefined)
   return target
 }
 

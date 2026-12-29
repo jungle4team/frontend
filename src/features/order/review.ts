@@ -75,7 +75,6 @@ export async function startOrderReview({ symbol, side, quantity, orderType, limi
   const byAgent = by === 'agent'
   if (!byAgent) userStarts.forEach((listener) => listener())
   if (store.get().busy === 'send') return fail('앞의 주문을 보내는 중이에요.')
-  if (currentOrders().some(isBlocking)) return fail('접수 여부를 모르는 주문부터 확인해 주세요.')
   const mine = ++turn
   // 열려 있던 확인 창은 닫는다. 옛 조건으로 누를 수 없게 한다
   store.set(IDLE)
@@ -89,6 +88,11 @@ export async function startOrderReview({ symbol, side, quantity, orderType, limi
     if (target.mode === 'unknown') {
       store.set(IDLE)
       return fail('주문 서버를 확인하지 못했어요. 다시 눌러 주세요.')
+    }
+    // 계좌를 확인한 뒤에 본다. 다른 계좌의 모르는 주문이 이 계좌의 주문을 막지 않는다
+    if (currentOrders().some(isBlocking)) {
+      store.set(IDLE)
+      return fail('접수 여부를 모르는 주문부터 확인해 주세요.')
     }
     const live = target.mode === 'live'
     const capacity = live ? await liveCapacity(target.accountId, symbol, limitPrice) : orderCapacity(symbol)
@@ -135,6 +139,7 @@ export async function confirmReview() {
   const { review, busy } = store.get()
   if (!review || busy) return
   const { name, draft } = review
+  const mine = turn
   store.set({ ...IDLE, review, busy: 'send' })
   saveOrder({ name, view: draft, check: 'sending' })
   const outcome = draft.live
@@ -157,7 +162,8 @@ export async function confirmReview() {
     refused = { symbol: draft.terms.symbol, message: outcome.message }
   }
   if (draft.live) void reloadAccount()
-  store.set({ ...IDLE, refused })
+  // 보내는 동안 로그아웃하거나 계정이 바뀌었으면 이 결과는 지금 화면의 것이 아니다
+  if (mine === turn) store.set({ ...IDLE, refused })
 }
 
 export function cancelReview() {

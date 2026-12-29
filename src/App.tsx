@@ -123,7 +123,7 @@ export default function App() {
           </>
         }
       />
-      <Notch key={owner ?? 'guest'} owner={owner} controls={viewControls(lastTab, mode, setMode, account)} />
+      <Notch key={`notch-${owner ?? 'guest'}`} owner={owner} controls={viewControls(lastTab, mode, setMode, account)} />
       <main>
         {/* 상세 창이 떠 있는 동안 뒤 화면은 누르거나 초점이 가지 않는다 */}
         {/* 메뉴가 바뀌면 새로 만들어 맨 위에서 시작한다. 상세 창을 여닫을 때는 그대로라 보던 자리가 남는다 */}
@@ -148,7 +148,7 @@ export default function App() {
           </StockSheet>
         )}
       </main>
-      <OrderReview key={owner ?? 'guest'} />
+      <OrderReview key={`review-${owner ?? 'guest'}`} />
     </div>
   )
 }
