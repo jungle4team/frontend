@@ -3,6 +3,7 @@ import { useId, useMemo, useState } from 'react'
 import { changeClass, formatNumber, formatRate, formatSigned } from '../../shared/format'
 import { holdingsOf, type AccountData } from '../account/live'
 import { allRows } from '../screener/rank'
+import { useQuotes } from '../stock/quotes'
 import { StarButton } from '../stock/StarButton'
 import { recentList, toggled, useList, watchList } from '../stock/watch'
 import '../stock/Watchlist.css'
@@ -14,13 +15,15 @@ type Props = {
   /** 지금 보는 종목의 시세. 있으면 그 줄만 이 값을 적는다 */
   live?: { price: number; prevClose: number | null }
   note?: string
+  /** 있으면 '관심' 목록은 서버 시세를 적는다. 순위·검색 등 다른 목록은 예시 값이다 */
+  quoteFor?: { userId: number; venue: 'KRX' | 'NXT' | 'INTEGRATED' }
   account: AccountData
   onSelect: (symbol: string) => void
 }
 
 const EMPTY = { watch: '관심 종목이 없어요.', held: '보유 종목이 없어요.', recent: '종목을 열어 보면 여기에 쌓여요.', rank: '' }
 
-export function WatchBlock({ selected, live, note, account, onSelect }: Props) {
+export function WatchBlock({ selected, live, note, quoteFor, account, onSelect }: Props) {
   const title = useId()
   const [tab, setTab] = useState<WatchTab>('watch')
   const [rank, setRank] = useState<Rank>('up')
@@ -32,6 +35,7 @@ export function WatchBlock({ selected, live, note, account, onSelect }: Props) {
   const held = holdings.map((holding) => holding.symbol)
   const lines = pickRows(rows, { tab, rank, query, watched, held, recent })
   const searching = query.trim() !== ''
+  const quotes = useQuotes(tab === 'watch' && !searching ? quoteFor?.userId : undefined, watched, quoteFor?.venue ?? 'KRX')
   const empty = searching
     ? '찾는 종목이 없어요.'
     : tab === 'held' && account.kind === 'unlinked'
@@ -55,7 +59,7 @@ export function WatchBlock({ selected, live, note, account, onSelect }: Props) {
   return (
     <section className="watchlist my-watch" aria-labelledby={title}>
       <h2 id={title} className="my-watch-title">
-        관심 종목 {note && <span className="mock-tag">{note}</span>}
+        관심 종목 {note && quotes.kind === 'sample' && <span className="mock-tag">{note}</span>}
       </h2>
       {pickers('목록 고르기', WATCH_TABS, searching ? null : tab, (next) => {
         setTab(next)
@@ -70,13 +74,16 @@ export function WatchBlock({ selected, live, note, account, onSelect }: Props) {
           {lines.map(({ symbol, row }) => {
             const holding = holdings.find((each) => each.symbol === symbol)
             const name = row?.name ?? holding?.name ?? symbol
-            const shown = symbol === selected && live ? { price: live.price, prevClose: live.prevClose ?? row?.prevClose } : row
+            const got = quotes.kind === 'live' ? quotes.bySymbol[symbol] : undefined
+            const shown = symbol === selected && live ? { price: live.price, prevClose: live.prevClose ?? got?.prevClose ?? row?.prevClose } : quotes.kind === 'live' ? got : row
+            // 서버 값을 쓰는데 아직 못 받은 종목은 예시로 채우지 않는다
+            const unknown = quotes.kind === 'live' && !shown
             return (
               <li key={symbol}>
                 {/* 예시 값에 없는 종목은 열 수 없다 */}
                 <button type="button" className="line" aria-current={symbol === selected} disabled={!row} onClick={() => onSelect(symbol)}>
                   <span className="name">{name}</span>
-                  <span className="price">{formatNumber(shown?.price ?? holding?.currentPriceKrw ?? 0)}</span>
+                  <span className="price">{unknown ? '–' : formatNumber(shown?.price ?? holding?.currentPriceKrw ?? 0)}</span>
                   <span className="code sub">
                     {tab === 'held' && holding && !searching ? (
                       <>

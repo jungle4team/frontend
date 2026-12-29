@@ -43,8 +43,17 @@
 
 .live-empty {
   display: grid;
-  place-items: center;
+  place-content: center;
+  justify-items: center;
+  gap: 0.5rem;
   min-height: 16rem;
+}
+
+.live-empty button {
+  background: var(--well);
+  border-radius: 0.4rem;
+  padding: 0.2rem 0.8rem;
+  color: inherit;
 }
 
 .stock-pair {
