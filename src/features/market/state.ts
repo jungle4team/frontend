@@ -149,3 +149,34 @@ export const referencePrice = (state: MarketState) =>
 
 /** 보여 줘도 되는 호가 */
 export const visibleBook = (state: MarketState) => (state.link === 'open' && state.bookState === 'READY' ? state.book : null)
+
+/** 호가를 받을 자리가 없거나 등록되지 않았다. 서버는 이것을 시세 단절로 본다 */
+const NO_BOOK: BookState[] = ['NO_CAPACITY', 'REJECTED', 'TIMED_OUT']
+
+/**
+ * 이 시세로 새 지정가 주문을 낼 수 없는 까닭. 괜찮으면 빈 글(backend docs/krx-live-frontend.md).
+ * 채널이 끊겼거나, 시장이 맞지 않거나, 빠진 체결을 복구하는 중일 때만 막는다. 호가가 늦거나 한쪽만 있는 것으로는 막지 않는다
+ */
+export function orderBlock(state: MarketState): string {
+  const { want, tick } = state
+  if (want.venue === 'INTEGRATED') return '통합 시세로는 주문할 수 없어요. 시장을 KRX나 NXT로 바꿔 주세요.'
+  if (state.link !== 'open') return '실시간 시세에 연결돼 있어야 주문할 수 있어요.'
+  if (state.unavailable) return `이 종목은 ${want.venue} 시세를 받을 수 없어 주문할 수 없어요.`
+  if (!state.subscribed || state.trade === 'UNAVAILABLE') return `${want.venue} 시세를 붙이는 중이에요. 잠시만 기다려 주세요.`
+  if (NO_BOOK.includes(state.bookState)) return `${want.venue} 호가를 받지 못하고 있어요. 차트 위의 '호가 다시 받기'를 눌러 주세요.`
+  // 오늘 첫 체결 전에는 복구 중으로 온다. KRX는 그때도 서버가 가려서 받고, NXT는 체결을 확인한 뒤에만 받는다
+  if (state.gap || (state.trade === 'RECOVERING' && (tick !== null || want.venue === 'NXT'))) return '빠진 체결을 확인하는 중이에요. 잠시 뒤에 주문해 주세요.'
+  return ''
+}
+
+/** NXT에 새 지정가 주문을 낼 수 있는 한국 시각. 끝 시각은 넣지 않는다 */
+const NXT_HOURS = ['15:40', '20:00']
+const clock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
+/** 막지는 않지만 주문 전에 알릴 것 */
+export function orderNote(state: MarketState, now = new Date()): string {
+  const time = clock.format(now)
+  if (state.want.venue === 'NXT' && (time < NXT_HOURS[0] || time >= NXT_HOURS[1])) return 'NXT 주문은 오후 3시 40분부터 8시 전까지 낼 수 있어요.'
+  const book = visibleBook(state)
+  return book?.asks[0]?.price && book.bids[0]?.price ? '' : '호가가 늦거나 한쪽이 비어 있어요. 가격을 확인해 주세요.'
+}

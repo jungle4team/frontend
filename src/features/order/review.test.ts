@@ -6,7 +6,7 @@ import { currentOrders, removeOrder } from './tracked'
 vi.mock('../account/live', () => ({ reloadAccount: vi.fn() }))
 
 const params = { symbol: '005930', side: 'BUY', quantity: 10, order_type: 'LIMIT', limit_price: 72_000 }
-const limit: ReviewParams = { symbol: '005930', side: 'BUY', quantity: 10, orderType: 'LIMIT', limitPrice: 72_000 }
+const limit: ReviewParams = { symbol: '005930', venue: 'KRX', side: 'BUY', quantity: 10, orderType: 'LIMIT', limitPrice: 72_000 }
 
 /** 상태, 가능 금액, 초안 만들기와 보내기를 흉내 내는 서버. 진짜 주문은 없다. 돌려주는 calls에는 초안과 보내기만 적는다 */
 function fakeServer() {
@@ -37,7 +37,7 @@ afterEach(() => {
 
 describe('AI가 보낸 주문 조건', () => {
   it('지정가와 시장가를 읽는다', () => {
-    expect(readOrderParams(params)).toEqual(limit)
+    expect({ venue: 'KRX', ...readOrderParams(params) }).toEqual(limit)
     expect(readOrderParams({ ...params, order_type: 'MARKET', limit_price: null })).toMatchObject({ orderType: 'MARKET', limitPrice: null })
   })
 

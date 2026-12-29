@@ -1,10 +1,11 @@
 // 실전 주문(backend docs/live-order-guard.md, live-receipt-recovery.md). 실제 계좌로 나간다.
 // 보내는 것은 submitLive 하나이고 확인 창의 단추만 부른다. 결과를 모르면 다시 보내지 않는다
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { readApiResponse, type ApiError, type ApiResult } from '../../shared/api/response'
+import { createStore } from '../../shared/store'
 import { currentSession, refreshSession } from '../auth/session'
 import { askedPrice } from './rules'
-import type { Capacity, LiveReview, OrderState, OrderView, Terms } from './types'
+import { venueOf, type Capacity, type LiveReview, type OrderState, type OrderVenue, type OrderView, type Terms } from './types'
 
 type LiveStatus = { review: LiveReview; state: OrderState }
 
@@ -66,10 +67,26 @@ async function draft(accountId: number, terms: LiveReview['terms'], limitPrice?:
   return { ok: true, data: isStatus(result.data) ? toView(result.data, limitPrice) : undefined }
 }
 
-export const createLiveDraft = (accountId: number, { clientOrderId, symbol, side, quantity, limitPrice }: Terms) =>
-  draft(accountId, { clientOrderId, tradingDay: tradingDay(), kind: 'LIMIT', symbol, side, quantity, limitPrice, originalClientOrderId: null })
+export const createLiveDraft = (accountId: number, venue: OrderVenue, { clientOrderId, symbol, side, quantity, limitPrice }: Terms) =>
+  draft(accountId, { clientOrderId, tradingDay: tradingDay(), kind: 'LIMIT', venue, symbol, side, quantity, limitPrice, originalClientOrderId: null })
 
-/** 낸 주문의 남은 수량을 취소하는 초안. 일부가 체결됐으면 서버가 거절한다 */
+/** 서버가 만든 초안이 부탁한 그대로인가. 다르면 확인 창을 띄우지 않는다. NXT를 골랐는데 거래소가 없는 답도 다른 것이다 */
+export function matchesDraft({ state, live }: OrderView, accountId: number, venue: OrderVenue, asked: Terms): boolean {
+  const { terms } = live
+  return (
+    state === 'DRAFT' &&
+    live.accountId === accountId &&
+    terms.kind === 'LIMIT' &&
+    venueOf(live) === venue &&
+    terms.clientOrderId === asked.clientOrderId &&
+    terms.symbol === asked.symbol &&
+    terms.side === asked.side &&
+    terms.quantity === asked.quantity &&
+    terms.limitPrice === asked.limitPrice
+  )
+}
+
+/** 낸 주문의 남은 수량을 취소하는 초안. 일부가 체결됐으면 서버가 거절한다. NXT 주문은 서버가 취소를 받지 않는다 */
 export function createLiveCancel(order: OrderView): Promise<ApiResult<OrderView>> {
   const { accountId, terms } = order.live!
   return draft(
@@ -78,6 +95,7 @@ export function createLiveCancel(order: OrderView): Promise<ApiResult<OrderView>
       clientOrderId: crypto.randomUUID(),
       tradingDay: terms.tradingDay,
       kind: 'CANCEL',
+      venue: venueOf(order.live),
       symbol: terms.symbol,
       side: terms.side,
       quantity: terms.quantity,
@@ -115,8 +133,8 @@ export async function submitLive(order: OrderView): Promise<SubmitOutcome> {
   if (result.ok) return isStatus(result.data) ? { kind: 'done', view: toView(result.data, order.terms.limitPrice) } : { kind: 'unknown' }
   const { status, code } = result.error
   if (code === 'OUTCOME_UNKNOWN' || status === 0 || status === 408 || status >= 500) return { kind: 'unknown' }
-  // 요청을 받기 전에 막은 것들이다. KRX_로 시작하는 코드는 한투에 보내기 전의 시세·가격 검사다
-  if (code === 'ORDER_LOCKED' || code.startsWith('KRX_') || code === 'CSRF_INVALID' || status === 400 || status === 401 || status === 404) {
+  // 요청을 받기 전에 막은 것들이다. KRX_와 NXT_로 시작하는 코드는 한투에 보내기 전의 시세·가격 검사다
+  if (code === 'ORDER_LOCKED' || code.startsWith('KRX_') || code.startsWith('NXT_') || code === 'CSRF_INVALID' || status === 400 || status === 401 || status === 404) {
     return { kind: 'refused', message: liveErrorText(result.error) }
   }
   return settle(order, result.error)
@@ -124,10 +142,12 @@ export async function submitLive(order: OrderView): Promise<SubmitOutcome> {
 
 export type Lookup = { view: OrderView; manual: boolean }
 
-/** 상태를 다시 읽는다. 접수 여부를 모르면 서버에 대조를 부탁한다. 대조는 주문을 보내지 않는다 */
-export async function findLive(order: OrderView): Promise<Lookup | null> {
+/** 상태를 다시 읽는다. 접수 여부를 모르면 서버에 대조를 부탁한다. 대조는 주문을 보내지 않는다.
+ *  busy는 서버에 닿지 못했거나 서버가 바쁜 것이라 나중에 다시 읽어 볼 만하고, null은 다시 읽어도 같다 */
+export async function findLive(order: OrderView): Promise<Lookup | 'busy' | null> {
   const found = await find(order)
-  if (!found.ok || !isStatus(found.data)) return null
+  if (!found.ok) return found.error.status === 0 || found.error.status >= 500 ? 'busy' : null
+  if (!isStatus(found.data)) return null
   const view = toView(found.data, order.terms.limitPrice)
   if (view.state !== 'SUBMITTING' && view.state !== 'UNKNOWN') return { view, manual: false }
   const recovered = await call<{ state: OrderState; manualReviewRequired: boolean }>(
@@ -149,7 +169,13 @@ type CapacityData = {
 const KEEP = 15_000
 const capacities = new Map<string, { at: number; value: Promise<Capacity | null> }>()
 
-export const forgetCapacity = () => capacities.clear()
+/** 잊을 때마다 올린다. 보이던 금액과 수량을 다시 읽게 한다 */
+const forgotten = createStore(() => 0)
+
+export function forgetCapacity() {
+  capacities.clear()
+  forgotten.set(forgotten.get() + 1)
+}
 
 export function liveCapacity(accountId: number, symbol: string, limitPrice = 0): Promise<Capacity | null> {
   const price = askedPrice(limitPrice)
@@ -185,6 +211,7 @@ export function useLiveCapacity(accountId: number | undefined, symbol: string, l
   const [held, setHeld] = useState<{ key: string; value: Capacity | null }>()
   const key = `${accountId}:${symbol}`
   const [price, setPrice] = useState(limitPrice)
+  const forgets = useSyncExternalStore(forgotten.subscribe, forgotten.get, forgotten.get)
   useEffect(() => {
     const timer = setTimeout(() => setPrice(limitPrice), PAUSE)
     return () => clearTimeout(timer)
@@ -198,6 +225,6 @@ export function useLiveCapacity(accountId: number | undefined, symbol: string, l
     return () => {
       gone = true
     }
-  }, [accountId, symbol, price, key, round])
+  }, [accountId, symbol, price, key, round, forgets])
   return accountId !== undefined && held?.key === key ? held.value : undefined
 }

@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { ConfirmOrderDialog } from './ConfirmOrderDialog'
 import { OrderPanel } from './OrderPanel'
+import { sendBlock } from './quote'
 import type { OrderTarget } from './target'
 import type { OrderView } from './types'
 
@@ -15,7 +16,7 @@ vi.mock('./TrackedOrders', () => ({ TrackedOrders: () => null }))
 
 const panel = (target: OrderTarget | null, sample = false) => {
   shown.target = target
-  return renderToStaticMarkup(<OrderPanel symbol="005930" name="삼성전자" price={70_100} bestAsk={70_200} bestBid={70_000} sample={sample} />)
+  return renderToStaticMarkup(<OrderPanel symbol="005930" name="삼성전자" price={70_100} bestAsk={70_200} bestBid={70_000} sample={sample} venue="KRX" />)
 }
 
 const READY: OrderTarget = { ready: true, accountId: 7, feed: true }
@@ -24,7 +25,7 @@ const DISABLED_BUY = /order-button buy" disabled=""/
 describe('지정가를 처음 채우기', () => {
   const priced = (bestAsk: number | null, bestBid: number | null) => {
     shown.target = READY
-    return renderToStaticMarkup(<OrderPanel symbol="005930" name="삼성전자" price={70_100} bestAsk={bestAsk} bestBid={bestBid} />)
+    return renderToStaticMarkup(<OrderPanel symbol="005930" name="삼성전자" price={70_100} bestAsk={bestAsk} bestBid={bestBid} venue="KRX" />)
   }
   const filled = /id="order-price"[^>]*value="70,100"/
 
@@ -61,15 +62,22 @@ describe('주문 칸의 주문 상태', () => {
     expect(html).not.toMatch(DISABLED_BUY)
   })
 
-  it('다른 가격으로 받은 참고값은 보이지 않고, 보는 화면의 시세 문제를 알린다', () => {
+  it('다른 가격으로 받은 참고값은 보이지 않는다', () => {
     held.at = 69_000
-    shown.target = READY
-    const html = renderToStaticMarkup(<OrderPanel symbol="005930" name="삼성전자" price={70_100} bestAsk={70_200} bestBid={70_000} quoteProblem="시장을 KRX로 두고 넣어 주세요." />)
+    const html = panel(READY)
     held.at = 70_100
     expect(html).not.toContain('1,234,567원')
-    expect(html).toContain('시장을 KRX로 두고 넣어 주세요.')
-    // 시세가 막혀도 주문 단추는 두고 서버가 가린다
-    expect(html).not.toMatch(DISABLED_BUY)
+  })
+
+  it('시세가 끊겼거나 시장이 맞지 않으면 단추를 막고, 호가가 늦은 것은 알리기만 한다', () => {
+    shown.target = READY
+    const quoted = (props: object) => renderToStaticMarkup(<OrderPanel symbol="005930" name="삼성전자" price={70_100} bestAsk={70_200} bestBid={70_000} venue="NXT" {...props} />)
+    expect(quoted({ quoteBlock: '시세가 끊겼어요.' })).toMatch(DISABLED_BUY)
+    expect(quoted({ quoteBlock: '시세가 끊겼어요.' })).toContain('시세가 끊겼어요.')
+    const late = quoted({ quoteNote: '호가가 늦어요.' })
+    expect(late).toContain('호가가 늦어요.')
+    expect(late).not.toMatch(DISABLED_BUY)
+    expect(late).toContain('NXT 실전 주문')
   })
 
   it.each<OrderTarget | null>([
@@ -107,7 +115,7 @@ describe('주문 칸의 주문 상태', () => {
 })
 
 describe('실전 주문 확인 창', () => {
-  const view = (kind: 'LIMIT' | 'CANCEL'): OrderView => ({
+  const view = (kind: 'LIMIT' | 'CANCEL', more: Partial<OrderView['live']> = {}, venue?: 'KRX' | 'NXT'): OrderView => ({
     id: 'id-1',
     terms: { clientOrderId: 'c-1', symbol: '005930', side: 'BUY', limitPrice: 70_000, quantity: 2 },
     expiresAt: '2030-01-01T00:00:00Z',
@@ -118,15 +126,42 @@ describe('실전 주문 확인 창', () => {
     live: {
       id: 'id-1',
       accountId: 7,
-      terms: { clientOrderId: 'c-1', tradingDay: '2026-12-29', kind, symbol: '005930', side: 'BUY', quantity: 2, limitPrice: 70_000, originalClientOrderId: null },
+      terms: { clientOrderId: 'c-1', tradingDay: '2026-12-29', kind, venue, symbol: '005930', side: 'BUY', quantity: 2, limitPrice: 70_000, originalClientOrderId: null },
       riskPrice: 70_000,
       expiresAt: '2030-01-01T00:00:00Z',
       estimatedPrice: 70_000,
       expectedAmount: 140_000,
       projectedWeightPercent: 21.5,
+      ...more,
     },
   })
-  const dialog = (kind: 'LIMIT' | 'CANCEL') => renderToStaticMarkup(<ConfirmOrderDialog name="삼성전자" draft={view(kind)} busy={false} onCancel={() => {}} onConfirm={() => {}} />)
+  const show = (draft: OrderView, block?: string) => renderToStaticMarkup(<ConfirmOrderDialog name="삼성전자" draft={draft} busy={false} block={block} onCancel={() => {}} onConfirm={() => {}} />)
+  const dialog = (kind: 'LIMIT' | 'CANCEL') => show(view(kind))
+
+  it('서버가 돌려준 거래소와 예상 금액을 적고, 모르는 금액은 0으로 적지 않는다', () => {
+    expect(show(view('LIMIT', {}, 'NXT'))).toContain('NXT 애프터마켓')
+    expect(dialog('LIMIT')).toContain('<dd>KRX</dd>')
+    expect(show(view('LIMIT', { expectedAmount: 140_500 }))).toContain('140,500원')
+    expect(show(view('LIMIT', { expectedAmount: null }))).toContain('미확인')
+  })
+
+  it('보낼 수 없는 동안에는 까닭을 적고 주문 단추만 막는다', () => {
+    const html = show(view('LIMIT'), '시세가 끊겼어요.')
+    expect(html).toContain('시세가 끊겼어요.')
+    expect(html).toMatch(DISABLED_BUY)
+    expect(html).toContain('<button type="button">취소</button>')
+  })
+
+  it('새 주문은 보고 있는 종목과 거래소가 같을 때만 보내고, 취소는 이 기준을 쓰지 않는다', () => {
+    const quote = { symbol: '005930', venue: 'KRX', block: '' } as const
+    expect(sendBlock(view('LIMIT'), quote)).toBe('')
+    expect(sendBlock(view('LIMIT'), { ...quote, block: '끊겼어요.' })).toBe('끊겼어요.')
+    for (const wrong of [null, { ...quote, symbol: '000660' }, { ...quote, venue: 'NXT' as const }, { ...quote, venue: 'INTEGRATED' as const }]) {
+      expect(sendBlock(view('LIMIT'), wrong)).toContain('시세를 보고 있을 때만')
+      expect(sendBlock(view('CANCEL'), wrong)).toBe('')
+    }
+    expect(sendBlock(view('LIMIT', {}, 'NXT'), quote)).not.toBe('')
+  })
 
   it('실제 계좌로 나간다고 알린다', () => {
     expect(dialog('LIMIT')).toContain('실제 계좌로 주문이 나가요.')

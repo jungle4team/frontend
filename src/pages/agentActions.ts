@@ -3,7 +3,7 @@ import { holdPending, registerAction } from '../features/agent/actions'
 import { cancelAgentDraft, onUserReview, readOrderParams, startOrderReview, userReviewing } from '../features/order/review'
 import { STOCKS } from '../features/stock/mock'
 import { goPage } from './routes'
-import { rememberStockView, setOrderFill } from './stockView'
+import { rememberStockView, setOrderFill, stockView } from './stockView'
 
 /** 그 종목의 상세 창을 열어 주문 칸을 채우고 확인 창까지 띄운다. 주문은 사람이 확인 창에서 누른다 */
 registerAction('open_order_review', async (raw) => {
@@ -14,14 +14,16 @@ registerAction('open_order_review', async (raw) => {
   if (!stock) return '이 종목은 아직 주문 칸이 없어요.'
   // 종목과 입력값을 바꾸기 전에 본다. 사람이 확인하던 주문이 AI 답으로 바뀌면 안 된다
   if (userReviewing()) return '직접 주문을 확인하는 중이라 말씀하신 주문은 열지 않았어요. 확인을 마친 뒤 다시 말씀해 주세요.'
+  // AI는 거래소를 정하지 않는다. 사람이 보던 시장으로 내고, 통합 시세로는 주문할 수 없어 KRX를 연다
+  const venue = stockView().venue === 'NXT' ? 'NXT' : 'KRX'
   // 시장가는 지정가 칸에 담지 않는다. 현재가를 넣은 지정가 주문으로 바뀌지 않게 한다
   if (limitPrice !== null) {
     // 종목을 먼저 바꿔야 상세 창이 새로 담은 값을 버리지 않는다
-    rememberStockView({ symbol })
+    rememberStockView({ symbol, venue })
     setOrderFill({ symbol, side, quantity, limitPrice })
     goPage('stock')
   }
-  const result = await startOrderReview(params, stock.name, 'agent')
+  const result = await startOrderReview({ ...params, venue }, stock.name, 'agent')
   return result.ok ? null : result.message
   // 초안을 만드는 중에 새 말을 하면 옛 조건의 확인 창을 띄우지 않는다
 }, cancelAgentDraft)

@@ -15,8 +15,8 @@ const timeText = (at: string) =>
   new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(at))
 
 /**
- * 개인 체결통보는 본인의 시세 연결이 있어야 오고(backend docs/krx-live-frontend.md), 취소도 그 종목의 KRX 시세를
- * 보고 있어야 서버가 받는다. 종목 창을 닫거나 다른 종목을 봐도 되도록, 기다리는 주문의 종목은 붙여 둔다
+ * 취소는 그 종목의 KRX 시세를 보고 있어야 서버가 받는다(backend docs/krx-live-frontend.md). 종목 창을 닫거나
+ * 다른 종목을 봐도 되도록, 기다리는 주문의 종목은 붙여 둔다. 체결 알림은 알림 연결(SSE)만으로 온다
  */
 function KeepQuotes({ symbol }: { symbol: string }) {
   useMarket(symbol, 'KRX')
@@ -97,7 +97,10 @@ export function NoticeBell({ onOpen }: { onOpen: (symbol: string) => void }) {
               {list.map((notice) => (
                 <li key={notice.id}>
                   <button type="button" data-unread={notice.readAt === null || undefined} onClick={() => open(notice)}>
-                    <strong>{stockName(notice.symbol)}</strong>
+                    <strong>
+                      {stockName(notice.symbol)}
+                      {notice.venue === 'NXT' && ' NXT'}
+                    </strong>
                     <span>{noticeText(notice)}</span>
                     <time className="sub" dateTime={notice.createdAt}>
                       {timeText(notice.createdAt)}

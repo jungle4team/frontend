@@ -6,7 +6,7 @@ import { cancelReview, resetReview, reviewState, startOrderReview, type ReviewPa
 import './agentActions'
 import { orderFill, rememberStockView, setOrderFill, stockView } from './stockView'
 
-const hynix: ReviewParams = { symbol: '000660', side: 'BUY', quantity: 1, orderType: 'LIMIT', limitPrice: 180_000 }
+const hynix: ReviewParams = { symbol: '000660', venue: 'KRX', side: 'BUY', quantity: 1, orderType: 'LIMIT', limitPrice: 180_000 }
 
 const answer = (id: string): AgentResponse => ({
   request_id: id,

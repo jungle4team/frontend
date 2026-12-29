@@ -261,3 +261,11 @@
   color: var(--up);
   font-weight: 700;
 }
+
+.confirm-block {
+  color: var(--warn);
+}
+
+.confirm-block:empty {
+  display: none;
+}

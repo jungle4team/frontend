@@ -200,6 +200,8 @@ describe('체결·거부 알림', () => {
   it('모양이 다른 알림은 버리고, 거부 수량이 0이면 수량을 적지 않는다', () => {
     expect(parseNotice(notice(1, { kind: 'PRICE' }))).toBeNull()
     expect(parseNotice(notice(0))).toBeNull()
+    expect(parseNotice(notice(1, { venue: 'NXT' }))?.venue).toBe('NXT')
+    expect(parseNotice(notice(1))).not.toHaveProperty('venue')
     expect(noticeText(parseNotice(notice(1, { kind: 'REJECTION', cumulative: 0 }))!)).toBe('주문이 거부됐어요.')
   })
 
@@ -223,6 +225,10 @@ describe('체결·거부 알림', () => {
     expect(waitingSymbols([tracked('FILLED')], 7, '2026-12-29')).toEqual([])
     expect(waitingSymbols([tracked()], 8, '2026-12-29')).toEqual([])
     expect(waitingSymbols([tracked()], 7, '2026-12-30')).toEqual([])
+    // 취소하지 못하는 NXT 주문은 붙여 둘 까닭이 없다
+    const nxt = tracked()
+    nxt.view.live.terms = { ...nxt.view.live.terms, venue: 'NXT' }
+    expect(waitingSymbols([nxt], 7, '2026-12-29')).toEqual([])
   })
 })
 

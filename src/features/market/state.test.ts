@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseMessage } from './parse'
-import { initialState, mergeCandle, receive, referencePrice, selectState, visibleBook, type MarketState } from './state'
+import { initialState, mergeCandle, orderBlock, orderNote, receive, referencePrice, selectState, visibleBook, type MarketState } from './state'
 import type { Candle, ServerMessage, Venue } from './types'
 import { minuteBars, prevCloseOf, toBars } from './view'
 
@@ -157,5 +157,57 @@ describe('구독 직후의 최근 체결', () => {
     const message = parseMessage(JSON.stringify({ ...envelope, type: 'subscribed', market: market(), data: { latestTrade: { freshness: 'FRESH', tick: { price: 0 } } } }))
     expect(message).toMatchObject({ type: 'subscribed', data: {} })
     expect(run(start(), message!)).toMatchObject({ subscribed: true, tick: null, trade: 'UNAVAILABLE' })
+  })
+})
+
+describe('새 지정가 주문과 시세', () => {
+  // 한국 시각 오후 4시와 오후 3시
+  const after = new Date('2026-12-28T07:00:00Z')
+  const regular = new Date('2026-12-28T06:00:00Z')
+  const nxt = (over: Partial<MarketState> = {}): MarketState => ({ ...ready(), want: { symbol: '005930', venue: 'NXT' }, ...over })
+
+  it('받는 중이면 막지 않는다', () => {
+    expect(orderBlock(ready())).toBe('')
+    expect(orderNote(ready(), regular)).toBe('')
+    expect(orderBlock(nxt())).toBe('')
+    expect(orderNote(nxt(), after)).toBe('')
+  })
+
+  it.each<[string, Partial<MarketState>]>([
+    ['끊겼으면', { link: 'lost' }],
+    ['붙은 적이 없으면', { link: 'off' }],
+    ['구독 전이면', { subscribed: false }],
+    ['체결이 붙지 않았으면', { trade: 'UNAVAILABLE' }],
+    ['받을 수 없는 종목이면', { unavailable: true }],
+    ['호가 자리가 없으면', { bookState: 'NO_CAPACITY' }],
+    ['빠진 체결이 있으면', { gap: true }],
+    ['체결을 복구하는 중이면', { trade: 'RECOVERING' }],
+    ['통합 시세면', { want: { symbol: '005930', venue: 'INTEGRATED' } }],
+  ])('%s 막는다', (_, over) => {
+    expect(orderBlock({ ...ready(), ...over })).not.toBe('')
+  })
+
+  it('호가가 늦거나 한쪽만 있거나 체결이 뜸한 것은 막지 않고 알리기만 한다', () => {
+    const oneSided = { ...book, bids: side(0, 0) }
+    for (const over of [{ bookState: 'STALE', book: null }, { bookState: 'WAITING', book: null }, { book: oneSided }, { book: { ...book, asks: [] } }] as Partial<MarketState>[]) {
+      expect(orderBlock({ ...ready(), ...over })).toBe('')
+      expect(orderNote({ ...ready(), ...over }, regular)).toContain('호가')
+    }
+    expect(orderBlock({ ...ready(), trade: 'STALE' })).toBe('')
+  })
+
+  it('오늘 첫 체결 전에는 KRX만 서버에 맡긴다', () => {
+    const first = { trade: 'RECOVERING', tick: null } as const
+    expect(orderBlock({ ...ready(), ...first })).toBe('')
+    expect(orderBlock(nxt(first))).not.toBe('')
+  })
+
+  it.each([
+    ['15:39', '06:39:00', false],
+    ['15:40', '06:40:00', true],
+    ['19:59', '10:59:59', true],
+    ['20:00', '11:00:00', false],
+  ])('NXT는 한국 시각 %s에 시간 안내를 맞게 한다', (_, utc, open) => {
+    expect(orderNote(nxt(), new Date(`2026-12-28T${utc}Z`)) === '').toBe(open)
   })
 })

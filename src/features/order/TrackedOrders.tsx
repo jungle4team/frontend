@@ -3,6 +3,7 @@ import { formatNumber } from '../../shared/format'
 import { refreshLive } from './refresh'
 import { startCancelReview } from './review'
 import { SIDE_LABEL } from './rules'
+import { venueOf } from './types'
 import { canCancel, isWorking, removeOrder, statusText, useOrders, type Tracked } from './tracked'
 
 export function TrackedOrders() {
@@ -52,7 +53,9 @@ function TrackedOrder({ order }: { order: Tracked }) {
           {name} {formatNumber(view.terms.quantity)}주 {SIDE_LABEL[view.terms.side]}
           {cancelRequest && ' 취소'}
         </strong>{' '}
-        <span className="sub">{formatNumber(view.terms.limitPrice)}원</span>
+        <span className="sub">
+          {formatNumber(view.terms.limitPrice)}원 {venueOf(view.live)}
+        </span>
       </p>
       <p role="status">{message || statusText(order)}</p>
       <div className="tracked-actions">

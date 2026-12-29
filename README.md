@@ -47,7 +47,8 @@ MARKET_WS_TARGET=ws://127.0.0.1:18080 npm run dev       # PowerShell: $env:MARKE
 - `/api`로 시작하는 요청은 개발할 때 `localhost:8080`(backend)으로, `/agent`는 `localhost:8000`(AI 서버, `AGENT_TARGET`으로 바꿈)으로 넘어간다. AI 서버를 켜지 않으면 대화창은 정해 둔 말로만 답한다.
 - AI 응답의 `action`은 `pages/agentActions.ts`에 건 기능만 실행한다. AI는 주문 칸을 채우고 확인 창을 여는 데까지만 하고, 주문은 사용자가 확인 창에서 누른다.
 - 주문은 실전 주문(`live-orders`)뿐이고 가상 주문 같은 대체 경로는 두지 않는다. `GET /api/trading/status`가 `READY`일 때만 주문 검토를 연다(`features/order/target.ts`). 조회하지 못하거나 모르는 답이면 주문을 막는다. 실제 계좌로 나가므로, 결과를 모르는 주문은 다시 보내지 않는다. 시험은 가짜 응답으로만 한다.
-- 실전 주문의 체결·거부는 `live-notifications`(SSE)로 받아 위 줄의 알림함에 보인다. 개인 체결통보는 본인의 시세 연결이 있어야 오므로, 결과를 기다리는 주문이 있으면 그 종목들(최대 3개)의 KRX 시세를 붙여 둔다. 취소도 그 시세를 요구한다(backend `docs/krx-live-frontend.md`).
+- 실전 주문의 체결·거부는 `live-notifications`(SSE)로 받아 위 줄의 알림함에 보인다. 취소는 그 종목의 KRX 시세를 보고 있어야 하므로, 결과를 기다리는 KRX 주문이 있으면 그 종목들(최대 3개)의 시세를 붙여 둔다(backend `docs/krx-live-frontend.md`).
+- 주문은 보고 있는 시장(KRX 또는 NXT)으로 나가고 확인 창에 거래소를 적는다. 통합 시세로는 주문하지 못한다. NXT는 애프터마켓 신규 지정가만 되고 취소는 한국투자증권 앱에서 한다. 시세 연결이 끊겼거나 빠진 체결을 복구하는 중이면 주문 단추를 막고, 호가가 늦거나 한쪽만 있으면 알리기만 한다(`features/market/state.ts`의 `orderBlock`, `orderNote`).
 - 로그인 상태는 `features/auth/session`의 `useSession()`으로 읽는다. 바꾸는 요청에는 `me.csrfToken`을 `X-CSRF-TOKEN`으로 보내고, 토큰은 저장하지 않는다. 서버가 답하지 않으면(백엔드 없이 띄웠을 때) 로그인 없이 화면을 연다.
 
 ## 협업 기준

@@ -7,12 +7,15 @@ import { refreshSession } from '../auth/session'
 import { call, forgetCapacity } from './live'
 import { refreshLive, refreshUnfinished } from './refresh'
 import { isWorking, noteFill, type Tracked } from './tracked'
+import { venueOf, type OrderVenue } from './types'
 
 export type Notice = {
   id: number
   /** 주문을 만들 때 받은 review.id */
   orderId: string
   symbol: string
+  /** 거래소를 알려 주지 않는 서버도 있다 */
+  venue?: OrderVenue
   kind: 'FILL' | 'REJECTION'
   /** 누적 체결 수량이나 누적 거부 수량. 더하지 않는다 */
   cumulative: number
@@ -22,11 +25,11 @@ export type Notice = {
 
 export function parseNotice(value: unknown): Notice | null {
   if (!value || typeof value !== 'object') return null
-  const { id, orderId, symbol, kind, cumulative, createdAt, readAt } = value as Record<string, unknown>
+  const { id, orderId, symbol, venue, kind, cumulative, createdAt, readAt } = value as Record<string, unknown>
   if (!Number.isSafeInteger(id) || (id as number) <= 0 || !Number.isSafeInteger(cumulative) || (cumulative as number) < 0) return null
   if (typeof orderId !== 'string' || typeof symbol !== 'string' || typeof createdAt !== 'string') return null
   if (kind !== 'FILL' && kind !== 'REJECTION') return null
-  return { id, orderId, symbol, kind, cumulative, createdAt, readAt: typeof readAt === 'string' ? readAt : null } as Notice
+  return { id, orderId, symbol, ...(venue === 'KRX' || venue === 'NXT' ? { venue } : undefined), kind, cumulative, createdAt, readAt: typeof readAt === 'string' ? readAt : null } as Notice
 }
 
 export function noticeText({ kind, cumulative }: Notice): string {
@@ -38,10 +41,10 @@ export function noticeText({ kind, cumulative }: Notice): string {
 /** 공유 시세 자리를 나눠 쓰므로 붙여 두는 종목은 이만큼까지다 */
 const KEPT = 3
 
-/** 오늘 낸 실전 주문 가운데 아직 결과를 기다리는 것의 종목 */
+/** 오늘 KRX에 낸 실전 주문 가운데 아직 결과를 기다리는 것의 종목. 취소하려면 그 종목의 KRX 시세를 보고 있어야 한다 */
 export const waitingSymbols = (orders: Tracked[], accountId: number, today: string): string[] => {
   const waiting = orders.filter(
-    (order) => order.view.live?.accountId === accountId && order.view.live.terms.tradingDay === today && (isWorking(order) || order.check === 'unknown'),
+    (order) => order.view.live?.accountId === accountId && venueOf(order.view.live) === 'KRX' && order.view.live.terms.tradingDay === today && (isWorking(order) || order.check === 'unknown'),
   )
   return [...new Set(waiting.map((order) => order.view.terms.symbol))].slice(0, KEPT)
 }
