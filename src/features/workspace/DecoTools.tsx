@@ -212,7 +212,7 @@ export function DecoTools({ item, onDeco, onTurn, pane, onCopy, onRemove }: Prop
   const below = item.y < 2
   const side = item.x > GX / 2 ? { right: `${((GX - item.x - item.w) / GX) * 100}%` } : { left: `${(item.x / GX) * 100}%` }
   return (
-    <div className="my-tools" role="toolbar" aria-label="블록 꾸미기" data-below={below || undefined} data-up={(below && item.y + item.h > 9) || undefined} style={{ ...side, ['--edge' as string]: below ? item.y + item.h : item.y } as CSSProperties}>
+    <div className="my-float-tools" role="toolbar" aria-label="블록 꾸미기" data-below={below || undefined} data-up={(below && item.y + item.h > 9) || undefined} style={{ ...side, ['--edge' as string]: below ? item.y + item.h : item.y } as CSSProperties}>
       {item.type === 'tabs' ? (
         <PaneTools item={item} pane={pane} />
       ) : item.type === 'txt' ? (
