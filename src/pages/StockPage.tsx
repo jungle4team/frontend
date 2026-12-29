@@ -18,6 +18,7 @@ import { MINUTE_FRAMES, minuteBars, prevCloseOf, VENUES, type MinuteFrame } from
 import { OrderPanel } from '../features/order/OrderPanel'
 import { dailyBars, orderBook, quote } from '../features/stock/mock'
 import { useHistory } from '../features/stock/history'
+import { useQuotes } from '../features/stock/quotes'
 import { OrderBookTable } from '../features/stock/OrderBookTable'
 import { StockHeader } from '../features/stock/StockHeader'
 import { recentList, remembered, useList, watchList } from '../features/stock/watch'
@@ -56,10 +57,16 @@ export function StockPage() {
   const { tick } = state
   const prevClose = prevCloseOf(tick)
   const watched = useList(watchList)
+  // 실시간 시세가 붙었을 때만 서버 값을 쓴다. 일·주·월봉과 같은 조건이다
+  const session = useSession()
+  const userId = live && session.status === 'member' ? session.me.userId : undefined
+  const quotes = useQuotes(userId, watched, view.venue)
   // 실시간일 때 고른 종목은 목록에도 같은 값을 적는다
   const items = watched.map((symbol) => {
-    const item = quote(symbol)
-    return live && tick && symbol === view.symbol ? { ...item, price: tick.price, prevClose: prevClose ?? item.prevClose } : item
+    const sample = quote(symbol)
+    const got = quotes.kind === 'live' ? quotes.bySymbol[symbol] : undefined
+    const item = quotes.kind === 'sample' ? sample : { ...sample, ...got, unknown: !got }
+    return live && tick && symbol === view.symbol ? { ...item, unknown: false, price: tick.price, prevClose: prevClose ?? item.prevClose } : item
   })
   useEffect(() => recentList.set(remembered(recentList.get(), view.symbol)), [view.symbol])
   // 내 계좌의 행동 로그가 쓰는 조회 기록
@@ -71,8 +78,6 @@ export function StockPage() {
     return () => showFrame(undefined)
   }, [frame])
   // 실시간 시세가 붙었을 때만 실제 일·주·월봉을 부른다. 예시 화면에는 예시 봉을 둔다
-  const session = useSession()
-  const userId = live && session.status === 'member' ? session.me.userId : undefined
   const { history, retry } = useHistory(userId, view.symbol, view.venue, minute ? null : (frame as 'day' | 'week' | 'month'))
   const sampleBars = useMemo(() => (minute ? [] : aggregate(dailyBars(view.symbol), frame)), [view.symbol, frame, minute])
   const bars = history.kind === 'sample' ? sampleBars : history.kind === 'real' ? history.bars : NO_BARS
@@ -97,7 +102,7 @@ export function StockPage() {
   return (
     <div className="stock-page">
       <div className="stock-side">
-        <Watchlist items={items} selected={view.symbol} onSelect={(symbol) => change({ symbol })} note={!live ? undefined : tick ? '다른 종목은 예시' : '예시'} />
+        <Watchlist items={items} selected={view.symbol} onSelect={(symbol) => change({ symbol })} note={!live || quotes.kind === 'live' ? undefined : tick ? '다른 종목은 예시' : '예시'} />
         {live ? (
           <OrderBookTable book={liveBook} price={tick?.price ?? null} prevClose={prevClose} ratio={liveBook?.quantityRatio ?? null} empty={state.unavailable ? '받을 수 없어요' : undefined} />
         ) : (
