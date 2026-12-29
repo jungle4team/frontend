@@ -3,8 +3,8 @@
 // 자리는 [id, 왼쪽, 위, 너비, 높이, 덧붙임?]이고 가로 48칸, 세로 24칸. 영역(탭 나누기) 안의 블록은 영역의 왼쪽 위부터 셈
 import { S, cv, $, $$, NAME, SHORT, STOCK, HANDS, go, josa, esc } from './core.js';
 import { GX, GY, MIN, BK, box, absOf, shown, apply, cells, snapshot, record, histSize, stepHistory, endEdit, stack, myTabs, myAdd, myRename, myStart, glideNext, calm, thin, MYMAX } from './layout.js';
-import { typ, MULTI, DECO, STOCKED } from './multi.js';
-import { SYMS } from '../src/market/index.js';
+import { typ, MULTI, DECO, STOCKED, symOptions } from './multi.js';
+import { sym } from '../src/market/index.js';
 import { removeTab, openNew } from './mytab.js';
 import { GROUPS } from './extra.js';
 import { SETS, userSets, saveSet, dropSet } from './mysets.js';
@@ -19,13 +19,13 @@ const ic = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></s
 const COPY = 'M11 9h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM5 15a2 2 0 0 1-2-2V6a3 3 0 0 1 3-3h7a2 2 0 0 1 2 2';
 
 /* ───────── 블록 목록 ───────── */
-const ABOUT = { chart: '봉 차트, 지표, 그리기', acct: '총자산과 오늘 손익 한 줄', watch: '관심·보유·최근·순위', book: '팔려는 값과 사려는 값', why: '크게 움직인 날의 이유', flow: '투자자별 순매수', info: 'AI 분석, 뉴스·공시, 재무', cmp: '같은 업종과 견주기', trades: '방금 체결된 거래', order: '사고파는 주문',
-  brIdx: '코스피, 환율, 금리', brFlow: '개인·외국인·기관', brSum: '오늘 장을 몇 줄로', brIssue: '시장 이슈와 내 종목', brNews: '기사와 공시 찾기', brCal: '실적과 공시 일정', acSum: '총자산, 주문 가능 금액', acHold: '종목별 수량과 손익', acRsv: '조건이 맞으면 나가는 주문', acOrd: '대기와 체결 내역', anSum: '수익률과 지수 비교', anCurve: '기간별 누적 수익률', anFirst: '점검이 필요한 것', anMix: '종목과 업종 비중',
+const ABOUT = { chart: '봉 차트, 지표, 그리기', acct: '총자산과 오늘 손익 한 줄', watch: '관심·보유·최근', book: '팔려는 값과 사려는 값', why: '날짜와 크기, 비슷했던 때', flow: '투자자별 순매수 수량', info: '시가총액, 52주, 상·하한가', cmp: '같은 업종 종목과 견주기', trades: '방금 체결된 거래', order: '사고파는 주문',
+  acSum: '총자산, 평가 손익', acHold: '종목별 수량과 손익', acOrd: '대기와 체결 내역',
   txt: '제목과 메모. 크기, 색, 글꼴', line: '가로·세로 선으로 나누기', tabs: '탭을 누르면 안의 블록이 바뀜' };
 const CATS = [['꾸미기', DECO], ['종목 상세', STOCK], ...GROUPS];
 const SETCAT = '블록 모음';
 /* 처음 넣을 때 좋은 크기 [너비, 높이] */
-const SIZE = { chart: [24, 14], acct: [48, 1], watch: [10, 12], book: [11, 11], why: [12, 8], flow: [11, 12], info: [14, 11], cmp: [12, 9], trades: [9, 9], order: [12, 16], brIdx: [48, 4], brFlow: [16, 11], brSum: [16, 9], brIssue: [16, 14], brNews: [18, 14], brCal: [12, 14], acSum: [24, 4], acHold: [24, 11], acRsv: [18, 10], acOrd: [24, 10], anSum: [24, 5], anCurve: [24, 11], anFirst: [18, 10], anMix: [24, 9], txt: [16, 2], line: [24, 1], tabs: [24, 14] };
+const SIZE = { chart: [24, 14], acct: [48, 1], watch: [10, 12], book: [11, 11], why: [12, 8], flow: [11, 12], info: [14, 11], cmp: [12, 9], trades: [9, 9], order: [12, 16], acSum: [24, 4], acHold: [24, 11], acOrd: [24, 10], txt: [16, 2], line: [24, 1], tabs: [24, 14] };
 /* 처음 놓을 때의 덧붙임 */
 const FIRST = { txt: () => ({ z: 18 }), line: () => ({ d: 'h' }), tabs: () => ({ n: ['탭 1', '탭 2'] }) };
 
@@ -202,7 +202,7 @@ const reveal = i => { if (!i) return; const [, y, , h] = box(absOf(S.my, i)); if
 /* 같은 블록을 더 놓을 때의 이름. 첫 차트만 그리기와 지표가 있고 늘 연동이라, 종목을 고른 차트는 '차트~2'부터 */
 const nextId = (L, t, sub) => { let id = sub ? `${t}~2` : t; for (let n = sub ? 3 : 2; at(L, id); n++) id = `${t}~${n}`; return id };
 /* 둘째부터는 아직 안 보고 있는 관심 종목을 먼저 보여 줌 */
-const spare = t => { const used = new Set(S.my.filter(i => typ(i[0]) === t).map(i => i[5]?.s || S.sym)); return [...S.list.KR, ...S.list.US].find(c => !used.has(c)) };
+const spare = t => { const used = new Set(S.my.filter(i => typ(i[0]) === t).map(i => i[5]?.s || S.sym)); return S.list.find(c => !used.has(c)) };
 const firstOpt = (t, id) => FIRST[t]?.() ?? (STOCKED.includes(t) && id !== t ? { s: spare(t) } : null);
 function add(t) {
   if (!MULTI.includes(t) && S.my.some(i => typ(i[0]) === t)) return;
@@ -442,7 +442,7 @@ cv.addEventListener('focusout', e => { const n = writing(e.target); if (!n) retu
 cv.addEventListener('keydown', e => { const n = writing(e.target); if (!n) return; e.stopPropagation(); if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); n.blur() } });
 
 /* ───────── 탭 나누기: 화면에 놓인 블록을 안으로, 통째로 템플릿으로 ───────── */
-const describe = i => { const o = i[5] ?? {}, t = typ(i[0]); return t === 'txt' ? o.t?.split('\n')[0].slice(0, 16) || '빈 글' : t === 'line' ? o.d === 'v' ? '세로선' : '가로선' : STOCKED.includes(t) ? SYMS.find(s => s.code === o.s)?.name ?? '연동 종목' : '' };
+const describe = i => { const o = i[5] ?? {}, t = typ(i[0]); return t === 'txt' ? o.t?.split('\n')[0].slice(0, 16) || '빈 글' : t === 'line' ? o.d === 'v' ? '세로선' : '가로선' : STOCKED.includes(t) ? (o.s ? sym(o.s).name : '연동 종목') : '' };
 function candidates(areaId) {
   const a = at(S.my, areaId); if (!a) return [];
   return S.my.filter(i => !i[5]?.p && typ(i[0]) !== 'tabs' && !HANDS.has(typ(i[0])) && MIN[typ(i[0])][0] <= a[3]).sort(byPos).map(i => ({ id: i[0], name: NAME[typ(i[0])], sub: describe(i) }));
@@ -590,7 +590,7 @@ go.syncEdit = () => {
   app.classList.toggle('my-editing', edit); app.classList.toggle('my-side', side);
   if (edit !== was) edit ? barIn() : barOut(barAt);
   if (edit) {
-    if (ST.options.length !== SYMS.length + 1) ST.innerHTML = '<option value="">마지막에 보던 종목</option>' + SYMS.map(s => `<option value="${s.code}">${esc(s.name)}</option>`).join('');
+    const cur = myTabs().find(t => t.on).start, L = symOptions(cur), sig = L.map(s => s.code).join(); if (ST.dataset.sig !== sig && document.activeElement !== ST) ST.dataset.sig = sig, ST.innerHTML = '<option value="">마지막에 보던 종목</option>' + L.map(s => `<option value="${s.code}">${esc(s.name)}</option>`).join('');
     if (!document.activeElement?.matches('option')) ST.value = myTabs().find(t => t.on).start ?? '';
   }
   if (edit) { const L = myTabs(); if (document.activeElement !== NM) NM.value = L.find(t => t.on).name; DUP.disabled = L.length >= MYMAX; DUP.title = DUP.disabled ? `탭은 ${MYMAX}개까지 만들 수 있어요` : '탭 복제' }

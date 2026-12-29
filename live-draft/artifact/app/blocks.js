@@ -1,143 +1,97 @@
-// 블록 안에 들어가는 내용. 무엇을 보여 줄지는 블록 크기가 정함.
+// 블록 안에 들어가는 내용. 무엇을 보여 줄지는 블록 크기가 정함. 값은 모두 백엔드에서 온 것이고, 없는 것은 없다고 적음.
 // s.w와 s.h는 글자 크기로 잰 안쪽 너비와 높이. data-x가 큰 것부터 넘칠 때 빠짐
-import { sym, isUS, known, search, limitsOf, ratios, checks, scores, themesOf, related, PARTS } from '../src/market/index.js';
-import { S, A, M, josa, similar, NAME, esc, won, pct, cls, signed, uk, big, shares, fp, money, moneyS, md, ms, span, q, p, got, fx, worth, todayGain, stat, movesOf, moveNow, daysOf, lim, dayOf, mark, REAL, TEAM, BARE, FILL, inWon, badges, times, SPANS, lastDays, buyers, dayWord } from './core.js';
-import { freeCash } from '../src/market/paper.js';
+import { sym, search, sameSector } from '../src/market/index.js';
+import { hasVenues } from '../src/market/venue.js';
+import { S, A, M, BANK, NAME, esc, won, pct, cls, signed, big, shares, fp, moneyS, ms, span, q, p, got, worth, todayGain, stat, similar, movesOf, moveNow, daysOf, lim, dayOf, mark, badges, times, venueOf } from './core.js';
 import { orderView } from './order.js';
-import { hasVenues, venueBook, venuePrints } from '../src/market/venue.js';
-const venueNow = () => hasVenues(S.sym) ? S.venue : 'KRX';
 
+const venueNow = venueOf;
 const more = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>', less = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10h-6V4M14 10l7-7M4 14h6v6M10 14l-7 7"/></svg>';
 export const tabs = (act, L, cur, label) => `<span class="tx" role="group" aria-label="${label}">${L.map(x => `<button data-act="${act}" data-v="${x}" aria-pressed="${x === cur}">${x}</button>`).join('')}</span>`;
-export const seg = (act, L, cur, label, name = x => x) => `<span class="seg" role="group" aria-label="${label}" style="--n:${L.length};--i:${Math.max(0, L.indexOf(cur))}"><i></i>${L.map(x => `<button data-act="${act}" data-v="${x}" aria-pressed="${x === cur}">${name(x)}</button>`).join('')}</span>`;
 const grow = k => S.tab === 'my' ? '' : `<button class="ic" data-act="big" data-v="${k}" aria-label="${NAME[k]} ${S.big === k ? '원래 크기로' : '크게 보기'}" title="${S.big === k ? '원래 크기로' : '크게 보기'}">${S.big === k ? less : more}</button>`;
-const T = (k, o = {}) => `<h2>${o.ai ? '<i class="mark" title="AI가 쓴 글"></i>' : ''}${o.bare ? '' : `<b>${NAME[k]}</b>`}${o.tabs || ''}<span class="meta">${o.meta || ''}</span>${o.big ? grow(k) : ''}</h2>`;
-/* 가로 막대: 두께가 언제나 같고, 화면 배율이 바뀌어도 흔들리지 않게 줄무늬를 쓰지 않음 */
-const bar1 = (n, v, w, c, t) => `<span>${n}</span><span class="bar"><i style="width:${w.toFixed(1)}%;--c:${c}"></i></span><span class="${t}">${v}</span>`;
+const T = (k, o = {}) => `<h2>${o.bare ? '' : `<b>${NAME[k]}</b>`}${o.tabs || ''}<span class="meta">${o.meta || ''}</span>${o.big ? grow(k) : ''}</h2>`;
+/* 가운데에서 양쪽으로 뻗는 막대: 두께가 언제나 같고, 화면 배율이 바뀌어도 흔들리지 않게 줄무늬를 쓰지 않음 */
 const bar2 = (n, v, w, t) => `<span>${n}</span><span class="bar two"><i class="${w < 0 ? 'l' : 'r'}" style="width:${(Math.abs(w) / 2).toFixed(1)}%;--c:${w < 0 ? 'var(--dn)' : 'var(--up)'}"></i></span><span class="${t}">${v}</span>`;
-const kv = (a, b, x = '') => `<div class="kv"${x}><span class="sub">${a}</span><span>${b}</span></div>`;
 const cell = (a, b) => `<div><dt>${a}</dt><dd>${b}</dd></div>`;
 const table = (head, rows, o = {}) => `<table class="tb"${o.x ? ` data-x="${o.x}"` : ''}><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>${rows.map((r, i) => `<tr${o.from != null ? ` data-x="${o.from + i}"` : ''}>${r.map(c => `<td${c[1] ? ` class="${c[1]}"` : ''}>${c[0]}</td>`).join('')}</tr>`).join('')}</table>`;
-const c = v => v == null ? ['–', 'sub'] : Math.abs(v) < .05 ? ['0', ''] : [Math.abs(v) < 10 ? mark(v) + Math.abs(v).toFixed(1) : signed(v), cls(v)], days2 = x => x.from === x.to ? ms(x.from) : `${ms(x.from)}~${ms(x.to)}`, u = v => [uk(v), cls(v)];
-export const spark = code => { const D = daysOf(code).slice(-24).map(d => d.close); if (D.length < 5) return '<i class="sp no"></i>'; const a = Math.min(...D), b = Math.max(...D), up = p(code) >= 0; return `<svg class="sp" viewBox="0 0 60 20" preserveAspectRatio="none" fill="none" stroke="var(--${up ? 'up' : 'dn'})" stroke-width="1.3" aria-hidden="true"><polyline vector-effect="non-scaling-stroke" points="${D.map((v, i) => `${(i / (D.length - 1) * 60).toFixed(1)},${(18 - (v - a) / (b - a || 1) * 16).toFixed(1)}`).join(' ')}"/></svg>` };
+const days2 = x => x.from === x.to ? ms(x.from) : `${ms(x.from)}~${ms(x.to)}`;
+const dot = s => s ? s.replaceAll('-', '.') : '';
 
-/* 관심종목에 보여 줄 줄. KIS API를 연결하기 전에는 보유 종목을 모름 */
-export const pools = () => S.linked ? Object.keys(A.now.holdings) : [];
-/* 순위. 전체는 두 시장을 함께 받아 원화로 맞춰 다시 줄 세움 */
-export function ranked(region, kind = S.rank) {
-  if (FILL) return M.feed.ranking(kind, 'KR'); // 백엔드는 국내 종목만 다룸
-  if (region !== 'ALL') return M.feed.ranking(kind, region);
-  const G = ['KR', 'US'].map(r => M.feed.ranking(kind, r)), data = G.flatMap(g => g.state === 'ok' ? g.data : []);
-  if (!data.length) return G.find(g => g.state !== 'ok') ?? G[0];
-  const val = c => kind === '거래량' ? q(c).volume : kind === '대금' ? q(c).value * (isUS(c) ? fx() : 1) : (kind === '내림' ? -1 : 1) * p(c);
-  return { state: 'ok', data: data.sort((a, b) => val(b) - val(a)) };
-}
 export function watchList() {
   const W = S.watch; if (W.q.trim()) return search(W.q).map(s => s.code);
-  if (W.tab === '보유') return pools(); if (W.tab === '최근') return S.recent; if (W.tab === '순위') { const g = ranked(W.region); return g.state === 'ok' ? g.data : [] }
-  return W.region === 'ALL' ? [...S.list.KR, ...S.list.US] : S.list[W.region];
+  return W.tab === '보유' ? S.linked ? Object.keys(A.now.holdings) : [] : W.tab === '최근' ? S.recent : S.list;
 }
-
-const MEMO = new Map(); export const forgetMemo = () => MEMO.clear(); const keep = (k, f, ms = 2000) => { const o = MEMO.get(k), t = performance.now(); if (o && t - o.t < ms) return o.v; const v = f(); MEMO.set(k, { v, t }); return v }; // 자주 바뀌지 않아도 되는 계산은 잠깐 기억해 둠
+const noWatch = () => S.watch.q ? '찾는 종목이 없어요' : S.watch.tab === '최근' ? '종목을 열어 보면 여기에 쌓여요' : S.watch.tab === '보유' ? S.linked ? '가진 종목이 없어요' : '계좌를 연결하면 보유 종목이 보여요' : !BANK.userId ? '로그인하면 관심종목을 쓸 수 있어요' : esc(S.listWhy) || '관심종목이 없어요. 종목을 검색해서 별을 눌러 넣어 주세요.';
 
 /* 비슷하게 움직였던 때: 이유가 아니라 숫자만 견줌 */
-function past(s) {
+function past() {
   const Z = similar(), v = x => [pct(x, 1), cls(x)]; return `<div data-x="40"><h3>비슷하게 움직였던 때</h3><p class="sub">${Z.list.length ? `최근 ${Z.months}개월에 ${Z.list.length}번 있었어요. 다음 날 가운데 값은 ${pct(Z.d1, 1)}, 닷새 뒤는 ${pct(Z.d5, 1)}예요.` : `최근 ${Z.months}개월에는 이만큼 움직인 때가 없었어요.`}</p></div>${Z.list.length ? table(['언제', '움직임', '다음 날', '닷새 뒤'], Z.list.slice(0, 6).map(x => [[days2(x)], v(x.pct), v(x.d1), v(x.d5)]), { from: 41 }) : ''}`;
 }
 const WAIT = '<div class="wait"><i></i><i></i><i></i></div>';
+/* 투자자별 순매수를 더하는 기간과 백엔드의 칸 이름 */
+export const TERMS = { '1일': 'oneDay', '5일': 'fiveDays', '20일': 'twentyDays' }, WHO = [['외국인', 'foreign'], ['기관', 'institutional'], ['개인', 'individual']];
 export const VIEW = {
   acct(s) {
-    const g = S.linked ? todayGain() : 0, w = S.linked ? worth() : 0, mine = S.linked ? [['내 자산', won(w) + '원', ''], ['오늘 손익', signed(g) + '원', pct(w - g ? g / (w - g) * 100 : 0), g], ['주문 가능', won(freeCash(A.now, '005930')) + '원', '']] : [['내 계좌', '<button class="tlink" data-act="tab" data-v="mypage">KIS 연결</button>', '']], L = [...mine, ...M.feed.indexes().map(x => [x.name, x.value, x.pct == null ? '' : pct(x.pct), x.pct])];
+    const g = S.linked ? todayGain() : 0, w = S.linked ? worth() : 0, L = S.linked ? [['내 자산', won(w) + '원', ''], ['오늘 손익', signed(g) + '원', pct(w - g ? g / (w - g) * 100 : 0), g], ['예수금', won(A.now.cash) + '원', '']] : [['내 계좌', '<button class="tlink" data-act="tab" data-v="mypage">계좌 연결</button>', '']];
     const d = x => `<dt>${x[0]}</dt><dd class="${x[0] === '오늘 손익' ? cls(x[3]) : ''}">${x[1]}${x[2] ? `<small class="${cls(x[3])}"> ${x[2]}</small>` : ''}</dd>`;
     const em = t => [...String(t).replace(/<[^>]*>/g, '')].reduce((a, c) => a + (c > '\u1100' ? .92 : /[.,\s]/.test(c) ? .3 : .6), 0); let room = s.w, n = 0; for (const x of L) { room -= em(x[0]) + em(x[1]) + em(x[2]) + 2.6; if (room < -1.6) break; n++ }
     return s.h < 4 ? L.slice(0, Math.max(2, n)).map(x => `<div>${d(x)}</div>`).join('') : T('acct') + `<dl class="cards">${L.map((x, i) => `<div data-x="${i}">${d(x)}</div>`).join('')}</dl>`;
   },
   watch(s) {
-    const W = S.watch, L = watchList(), col = W.q || W.tab !== '관심', graph = s.w >= 17, row = k => {
-      const x = q(k), h = S.linked ? A.now.holdings[k] : null, g = h && (x.price - h.avg) * h.qty, mine = (S.list.KR.includes(k) || S.list.US.includes(k)), y = sym(k);
-      return `<li ${k === S.sym ? 'class="on"' : ''}><button data-act="sym" data-v="${k}" ${k === S.sym ? 'aria-current="true"' : ''} ${k === S.wait ? 'aria-busy="true"' : ''}><span class="nm">${y.name}${badges(y).slice(0, 1).map(b => `<em>${b[0].replace('투자', '')}</em>`).join('')}<small class="sub">${h ? `${h.qty}주 <span class="${cls(g)}">${moneyS(k, g).replace('원', '')}</span>` : y.sector}</small></span>${graph ? spark(k) : '<i></i>'}<span class="pr">${x.price ? `${fp(k, x.price)}<small class="${cls(p(k))}">${pct(p(k))}</small>` : '<i class="no"></i><i class="no"></i>'}</span></button><button class="star" data-act="star" data-v="${k}" aria-pressed="${mine}" aria-label="${y.name} ${mine ? '관심에서 빼기' : '관심에 넣기'}" title="${mine ? '관심에서 빼기' : '관심에 넣기'}">${mine ? '★' : '☆'}</button></li>`;
+    const W = S.watch, L = watchList(), row = k => {
+      const x = q(k), h = S.linked ? A.now.holdings[k] : null, g = h && (x.price - h.avg) * h.qty, mine = S.list.includes(k), y = sym(k);
+      return `<li ${k === S.sym ? 'class="on"' : ''}><button data-act="sym" data-v="${k}" ${k === S.sym ? 'aria-current="true"' : ''} ${k === S.wait ? 'aria-busy="true"' : ''}><span class="nm">${esc(y.name)}${badges(y).slice(0, 1).map(b => `<em>${b[0].replace('투자', '')}</em>`).join('')}<small class="sub">${h && x.price ? `${h.qty}주 <span class="${cls(g)}">${moneyS(k, g).replace('원', '')}</span>` : esc(y.sector)}</small></span><i></i><span class="pr">${x.price ? `${fp(k, x.price)}<small class="${cls(p(k))}">${pct(p(k))}</small>` : '<i class="no"></i><i class="no"></i>'}</span></button><button class="star" data-act="star" data-v="${k}" aria-pressed="${mine}" aria-label="${esc(y.name)} ${mine ? '관심에서 빼기' : '관심에 넣기'}" title="${mine ? '관심에서 빼기' : '관심에 넣기'}">${mine ? '★' : '☆'}</button></li>`;
     };
-    M.feed.peek?.(L.slice(0, Math.ceil(s.h / 2.9) + 1), col);
-    return `<h2>${tabs('watchTab', ['관심', '보유', '최근', '순위'], W.q ? '' : W.tab, '목록 고르기')}<span class="meta">${W.q ? '' : W.tab === '관심' || W.tab === '순위' ? tabs('region', ['전체', '국내', '해외'], { ALL: '전체', KR: '국내', US: '해외' }[W.region], '시장') : ''}</span></h2>`
+    M.feed.peek(L.slice(0, W.q ? 8 : Math.ceil(s.h / 2.9) + 1));
+    return `<h2>${tabs('watchTab', ['관심', '보유', '최근'], W.q ? '' : W.tab, '목록 고르기')}<span class="meta"></span></h2>`
       + `<label class="find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/></svg><input data-f="find" value="${esc(W.q)}" placeholder="종목 이름이나 코드" aria-label="종목 검색" autocomplete="off"></label>`
-      + (!W.q && W.tab === '순위' ? `<div class="rk">${tabs('rank', ['오름', '내림', '대금', '거래량'], S.rank, '순위 기준')}</div>` : '') + `<ul class="wl list">${L.map(row).join('') || `<li class="none">${W.q ? '찾는 종목이 없어요' : W.tab === '최근' ? '종목을 열어 보면 여기에 쌓여요' : TEAM && W.tab === '관심' ? '관심종목이 없어요. 종목을 검색해서 별을 눌러 넣어 주세요.<br>지금은 이 기기에만 저장돼요.' : W.tab === '순위' && BARE ? '순위는 아직 준비 중이에요' : W.tab === '보유' && !S.linked ? 'KIS API를 연결하면 보유 종목이 보여요' : W.tab === '순위' ? '순위를 받는 중이에요' : '비어 있어요'}</li>`}</ul>`;
+      + `<ul class="wl list">${L.map(row).join('') || `<li class="none">${noWatch()}</li>`}</ul>`;
   },
   book(s) {
     const g0 = M.feed.book(S.sym, venueNow()), sg = g0.state === 'ok' ? g0.data.strength : null; return T('book', { meta: (venueNow() === 'KRX' ? '' : venueNow() + ' ') + (sg == null ? '' : `체결강도 <b class="${sg >= 100 ? 'up' : 'dn'}">${sg.toFixed(0)}%</b>`) }) + got(g0, b => {
-      b = venueBook(b, venueNow());
-      const n = lim(Math.floor((s.h - 5) / 2.3), 2, 10), rows = [...b.asks.slice(0, n).map(r => ({ ...r, ask: true })).reverse(), ...b.bids.slice(0, n)], m = Math.max(...rows.map(r => r.qty)), x = M.feed.quote(S.sym, venueNow()), sum = L => L.reduce((a, r) => a + r.qty, 0), at = sum(b.asks), bt = sum(b.bids), part = at + bt ? Math.round(at / (at + bt) * 100) : 50, lm = isUS(S.sym) || !x.prev ? null : limitsOf(S.sym, x), edge = v => lm && (v === lm.top ? '상한' : v === lm.low ? '하한' : '');
+      const n = lim(Math.floor((s.h - 5) / 2.3), 2, 10), rows = [...b.asks.slice(0, n).map(r => ({ ...r, ask: true })).reverse(), ...b.bids.slice(0, n)], m = Math.max(...rows.map(r => r.qty)), x = M.feed.quote(S.sym, venueNow()), sum = L => L.reduce((a, r) => a + r.qty, 0), at = sum(b.asks), bt = sum(b.bids), part = at + bt ? Math.round(at / (at + bt) * 100) : 50, edge = v => v === x.top ? '상한' : v === x.floor ? '하한' : '';
       const mine = new Map(); for (const o of S.linked ? A.now.orders : []) if (o.code === S.sym && o.state === '대기') mine.set(o.price, (mine.get(o.price) || 0) + o.left);
       return `<div class="ob rows${(s.h - 5) / rows.length < 1.36 ? ' tight' : ''}" style="--n:${rows.length}">${rows.map(r => { const z = `<u style="width:${(r.qty / m * 100).toFixed(0)}%"></u><s>${won(r.qty)}</s>`, o = mine.get(r.price); return `<button data-act="px" data-v="${r.price}" data-agent="off-limits" class="${r.price === x.price ? 'now' : ''}" aria-label="${fp(S.sym, r.price)}, ${r.ask ? '매도' : '매수'} 잔량 ${won(r.qty)}주"><span class="q">${r.ask ? z : ''}</span><span class="p ${cls(r.price - x.prev)}">${edge(r.price) ? `<em>${edge(r.price)}</em>` : ''}${fp(S.sym, r.price)}${o ? `<i title="내 대기 주문 ${o}주">${o}</i>` : ''}</span><span class="q">${r.ask ? '' : z}</span></button>` }).join('')}</div><div class="tot" title="팔려는 수량과 사려는 수량의 합계"><span class="dn">${won(at)} <b>${part}%</b></span><span class="up"><b>${100 - part}%</b> ${won(bt)}</span><i style="--p:${part}%"></i></div>`;
     });
   },
-  trades(s) { const n = lim(Math.floor((s.h - 3.7) / 1.55), 1, 60); return T('trades', { meta: venueNow() === 'KRX' ? '' : venueNow() }) + got(M.feed.prints(S.sym, venueNow()), (all, L = venuePrints(all, venueNow())) => `<div class="list">${table([...(s.w > 14 ? ['시간'] : []), '가격', '수량'], L.slice(0, n).map(x => [...(s.w > 14 ? [[x.time]] : []), [fp(S.sym, x.price)], [won(x.qty), x.buy == null ? '' : x.buy ? 'up' : 'dn']]))}</div>`) },
+  trades(s) { const n = lim(Math.floor((s.h - 3.7) / 1.55), 1, 60); return T('trades', { meta: venueNow() === 'KRX' ? '' : venueNow() }) + got(M.feed.prints(S.sym, venueNow()), L => `<div class="list">${table([...(s.w > 14 ? ['시간'] : []), '가격', '수량'], L.slice(0, n).map(x => [...(s.w > 14 ? [[x.time]] : []), [fp(S.sym, x.price)], [won(x.qty)]]))}</div>`) },
+  /* 크게 움직인 날. 날과 크기는 백엔드의 일봉으로 계산하고, 이유는 뉴스와 공시가 백엔드에 생긴 뒤에 붙임 */
   why(s) {
-    if (!S.rg[0]) return T('why', { ai: 1, big: 1 }) + (TEAM && M.feed.bars(S.sym, 'day', venueNow()).state === 'fail' ? '<p class="none">차트 자료를 받지 못해서 움직인 날을 찾을 수 없어요.</p>' : WAIT);
-    const m = moveNow(), [a, b] = S.rg, z = stat(a, b), whole = m && m.from === dayOf(a) && m.to === dayOf(b), L = movesOf().slice().reverse().sort((x, y) => y.from - x.from), wide = s.w > 24, D = daysOf(), tm = D.length && dayOf(b) >= D[D.length - 1].time ? times() : null;
-    return T('why', { ai: 1, big: 1, meta: `${wide ? span(a, b) : ''} <b class="${cls(z.pct)}">${pct(z.pct, 1)}</b>` })
-      + `<p class="lead">${m?.say ?? (S.drag ? '놓으면 이 구간의 공시와 기사를 찾아 볼게요.' : m?.title === '소식 자료 없음' ? '미국 종목은 소식을 받을 곳이 아직 없어요.' : m?.title === '소식 찾는 중' ? '이 무렵의 공시와 기사를 찾고 있어요.' : BARE ? '공시와 기사는 아직 준비 중이에요.' : '이 구간과 맞는 공시나 기사를 찾지 못했어요.')}</p><p class="det" data-x="1">${m?.say ? m.more : isUS(S.sym) && REAL ? '크게 움직인 날과 크기만 보여 드려요.' : '이유를 추측해서 채우지 않아요. 차트를 옆으로 끌어서 다른 구간을 골라 보세요.'}${z.vol > 1.5 ? ` 거래량은 평소의 ${z.vol.toFixed(1)}배였어요.` : ''}${tm == null || tm < .05 ? '' : ` 오늘 움직임은 평소의 ${tm.toFixed(1)}배예요.`}</p>`
-      + `<ul class="src" data-x="2">${m ? m.proof.map(x => `<li><em>${x.kind}</em>${x.url ? `<a href="${x.url}" target="_blank" rel="noopener">${esc(x.title)}</a>` : `<span>${esc(x.title)}</span>`}</li>`).join('') : ''}</ul>`
-      + (s.h >= 14 && L.length ? `<ul class="evs">${L.map((x, i) => `<li ${S.ev === x.id ? '' : `data-x="${3 + i}"`}><button data-act="ev" data-v="${x.id}" aria-pressed="${!!(S.ev === x.id && whole)}"><span class="sub">${days2(x)}</span><span class="${cls(x.pct)}">${pct(x.pct, 1)}</span><span class="t">${x.title}</span></button></li>`).join('')}</ul>` : '')
-      + (s.h >= 27 ? past(s) : '') + (s.h >= 30 ? `<p class="hint" data-x="60">숫자는 차트에서 계산하고, 이유는 공시와 기사에서만 찾아요.</p>` : '');
+    if (!S.rg?.[0]) return T('why', { big: 1 }) + (['fail', 'none'].includes(M.feed.bars(S.sym, 'day', 'KRX').state) ? '<p class="none">일봉을 받지 못해서 움직인 날을 찾을 수 없어요.</p>' : WAIT);
+    const m = moveNow(), [a, b] = S.rg, z = stat(a, b), whole = m && m.from === dayOf(a) && m.to === dayOf(b), L = movesOf().slice().sort((x, y) => y.from - x.from), D = daysOf(), tm = D.length && dayOf(b) >= D[D.length - 1].time ? times() : null;
+    return T('why', { big: 1, meta: s.w > 24 ? span(a, b) : '' })
+      + `<p class="big"><span class="${cls(z.pct)}">${pct(z.pct, 1)}</span><small>${s.w > 24 ? `거래일 ${z.days}일` : span(a, b)}</small></p>`
+      + `<p class="det" data-x="1">거래량은 평소의 ${z.vol.toFixed(1)}배였어요.${tm == null || tm < .05 ? '' : ` 오늘 움직임은 평소의 ${tm.toFixed(1)}배예요.`}</p><p class="det sub" data-x="2">뉴스와 공시는 아직 받을 곳이 없어서 이유는 보여 드리지 않아요.</p>`
+      + (L.length ? `<ul class="evs">${L.map((x, i) => `<li ${S.ev === x.id ? '' : `data-x="${3 + i}"`}><button data-act="ev" data-v="${x.id}" aria-pressed="${!!(S.ev === x.id && whole)}"><span class="sub">${days2(x)}</span><span class="${cls(x.pct)}">${pct(x.pct, 1)}</span><span class="t"></span></button></li>`).join('')}</ul>` : '')
+      + (s.h >= 27 ? past() : '');
   },
+  /* 투자자별 순매수 수량. 백엔드가 최근 1, 5, 20거래일의 합계를 줌 */
   flow(s) {
-    const H = T('flow', { big: 1, bare: s.w < 23, tabs: tabs('flow', ['투자자', '프로그램', '공매도', '신용'], S.flow, '수급 자료') });
-    if (S.flow === '프로그램') return H + got(M.feed.program(S.sym), d => {
-      const t = d.rows.reduce((a, r) => a + r[1] - r[2], 0), day = d.by === '날짜', P = d.path, lo = Math.min(0, ...P.map(x => x[1])), hi = Math.max(0, ...P.map(x => x[1])), Y = v => 6 + (hi - v) / (hi - lo || 1) * 58, bw = 300 / P.length;
-      const plot = day ? P.map((x, i) => `<rect x="${(i * bw + bw * .2).toFixed(1)}" y="${Math.min(Y(0), Y(x[1])).toFixed(1)}" width="${(bw * .6).toFixed(1)}" height="${Math.max(1, Math.abs(Y(0) - Y(x[1]))).toFixed(1)}" fill="var(--${x[1] >= 0 ? 'up' : 'dn'})"/>`).join('') : `<polyline fill="none" stroke="var(--${t >= 0 ? 'up' : 'dn'})" stroke-width="2" vector-effect="non-scaling-stroke" points="${P.map((x, i) => `${(i / (P.length - 1) * 300).toFixed(1)},${Y(x[1]).toFixed(1)}`).join(' ')}"/>`;
-      return `<p class="big"><span class="${cls(t)}">${uk(t)}</span><small>${dayWord()} 프로그램 순매수</small></p><div data-x="1">${table(['억 원', '매도', '매수', '순매수'], d.rows.map(([a, b, v]) => [[a], [won(v)], [won(b)], u(b - v)]))}</div>`
-        + `<svg class="pth" data-x="2" viewBox="0 0 300 70" preserveAspectRatio="none" aria-label="${day ? '날짜별 순매수' : '시간대별 누적 순매수'}"><path d="M0 ${Y(0).toFixed(1)}H300" stroke="var(--sel)" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>${plot}</svg><div class="ax sub" data-x="2"><span>${P[0][0]}</span><span>${P[P.length - 1][0]}</span></div>`
-        + (s.h >= 24 ? table(day ? ['날짜', '순매수'] : ['시각', '누적 순매수'], P.slice().reverse().map(x => [[x[0]], u(x[1])]), { from: 3 }) : '') + `<p class="hint" data-x="40">${day ? '프로그램이 미리 정한 규칙대로 한꺼번에 사고판 금액이에요.' : '차익은 선물과 현물의 가격 차이를 노린 매매, 비차익은 여러 종목을 한꺼번에 사고파는 매매예요.'}</p>`;
-    });
-    if (S.flow === '공매도') return H + got(M.feed.shorts(S.sym), d => `<p class="big">${d.rows[0].ratio.toFixed(1)}%<small>${ms(d.rows[0].time)} 거래량 중 공매도</small></p>${d.hot ? '<p class="warn" data-x="1">공매도 과열종목이라 일정 기간 공매도가 막혀 있어요.</p>' : ''}<dl class="cards" data-x="2">${d.balance != null ? cell('공매도 잔고', shares(d.balance) + '주') : ''}${d.balanceRatio != null ? cell('잔고 비율', `${d.balanceRatio.toFixed(2)}%`) : ''}${d.lend != null ? cell('대차잔고', shares(d.lend) + '주') : ''}</dl>` + table(['날짜', '수량', '금액', '비중'], d.rows.map(r => [[ms(r.time)], [shares(r.qty) + '주'], [uk(r.amount).replace('+', '')], [r.ratio.toFixed(1) + '%']]), { from: 3 }) + `<p class="hint" data-x="40">${d.balance == null ? '대차잔고는 빌려 간 뒤 아직 돌려주지 않은 주식이에요. 모두 공매도에 쓰이지는 않아요.' : '잔고는 빌려서 판 뒤 아직 갚지 않은 주식이에요.'} 이 서비스는 공매도 주문을 받지 않아요.</p>`);
-    if (S.flow === '신용') return H + got(M.feed.credit(S.sym), d => `<p class="big">${d.rows[0].ratio.toFixed(2)}%<small>신용잔고율</small></p>${d.rows[0].ratio >= 5 ? '<p class="warn" data-x="1">빚을 내서 산 비중이 높아요. 많이 내리면 강제로 파는 물량이 나올 수 있어요.</p>' : ''}<dl class="cards" data-x="2">${cell('융자 잔고', shares(d.rows[0].balance) + '주')}${cell('금액', uk(d.rows[0].amount ?? d.rows[0].balance * q().price / 1e8).replace('+', ''))}${d.lent != null ? cell('대주 잔고', shares(d.lent) + '주') : ''}</dl>` + table(['날짜', '새로 빌림', '갚음', '잔고율'], d.rows.map(r => [[ms(r.time)], [shares(r.fresh)], [shares(r.paid)], [r.ratio.toFixed(2) + '%']]), { from: 3 }) + `<p class="hint" data-x="40">증권사 돈을 빌려 산 뒤 아직 갚지 않은 주식이에요. ${ms(d.rows[0].time)} 거래까지예요.</p>`);
-    return H + got(M.feed.flows(S.sym), F => {
-      const [a, b] = S.rg, G = a ? M.feed.flowsIn(S.sym, a, b) : { state: 'load' }, R = G.state === 'ok' ? G.data : [], v = R.length ? buyers(R) : [], etc = v.some(x => x[0] === '기타법인'), m = Math.max(...v.map(x => Math.abs(x[1])), 1), t = v.slice().sort((x, y) => y[1] - x[1])[0], X = R.filter(r => r.parts), fr = M.feed.foreignRatio(S.sym);
-      const term = SPANS.find(([, n]) => { const r = lastDays(n); return r && a && dayOf(a) === r[0] && dayOf(b) === r[1] })?.[0], pickSpan = `<div class="rk" data-x="2">${tabs('span', SPANS.map(x => x[0]), term, '기간')}</div>`;
-      const top = G.state !== 'ok' ? got(G, () => '') : !t ? '<p class="none">이 구간의 자료가 아직 없어요. 오늘 것은 장이 끝난 뒤에 나와요.</p>'
-        : `<p class="big">${t[1] > 0 ? t[0] : '모두 팔았어요'}<small>${t[1] > 0 ? `${s.w > 21.5 ? (dayOf(a) === dayOf(b) ? md(a) : `${md(a)}부터 ${R.length}일 동안`) + ' ' : ''}가장 많이 샀어요` : ''}</small></p><div class="bars" data-x="1">${v.map(x => bar2(x[0], uk(x[1]), x[1] / m * 100, cls(x[1]))).join('')}</div>`;
-      return pickSpan + top
-        + (s.h >= 15 ? table(['날짜', '등락', '외국인', '기관', '개인'].filter((_, i) => s.w > 20 || i !== 1), F.slice(0, 40).map(r => [[r.live ? '오늘' : ms(r.time)], [pct(r.pct, 1), cls(r.pct)], c(r.foreign), c(r.inst), c(r.person)].filter((_, i) => s.w > 20 || i !== 1)), { from: 3 }) : '')
-        + (s.h >= 33 ? `<div class="two" data-x="2">${X.length ? `<h3>이 구간의 기관 안에서</h3><div class="pair">${PARTS.map((n, i) => { const z = X.reduce((x, r) => x + r.parts[i], 0); return kv(n, `<b class="${cls(z)}">${uk(z)}</b>`) }).join('')}</div>` : ''}${fr != null ? kv('외국인 보유율', fr.toFixed(2) + '%') : ''}</div>` : '')
-        + (s.w > 18 ? `<p class="hint" data-x="${etc ? 1 : 50}">단위는 억 원이에요. ${etc ? '기타법인은 자사주를 사는 회사처럼 금융회사가 아닌 회사예요. ' : ''}${F.some(r => r.live) ? '오늘 값은 장이 끝날 때까지 바뀌는 어림값이에요.' : ''}</p>` : '');
+    const v = S.venue === 'NXT' && hasVenues(S.sym) ? 'NXT' : 'KRX'; if (!TERMS[S.flow]) S.flow = '5일';
+    return T('flow', { big: 1, bare: s.w < 18, tabs: tabs('flow', Object.keys(TERMS), S.flow, '기간') }) + got(M.feed.flows(S.sym, v), d => {
+      const x = d[TERMS[S.flow]]; if (!x) return '<p class="none">이 기간의 자료가 없어요.</p>'; const L = WHO.map(([n, k]) => [n, x[k]]).filter(r => r[1] != null); if (!L.length) return '<p class="none">이 기간의 자료가 없어요.</p>';
+      const m = Math.max(...L.map(r => Math.abs(r[1])), 1), t = [...L].sort((a, b) => b[1] - a[1])[0], n = r => `${mark(r)}${shares(Math.abs(r))}주`;
+      return `<p class="big">${t[1] > 0 ? t[0] : '모두 팔았어요'}<small>${t[1] > 0 ? '가장 많이 샀어요' : ''}</small></p><div class="bars" data-x="1">${L.map(r => bar2(r[0], n(r[1]), r[1] / m * 100, cls(r[1]))).join('')}</div>`
+        + (s.h >= 15 ? table(['순매수', ...Object.keys(TERMS)], WHO.map(([w, k]) => [[w], ...Object.values(TERMS).map(z => { const r = d[z]?.[k]; return r == null ? ['–', 'sub'] : [n(r), cls(r)] })]), { from: 3 }) : '')
+        + `<p class="hint" data-x="50">${v === 'NXT' ? 'NXT, ' : ''}${dot(d.asOf)}까지 거래일 ${S.flow}의 수량이에요.</p>`;
     });
   },
+  /* 같은 업종 종목의 오늘 등락률. 후보는 종목 목록의 섹터로 고르고, 같은 업종인지는 백엔드가 확인함 */
   cmp(s) {
-    if (!S.rg[0]) return T('cmp', { big: 1 }) + WAIT;
-    const mates = () => { const g = M.feed.mates(S.sym); if (g.state !== 'ok') return g.state === 'none' ? '' : `<div data-x="3"><h3>같은 업종 종목</h3>${got(g, () => '')}</div>`; const n = lim(Math.floor((s.h - 13) / 1.75), 3, 14), L = g.data.slice(0, n); if (!L.includes(S.sym)) L[L.length - 1] = S.sym; const R = L.map(c => [c, p(c)]).sort((x, y) => y[1] - x[1]), m = Math.max(...R.map(x => Math.abs(x[1])), .1); return `<div data-x="3"><h3>같은 업종 종목의 오늘</h3><ul class="mates">${R.map(([c, v]) => `<li><button data-act="sym" data-v="${c}" ${c === S.sym ? 'aria-current="true"' : ''}>${bar2(sym(c).name, pct(v), v / m * 100, cls(v))}</button></li>`).join('')}</ul></div>` };
-    const [a, b] = S.rg, z = stat(a, b), k = M.feed.compare(S.sym, dayOf(a), b), y = sym(S.sym), sn = M.feed.standing(S.sym)?.name ?? y.sector, v = [[y.name, z.pct, 'var(--ink)'], ...(k.sector == null ? [] : [[sn + ' 업종', k.sector, 'var(--sub)']]), ...(k.market == null ? [] : [[isUS(S.sym) ? '나스닥' : y.board === '코스닥' ? '코스닥' : '코스피', k.market, 'var(--sub)']])], m = Math.max(...v.map(x => Math.abs(x[1])), .1), d = k.sector == null ? null : z.pct - k.sector, L = movesOf().slice().reverse();
-    return T('cmp', { big: 1, meta: s.w > 22 ? span(a, b) : '' }) + (d == null ? (isUS(S.sym) ? '' : '<div class="wait" data-x="4"><i></i><i></i></div>') : `<p class="big">${mark(d)}${Math.abs(d).toFixed(1)}%p<small>${s.w > 15 ? '업종과의 차이' : ''}</small></p><p class="det" data-x="4">${Math.abs(d) < 1.5 ? '업종과 비슷하게 움직였어요.' : z.pct > 0 !== k.sector > 0 ? (d > 0 ? '업종은 내렸지만 올랐어요.' : '업종은 올랐지만 내렸어요.') : d > 0 ? (z.pct > 0 ? '업종보다 더 많이 올랐어요.' : '업종보다 덜 내렸어요.') : z.pct > 0 ? '업종보다 덜 올랐어요.' : '업종보다 더 많이 내렸어요.'}</p>`)
-      + `<div class="bars" data-x="1">${v.map(x => bar1(x[0], pct(x[1], 1), Math.abs(x[1]) / m * 100, x[2], cls(x[1]))).join('')}</div>`
-      + mates() + (s.h >= 34 ? `<ul class="evs">${L.map((x, i) => { const c2 = M.feed.compare(S.sym, x.from, x.to), e = c2.sector == null ? null : x.pct - c2.sector; return `<li data-x="${20 + i}"><button data-act="ev" data-v="${x.id}" aria-pressed="${S.ev === x.id}"><span class="sub">${days2(x)}</span><span>${e == null ? '' : `${mark(e)}${Math.abs(e).toFixed(1)}%p`}</span><span class="t sub">${x.title}</span></button></li>` }).join('')}</ul>` : '');
+    const y = sym(S.sym), H = T('cmp', { big: 1 }); if (y.sector === 'ETF') return H + '<p class="none">ETF는 업종이 없어요.</p>';
+    return H + got(M.feed.peers(S.sym, sameSector(S.sym, 4)), d => {
+      const R = [[S.sym, p(S.sym)], ...d.members.filter(x => x.symbol !== S.sym && x.changePercent != null).map(x => [x.symbol, x.changePercent])].sort((a, b) => b[1] - a[1]), m = Math.max(...R.map(x => Math.abs(x[1])), .1), at = R.findIndex(x => x[0] === S.sym) + 1;
+      return R.length < 2 ? '<p class="none">견줄 종목을 찾지 못했어요.</p>' : `<p class="big">${at}번째<small>${esc(d.industryName ?? y.sector)} ${R.length}종목 중</small></p><ul class="mates" data-x="1">${R.map(([c, v]) => `<li><button data-act="sym" data-v="${c}" ${c === S.sym ? 'aria-current="true"' : ''}>${bar2(esc(sym(c).name), pct(v), v / m * 100, cls(v))}</button></li>`).join('')}</ul>`;
+    });
   },
+  /* 백엔드 현재가 API가 주는 값. 재무와 뉴스는 아직 없음 */
   info(s) {
-    const k = S.sym, y = sym(k), H = T('info', { ai: S.info === 'AI 분석', big: 1, bare: s.w < 27, tabs: tabs('info', ['AI 분석', '뉴스·공시', '증권사', '재무', '기업'], S.info, '종목 자료') }), pr = q().price, u2 = isUS(k) ? '백만 달러' : '억 원', wide = s.w >= 60;
-    if (BARE) return H + '<p class="none">기업 정보, 재무, 뉴스와 공시는 아직 준비 중이에요.</p>';
-    const news = L => `<ul class="nw">${L.map(n => { const op = S.open === n.id; return `<li class="${op ? 'op' : ''}"><button data-act="open" data-v="${n.id}" aria-expanded="${op}"><em class="${n.kind === '공시' ? 'g' : ''}">${n.kind}</em><span class="t">${esc(n.title)}</span><small class="sub">${n.when}</small></button>${op ? `<div class="tx2"><p>${esc(n.text || (n.url ? `${n.source}에서 낸 공시예요. 내용은 원문에서 볼 수 있어요.` : '제목만 받을 수 있는 기사예요. 본문은 언론사에서 볼 수 있어요.'))}</p><div>${n.url ? `<a class="chip2" href="${n.url}" target="_blank" rel="noopener">원문 보기</a>` : ''}${n.codes.filter(x => known(x) && x !== k).slice(0, 4).map(x => `<button class="chip2" data-act="sym" data-v="${x}">${sym(x).name}${q(x).price ? ` <span class="${cls(p(x))}">${pct(p(x))}</span>` : ''}</button>`).join('')}</div>${n.url ? '' : `<small class="sub">${esc(n.source)}</small>`}</div>` : ''}</li>` }).join('')}</ul>`;
-    const rel = () => { const R = related(k).slice(0, wide ? 7 : 4), Th = themesOf(k).filter(t => t.list.every(x => q(x).price)); return R.length ? `<div data-x="8"><h3>같이 움직이는 종목</h3><ul class="rel">${R.map(x => `<li><button data-act="sym" data-v="${x.code}"><span class="t">${sym(x.code).name}<small class="sub"> ${x.why}</small></span><span>${fp(x.code, q(x.code).price)}</span><span class="${cls(p(x.code))}">${q(x.code).price ? pct(p(x.code)) : ''}</span></button></li>`).join('')}</ul>${wide && Th.length ? `<h3>속한 테마</h3>${Th.map(t => { const v = t.list.reduce((a, x) => a + p(x), 0) / t.list.length; return kv(t.name, `<b class="${cls(v)}">${pct(v)}</b>`) }).join('')}` : ''}</div>` : '' };
-    const chk = L => L.length ? `<div data-x="7"><h3>숫자를 믿기 전에 볼 것</h3>${L.map(x => `<div class="chk"><em class="${x.level === '경고' ? 'w' : x.level === '주의' ? 'm' : ''}">${x.level}</em><b>${x.title}</b><span class="sub">${x.short}</span>${wide || x.level !== '괜찮음' ? `<p>${x.text}</p>` : ''}</div>`).join('')}</div>` : '';
-    const pos = () => { const Z = keep('sc' + k, () => scores(k, M.feed)); return Z && Z.count > 2 && Z.items.length ? `<div data-x="6"><h3>${Z.wide ? '견줄 만한' : y.sector} ${Z.count}개 종목 안에서의 자리</h3><div class="bars one">${Z.items.map(x => bar1(`${x.name}<small class="sub"> ${wide ? x.how : ''}</small>`, Math.round(x.score), Math.max(2, x.score), 'var(--sub)', '')).join('')}</div><p class="hint">100에 가까울수록 견준 종목 가운데 앞쪽이에요.</p></div>` : '' };
-    if (S.info === '뉴스·공시') return H + `<div class="list">${got(M.feed.news(k), L => L.length ? news(L) + `<button class="line" data-act="ask" data-v="${y.name} 소식 요약해줘"><i class="mark"></i> 소식 ${L.length}건 요약 받기</button>` : '<div class="none">최근 소식이 없어요.</div>')}</div>`;
-    if (S.info === '증권사') return H + `<div class="list">${got(M.feed.reports(k), R => { if (!R.length) return '<div class="none">최근 여섯 달 동안 나온 증권사 의견이 없어요.</div>'; const new3 = R.filter(x => !x.time || Date.now() - x.time < 92 * 864e5), Q = new3.length > 2 ? new3 : R, v = Q.reduce((a, x) => a + x.target, 0) / Q.length, n = o => Q.filter(x => x.opinion === o).length; return `<p class="big">${fp(k, isUS(k) ? v : Math.round(v / 100) * 100)}<small>목표가 평균, 지금보다 ${pct((v / pr - 1) * 100, 0)}</small></p><p class="det">${Q === new3 && REAL ? '최근 석 달 동안 ' : ''}매수 ${n('매수')}곳, 중립 ${n('중립')}곳, 매도 ${n('매도')}곳이에요.</p>` + table(['증권사', '의견', '목표가', '지금보다', '날짜'].filter((_, i) => s.w > 22 || i !== 3), R.map(x => { const g = (x.target / pr - 1) * 100; return [[x.house], [x.opinion, x.opinion === '매수' ? 'up' : x.opinion === '매도' ? 'dn' : ''], [fp(k, x.target)], [pct(g, 0), cls(g)], [x.day]].filter((_, i) => s.w > 22 || i !== 3) })) + `<ul class="src">${R.filter(x => x.why).slice(0, wide ? 9 : 3).map(x => `<li><em>${x.house}</em><span>${x.why}</span></li>`).join('')}</ul><p class="hint">각 증권사가 리포트에 적은 의견이에요. 이 서비스의 의견이 아니에요.</p>` })}</div>`;
-    const AB = S.info === '기업' ? M.feed.about(k) : null, ab = AB?.state === 'ok' ? AB.data : null, lm = isUS(k) || !q().prev ? null : limitsOf(k, q());
-    const CG = M.feed.company(k), C = CG.state === 'ok' ? CG.data : null, no = v => v == null ? '–' : v;
-    if (S.info === '기업') return H + `<div class="list"><p class="lead">${y.name} <small class="sub">${k} · ${y.board}</small></p>${y.about ? `<p class="det">${y.about}</p>` : ''}<div class="kvs">${kv('업종', M.feed.standing(k)?.name ?? y.sector)}${ab?.industry && ab.industry !== y.sector ? kv('하는 일', ab.industry) : ''}${ab?.listed ? kv('상장한 날', new Date(ab.listed).toISOString().slice(0, 10).replaceAll('-', '. ') + '.') : ''}${lm ? kv('오늘 상한가', fp(k, lm.top)) + kv('오늘 하한가', fp(k, lm.low)) : ''}${y.shares ? kv('시가총액', isUS(k) && !inWon(k) ? '$' + won(pr * y.shares / 10) + 'B' : big(pr * y.shares * 1e8 * (inWon(k) ? fx() : 1)) + '원') + kv('상장주식수', shares(y.shares * 1e8) + '주') : ''}${kv('52주 최고', fp(k, q().high52))}${kv('52주 최저', fp(k, q().low52))}${C?.dividend != null ? kv('배당수익률', C.dividend.toFixed(1) + '%') : ''}</div>${rel()}</div>`;
-    const qq = REAL ? q() : undefined, R = C && ratios(C, k, pr, qq), K = C ? checks(C, k, pr, qq) : [], x1 = v => v == null ? '적자' : v.toFixed(1) + '배', av = C?.avg, dv = (v, a) => v == null || !av ? '' : `<small class="${cls(v - a)}">업종보다 ${Math.abs((v / a - 1) * 100).toFixed(0)}% ${v < a ? '낮음' : '높음'}</small>`;
-    if (S.info === '재무') return H + `<div class="list">${got(CG, () => {
-      const Y = S.per === '연간' || !C.quarters.length ? C.years : C.quarters, row = (n, f) => [[n], ...Y.map(v => { const z = f(v); return [z == null ? '–' : typeof z === 'string' ? z : won(z), typeof z === 'number' && z < 0 ? 'dn' : ''] })], any = L => L.filter(x => x.slice(1).some(z => z[0] !== '–'));
-      const full = wide && Y === C.years ? [row('감가상각비', v => v.dep), row('영업 현금흐름', v => v.cfo), row('설비 투자', v => v.capex == null ? null : -v.capex), row('남는 현금', v => v.cfo == null || v.capex == null ? null : v.cfo - v.capex), row('못 받은 돈', v => v.recv), row('빚 − 현금', v => v.debt), row('한 번뿐인 이익', v => v.once)] : [];
-      const now = R.perNow && R.per && Math.abs(R.perNow / R.per - 1) > .15 ? `<small class="sub">최근 네 분기로 ${x1(R.perNow)}</small>` : '';
-      return `<dl class="cards">${cell('PER', x1(R.per) + (now || (s.w > 26 ? dv(R.per, av?.per) : '')))}${cell('PBR', R.pbr == null ? '–' : R.pbr.toFixed(2) + '배')}${cell('ROE', R.roe == null ? '–' : R.roe.toFixed(1) + '%')}${cell('부채비율', C.debtRatio == null ? '–' : C.debtRatio.toFixed(0) + '%')}${s.w > 26 ? (R.ev == null ? '' : cell(R.evName, x1(R.ev) + dv(R.ev, av?.ev))) + (R.pfcf == null ? '' : cell('시가총액 ÷ 남는 현금', x1(R.pfcf))) : ''}</dl><div class="row2">${C.quarters.length ? seg('per', ['연간', '분기'], S.per, '기간') : ''}<span class="sub">단위 ${u2}</span></div>${table(['', ...Y.map(v => v.label)], any([row('매출', v => v.sales), row('영업이익', v => v.op), row('순이익', v => v.net), row('영업이익률', v => v.sales && v.op != null ? (v.op / v.sales * 100).toFixed(1) + '%' : null), ...full]))}${wide ? `<div class="cols">${chk(K)}${pos()}</div>` : chk(K.filter(x => x.level !== '괜찮음').slice(0, 3))}${REAL ? '<p class="hint">금융감독원에 낸 재무제표의 숫자예요. PER은 지난해 이익으로 계산했어요.</p>' : ''}`;
-    })}</div>`;
-    const Z = keep('st' + k, () => M.feed.standing(k)), N = M.feed.news(k), G = /상향|강세|호조|호실적|수주|순매수|상승|급등|공개|협력|증가|확대|흑자|최대/, B = /약세|하락|급락|우려|둔화|매물|혼조|철회|부진|적자|하향|소송|제재/, L = N.state === 'ok' ? N.data : [], ng = L.filter(n => !B.test(n.title) && G.test(n.title)).length, nb = L.filter(n => B.test(n.title)).length, bad = K.filter(x => x.level !== '괜찮음'), SC = C ? keep('sc' + k, () => scores(k, M.feed))?.items ?? [] : [], hi = SC.filter(x => x.score >= 67).map(x => x.name), lo = SC.filter(x => x.score < 34).map(x => x.name);
-    const F = M.feed.flows(k), f5 = F.state === 'ok' ? F.data.filter(r => !r.live).slice(0, 5).reduce((a, r) => a + r.foreign, 0) : null, busy = '자료를 받는 중이에요.';
-    const facts = [
-      Z ? ['업종', Z.word, `${Z.name} 업종은 ${dayWord()} ${Z.count}개 업종 가운데 ${Z.place}위(${pct(Z.sector)})예요.${Z.rank || Z.valueRank ? ` 업종 안에서 ${[Z.rank && `등락률 ${Z.rank}위`, Z.valueRank && `거래대금 ${Z.valueRank}위`].filter(Boolean).join(', ')}예요.` : ''}`] : isUS(k) || y.sector === 'ETF' ? null : ['업종', '', busy],
-      ['소식', N.state === 'load' ? '' : ng > nb ? '긍정적인 제목이 많음' : nb > ng ? '부정적인 제목이 많음' : L.length ? '엇갈림' : '적음', N.state === 'load' ? busy : L[0] ? `"${esc(L[0].title)}"${L.length > 1 ? ` 말고도 ${L.length - 1}건이 있어요.` : ''}` : N.why ?? '관련 소식이 거의 없어요.'],
-      ['수급', f5 == null ? '' : f5 > 0 ? '외국인이 사는 중' : '외국인이 파는 중', f5 == null ? F.why ?? busy : `최근 5일 동안 외국인이 ${uk(Math.abs(f5)).slice(1)} 원어치 ${f5 > 0 ? '샀어요' : '팔았어요'}.`],
-      ['재무', !C ? '' : bad.length ? '확인할 것 있음' : '걸리는 것 없음', !C ? CG.why ?? busy : `${hi.length ? `${josa(hi.join(', '), '이')} 앞쪽이에요.` : ''}${lo.length ? ` ${josa(lo.join(', '), '은')} 뒤쪽이에요.` : ''}${bad.length ? ` ${josa(bad.map(x => x.title).join(', '), '을')} 확인해 보세요.` : !hi.length && !lo.length ? '견준 종목 가운데 중간쯤이에요.' : ''}`],
-    ].filter(Boolean);
-    return H + `<div class="list"><div class="ai3">${facts.map(([a, b2, t], i) => `<div data-x="${i ? 1 + i : 0}"><h3>${a}<em>${b2}</em></h3><p>${t}</p></div>`).join('')}</div>${wide ? `<div class="cols">${chk(K)}<div>${pos()}</div>${rel()}</div>` : pos() + rel()}<p class="hint">사실만 모았어요. 사라거나 팔라는 뜻이 아니에요.</p></div>`;
+    const y = sym(S.sym), x = q(), vi = M.feed.vi(S.sym), H = T('info', { big: 1, meta: s.w > 22 ? `${S.sym} ${y.board}` : '' }); if (!x.price) return H + WAIT;
+    const at = x.high52 > x.low52 ? lim((x.price - x.low52) / (x.high52 - x.low52) * 100, 0, 100) : null;
+    const flags = [y.blocked && '거래정지', x.managed && '관리종목', y.warn && y.warn !== '관리종목' && y.warn, vi.state === 'ok' && vi.data.active && 'VI 발동'].filter(Boolean);
+    return H + (flags.length ? `<p class="warn">${flags.join(', ')}</p>` : '')
+      + `<dl class="cards">${cell('업종', esc(x.industry || y.sector || '–'))}${cell('시가총액', x.cap ? big(x.cap) + '원' : '–')}${cell('거래량', shares(x.volume) + '주')}${x.top ? cell('상한가', fp(S.sym, x.top)) + cell('하한가', fp(S.sym, x.floor)) : ''}</dl>`
+      + (at == null ? '' : `<div data-x="2"><h3>52주</h3><div class="yr"><span>${fp(S.sym, x.low52)}<small class="sub">${dot(x.low52At)}</small></span><i style="--p:${at.toFixed(1)}%"></i><span>${fp(S.sym, x.high52)}<small class="sub">${dot(x.high52At)}</small></span></div><p class="det">최고가보다 <b class="dn">${pct((x.price / x.high52 - 1) * 100, 1)}</b>, 최저가보다 <b class="up">${pct((x.price / x.low52 - 1) * 100, 1)}</b></p></div>`);
   },
   order: orderView,
 };

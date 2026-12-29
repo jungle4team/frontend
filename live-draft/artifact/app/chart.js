@@ -6,8 +6,8 @@ import { TEXT_SIZES } from '../src/chart/shapes.js';
 import { EXAMPLES, extrasOf, formula, srLevels, supports } from '../src/chart/extras.js';
 import { sym, tickOf, snap } from '../src/market/index.js';
 import { slotOf } from '../src/chart/frames.js';
-import { VENUES, hasVenues, venueBar, venueVolume, frameOf } from '../src/market/venue.js';
-import { S, A, M, $, $$, esc, won, pct, cls, signed, fp, q, p, movesOf, moveNow, stat, load, save, key as store, REAL, inWon, fx, go, keepLook, mark, isUSD, md, josa, badges, oldAt, money } from './core.js';
+import { VENUES, hasVenues, frameOf } from '../src/market/venue.js';
+import { S, A, M, $, $$, esc, won, pct, cls, signed, fp, q, movesOf, moveNow, stat, load, save, key as store, go, keepLook, md, josa, badges, oldAt, money, venueOf } from './core.js';
 
 const FR = Object.fromEntries(FRAME_GROUPS.flatMap(g => g.items.map(i => [i.key, i.label]))), QUICK = ['1m', '5m', 'day', 'week', 'month'];
 export const TYPES = Object.fromEntries(CHART_TYPES.map(t => [t.key, t.key === 'candle' ? '봉' : t.key === 'hollow' ? '속 빈 봉' : t.key === 'bar' ? '바' : t.key === 'line' ? '선' : t.label]));
@@ -34,14 +34,14 @@ node.innerHTML = '<div class="hd"><div class="id"></div><div class="px"></div><d
 export const chartNode = () => node;
 const H = { id: $('.id', node), px: $('.px', node), ctl: $('.ctl', node), plot: $('.plot', node), tip: $('.tip', node), few: $('.few', node), bar: $('.sbar', node), text: $('.dtext', node), fx: $('.fx', node), over: $('.over', node) };
 setTheme({ ...pal(), font: '12px "Wanted Sans Variable","Wanted Sans","Malgun Gothic",sans-serif' });
-export const E = new ChartEngine($('.cbox', node)); if (REAL) E.fitBars = 150;
+export const E = new ChartEngine($('.cbox', node)); E.fitBars = 150;
 const draws = load(store('draft4-drawings'), {}), pref = load('draft4-pen', { style: DEFAULT_STYLE, magnet: false }), hist = []; E.style = pref.style; E.textWidth = pref.textWidth ?? 2; E.magnet = pref.magnet; E.keep = !!pref.keep; E.hidden = !!pref.hidden;
 let tool = null, rows = [], shown = '', wide = true, exT = 0, busy = false;
 
 /* ───────── 되돌리기: 종목마다 바꾸기 전 모습을 쌓아 둠 ───────── */
 const snapNow = () => ({ sym: S.sym, look: JSON.stringify(S.look), draw: draws[S.sym] ?? [], formulas: S.formulas });
 export const chartNow = () => ({ ...Object.fromEntries(Object.entries(S.look).map(([k, v]) => ['look.' + k, JSON.stringify(v)])), formulas: JSON.stringify(S.formulas), ['draw.' + S.sym]: JSON.stringify(draws[S.sym] ?? []) });
-export const histLen = () => hist.length, forgetHist = () => { hist.length = 0; ctl() };
+export const histLen = () => hist.length;
 export function chartBack(P, from, to) {
   const f = S.look.frame; if (to != null && hist.length === to) hist.length = from; else mark0(); for (const [k, v] of Object.entries(P)) { const x = JSON.parse(v); if (k === 'formulas') S.formulas = x; else if (k.startsWith('draw.')) { draws[k.slice(5)] = x; save(store('draft4-drawings'), draws) } else S.look[k.slice(5)] = x } keepLook(); look(f !== S.look.frame);
 }
@@ -49,19 +49,19 @@ export const mark0 = () => { hist.push(snapNow()); if (hist.length > 60) hist.sh
 export function undo() { const h = hist.pop(); if (!h) return false; if (h.sym !== S.sym) go.sym(h.sym); const f = S.look.frame; S.look = JSON.parse(h.look); S.formulas = h.formulas; draws[h.sym] = h.draw; save(store('draft4-drawings'), draws); keepLook(); look(f !== S.look.frame); return true }
 
 /* ───────── 엔진에 지금 설정을 넣음 ───────── */
-// 고른 시장의 봉. 해외 종목과 ETF는 KRX뿐
-const venueNow = () => hasVenues(S.sym) ? S.venue : 'KRX', venued = b => venueBar(b, venueNow(), tickOf(S.sym, b?.close)), frameNow = () => frameOf(S.look.frame, venueNow());
-function theme() { const c = pal(); setTheme(c); setShift(M.feed.shift?.(S.sym) ?? 0); E.axisScale = inWon(S.sym) ? fx() : 1; E.price = v => v ? fp(S.sym, v) : '0'; E.tick = v => tickOf(S.sym, v) }
+// 고른 시장의 봉. ETF는 KRX뿐
+const venueNow = venueOf, frameNow = () => frameOf(S.look.frame, venueNow());
+function theme() { const c = pal(); setTheme(c); setShift(0); E.price = v => v ? fp(S.sym, v) : '0'; E.tick = v => tickOf(S.sym, v) }
 function extras() { const L = S.look, mine = S.formulas.filter(f => L.mine.includes(f.id)), c = pal(), x = rows.length ? extrasOf(rows, L.more, mine, { a: c.fast, b: c.slow, up: c.up, down: c.down, soft: c.soft }) : { lines: [], panes: [] }; E.setExtras(x.lines, x.panes) }
 export function levels() {
   const c = pal(), L = [], h = S.linked ? A.now.holdings[S.sym] : null; if (h) L.push({ price: h.avg, color: c.soft, label: `내 평균 ${fp(S.sym, h.avg)}, ${h.qty}주, ${pct((q().price / h.avg - 1) * 100)}`, dash: [6, 4], faint: true, edge: true });
-  for (const o of S.linked ? A.now.orders : []) if (o.code === S.sym && (o.state === '대기' || o.state === '예약')) L.push({ price: o.state === '예약' ? o.when.price : o.price, faint: !!o.hold, color: o.side === 'buy' ? c.up : c.down, label: `${o.state === '예약' ? (o.hold ? '멈춘 예약' : '예약') : '대기'} ${o.side === 'buy' ? '매수' : '매도'} ${o.left}주`, dash: [2, 3], at: .5, edge: true });
+  for (const o of S.linked ? A.now.orders : []) if (o.code === S.sym && o.state === '대기') L.push({ price: o.price, color: o.side === 'buy' ? c.up : c.down, label: `대기 ${o.side === 'buy' ? '매수' : '매도'} ${o.left}주`, dash: [2, 3], at: .5, edge: true });
   for (const a of S.linked ? go.alerts?.() ?? [] : []) if (a.sym === S.sym && a.on) L.push({ price: a.price, color: c.muted, label: `알림 ${fp(S.sym, a.price)} ${a.op}`, dash: [1, 4], at: .25 });
   if (S.look.sr) { const D = M.feed.days(S.sym), s = supports(D, S.look.sr, v => snap(S.sym, v)); L.push(...srLevels(s, c.up, c.down)) } E.setLevels(L);
 }
 export function fills() {
   const L = new Map(), f = frameNow(); for (const o of S.linked ? A.now.orders : []) if (o.code === S.sym) for (const x of o.fills) {
-    const day = Date.parse((x.day ?? o.day) + 'T00:00:00Z'), t = isIntraday(f) ? day + (+x.time.slice(0, 2) * 60 + +x.time.slice(3, 5) - (M.feed.shift?.(S.sym) ?? 0)) * 6e4 : day, late = isIntraday(f) && !f.endsWith('+') && x.time > '15:30:59' && !M.feed.shift?.(S.sym), k = slotOf(f, t) + o.side, z = L.get(k) ?? { time: t, side: o.side, qty: 0, sum: 0, day }; if (late) continue; /* 정규장 뒤의 체결은 KRX 분봉에 자리가 없음 */ z.qty += x.qty; z.sum += x.qty * x.price; L.set(k, z);
+    const day = Date.parse((x.day ?? o.day) + 'T00:00:00Z'), t = isIntraday(f) ? day + (+x.time.slice(0, 2) * 60 + +x.time.slice(3, 5)) * 6e4 : day, late = isIntraday(f) && !f.endsWith('+') && x.time > '15:30:59', k = slotOf(f, t) + o.side, z = L.get(k) ?? { time: t, side: o.side, qty: 0, sum: 0, day }; if (late) continue; /* 정규장 뒤의 체결은 KRX 분봉에 자리가 없음 */ z.qty += x.qty; z.sum += x.qty * x.price; L.set(k, z);
   }
   E.setFills([...L.values()].map(z => ({ time: z.time, side: z.side, text: `${md(z.day)} ${z.side === 'buy' ? '매수' : '매도'} ${won(z.qty)}주, ${fp(S.sym, z.sum / z.qty)}` })));
 }
@@ -70,28 +70,28 @@ const NEED = { ichimoku: 52, bb: 20, macd: 34, rsi: 15, stoch: 18, env: 20, adx:
 export const maName = n => `${n}${UNIT[S.look.frame] ?? '봉 평균'}선`;
 export function fewText() {
   const n = rows.length, L = S.look; if (!n || !M.feed.whole(S.sym, L.frame, venueNow())) return ''; const no = [...(L.on.includes('ma') ? L.ma.filter(m => m > n).map(maName) : []), ...[...L.on, ...L.more].filter(k => NEED[k] > n).map(k => INAME[k])]; if (!no.length) return '';
-  const a = n < 260 && L.frame === 'day' ? M.feed.about(S.sym) : null, d = a?.state === 'ok' ? a.data.listed : null; return `${d && Date.now() - d < 400 * 864e5 ? `${md(d)}에 상장해서 ` : ''}봉이 ${n}개예요. ${josa(no.join(', '), '은')} 봉이 더 쌓이면 그려져요.`;
+  return `봉이 ${n}개예요. ${josa(no.join(', '), '은')} 봉이 더 쌓이면 그려져요.`;
 }
 const few = () => { const t = fewText(); if (H.few.textContent !== t) H.few.textContent = t };
 export function marks() {
   const m = moveNow(), [a, b] = S.rg ?? []; E.setMarkers(S.look.moves && !isIntraday(S.look.frame) ? movesOf().map(x => ({ id: x.id, time: x.from, to: x.to, kind: '뉴스', label: pct(x.pct, 1), up: x.pct >= 0 })) : []);
-  const whole = m && m.from === a && m.to === b; E.setSelected(whole && !S.rgOff ? m.id : null); const z = S.rg && stat(a, b); E.setRange(S.rg && !S.rgOff ? { from: a, to: b, label: m && m.title !== '맞는 소식 없음' ? m.title : S.drag ? '여기까지' : '확인된 이유 없음', pct: pct(z.pct, 1), up: z.pct >= 0 } : null);
+  const whole = m && m.from === a && m.to === b; E.setSelected(whole && !S.rgOff ? m.id : null); const z = S.rg && stat(a, b); E.setRange(S.rg && !S.rgOff ? { from: a, to: b, label: S.drag ? '여기까지' : '', pct: pct(z.pct, 1), up: z.pct >= 0 } : null);
 }
 export function look(fresh = false) {
   if (typing && typing.sym !== S.sym) endText(true);
   const L = S.look; theme(); const key = S.sym + '|' + L.frame + '|' + venueNow(), g = M.feed.bars(S.sym, L.frame, venueNow());
   if (g.state !== 'ok') { H.over.hidden = false; H.over.innerHTML = g.state === 'load' ? '<div class="wait"><i></i><i></i><i></i><span>차트를 불러오는 중이에요</span></div>' : `<div class="none">${g.why}${g.state === 'fail' ? '<button data-act="retry">다시 불러오기</button>' : ''}</div>`; if (key !== shown) { rows = []; E.setData([], L.frame); shown = '' } H.few.textContent = ''; ctl(); return }
-  H.over.hidden = true; if (fresh || key !== shown) { rows = g.data.map(venued); shown = key; E.setData(rows, frameNow()); E.unpick(); fillUp() }
+  H.over.hidden = true; if (fresh || key !== shown) { rows = [...g.data]; shown = key; E.setData(rows, frameNow()); E.unpick(); fillUp() }
   E.base = rows.length === 1 && L.frame === 'day' ? q().prev || null : null; E.setType(L.type); const c = pal(); E.setMas(L.ma.map((n, i) => ({ n, color: c.mas[i % c.mas.length] }))); E.setIndicators(L.on.filter(k => INNER.includes(k))); extras(); levels(); fills(); marks(); E.setDrawings(draws[S.sym] ?? []); E.repaint(); head(); ctl(); few();
 }
 /* 시세가 움직일 때마다 끝 봉만 바꿈 */
 export function tick() {
-  if (!shown || shown !== S.sym + '|' + S.look.frame + '|' + venueNow()) return look(); const b = venued(M.feed.last(S.sym, S.look.frame, venueNow())); if (!b) return; const n = rows.length - 1; if (n >= 0 && rows[n].time === b.time) rows[n] = b; else if (n < 0 || b.time > rows[n].time) rows.push(b); else return;
+  if (!shown || shown !== S.sym + '|' + S.look.frame + '|' + venueNow()) return look(); const b = M.feed.last(S.sym, S.look.frame, venueNow()); if (!b) return; const n = rows.length - 1; if (n >= 0 && rows[n].time === b.time) rows[n] = b; else if (n < 0 || b.time > rows[n].time) rows.push(b); else return;
   E.update(b); head(); const t = performance.now(); if (t - exT > 1000) { exT = t; few(); if (S.look.more.length || S.look.mine.length) extras(); if (A.now.holdings[S.sym]) levels() }
 }
 /* 실제 분봉은 한 번에 두 시간씩만 와서, 처음에는 화면이 찰 만큼 이어서 받음 */
-const fillUp = () => { if (REAL && isIntraday(S.look.frame) && rows.length && rows.length < 130) setTimeout(() => E.onEdge(), 60) };
-E.onEdge = async () => { if (busy || !rows.length) return; busy = true; const key = shown, L = await M.feed.older(S.sym, S.look.frame, venueNow()); if (L && key === shown) { const n = rows.length; rows = L.map(venued); E.extend(rows); extras(); marks(); if (rows.length > n) setTimeout(fillUp, 60) } few(); setTimeout(() => busy = false, L ? 0 : 3000) };
+const fillUp = () => { if (isIntraday(S.look.frame) && rows.length && rows.length < 130) setTimeout(() => E.onEdge(), 60) };
+E.onEdge = async () => { if (busy || !rows.length) return; busy = true; const key = shown, L = await M.feed.older(S.sym, S.look.frame, venueNow()); if (L && key === shown) { const n = rows.length; rows = L; E.extend(rows); extras(); marks(); if (rows.length > n) setTimeout(fillUp, 60) } few(); setTimeout(() => busy = false, L ? 0 : 3000) };
 
 /* ───────── 머리글과 도구줄 ───────── */
 /* 머리줄이 넘치면 고가, 저가, 거래량을 먼저 접고, 그래도 넘치면 단추를 아랫줄로 내림. 끝의 단추가 잘리지 않게 */
@@ -101,7 +101,7 @@ function fitHead() {
 }
 function head() {
   const x = M.feed.quote(S.sym, venueNow()), y = sym(S.sym), d = x.price - x.prev, id = `<b>${y.name}</b><small>${S.sym}${wide ? ' ' + y.board : ''}</small>${badges(y).map(b => `<em title="${b[1]}">${b[0]}</em>`).join('')}`; if (H.id.innerHTML !== id) H.id.innerHTML = id;
-  const us = isUSD(S.sym) && !inWon(S.sym); H.px.innerHTML = `<b>${fp(S.sym, x.price)}${us ? '' : '<small>원</small>'}</b><span class="${cls(d)}">${us ? mark(d) + Math.abs(d).toFixed(2) : signed(inWon(S.sym) ? d * fx() : d)} (${pct(x.prev ? (x.price / x.prev - 1) * 100 : 0)})</span>${oldAt() ? `<span class="oldv">${oldAt()} 가격</span>` : ''}${isUSD(S.sym) ? `<span class="seg cur" role="group" aria-label="돈 단위" style="--n:2;--i:${S.won ? 1 : 0}"><i></i><button data-act="cur" data-v="달러" aria-pressed="${!S.won}">달러</button><button data-act="cur" data-v="원" aria-pressed="${S.won}">원</button></span>` : ''}${wide ? `<span class="sub ex">고가 <b>${fp(S.sym, x.high)}</b> 저가 <b>${fp(S.sym, x.low)}</b> 거래량 <b>${won(venueVolume(x.volume, venueNow(), M.feed.days(S.sym).at(-1).time) / 1e4)}만</b></span>` : ''}`; fitHead();
+  H.px.innerHTML = `<b>${fp(S.sym, x.price)}<small>원</small></b><span class="${cls(d)}">${signed(d)} (${pct(x.prev ? (x.price / x.prev - 1) * 100 : 0)})</span>${oldAt() ? `<span class="oldv">${oldAt()} 가격</span>` : ''}${wide ? `<span class="sub ex">고가 <b>${fp(S.sym, x.high)}</b> 저가 <b>${fp(S.sym, x.low)}</b> 거래량 <b>${won(x.volume / 1e4)}만</b></span>` : ''}`; fitHead();
 }
 const chk = (k, n, on, note = '', tail = '') => `<label><input type="checkbox" data-c="ind" data-v="${k}" ${on ? 'checked' : ''}>${n}${note ? `<small>${note}</small>` : ''}${tail}</label>`;
 let open = '';

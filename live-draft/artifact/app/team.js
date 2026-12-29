@@ -1,12 +1,11 @@
 // 팀 백엔드(jungle4team/backend, #45)의 로그인, 계좌, 주문. 규격은 백엔드의 docs/krx-live-frontend.md, accounts.md, trading-status.md.
-// 돌려주는 모양은 server/account.mjs와 같게 맞춰서 bank.js가 어느 쪽이든 똑같이 씀.
 // 보낸 주문은 다시 보내지 않음. 결과를 모르면 같은 주문의 상태만 다시 읽음
 const OFF = '백엔드가 답하지 않아요.';
 let csrf = '', acc = 0;
 /* { ok, data } 또는 { ok: false, status, code, why } */
-export async function api(path, body, post = body !== undefined) {
+export async function api(path, body, post = body !== undefined, method = post ? 'POST' : 'GET') {
   try {
-    const r = await fetch(path, { method: post ? 'POST' : 'GET', headers: post ? { 'X-CSRF-TOKEN': csrf, ...(body !== undefined && { 'Content-Type': 'application/json' }) } : undefined, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(20000) });
+    const r = await fetch(path, { method, headers: post ? { 'X-CSRF-TOKEN': csrf, ...(body !== undefined && { 'Content-Type': 'application/json' }) } : undefined, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(20000) });
     if (r.status === 204) return { ok: true }; const v = await r.json().catch(() => null);
     return r.ok ? { ok: true, data: v?.data } : { ok: false, status: r.status, code: v?.code ?? '', reason: v?.reason, why: r.status >= 500 ? OFF : r.status === 401 ? '백엔드 로그인이 끝났어요. 마이페이지에서 다시 로그인해 주세요.' : v?.message ?? '백엔드가 요청을 받지 않았어요.' };
   } catch { return { ok: false, status: 0, code: 'NETWORK', why: OFF } }
@@ -17,18 +16,29 @@ const WHY = { LIVE_DISABLED: '백엔드에 실전 주문이 꺼져 있어요. �
 export async function status() {
   const no = (step, why) => ({ team: true, ready: false, order: false, step, why }), me = await api('/api/auth/me');
   if (!me.ok) return me.status === 401 ? no('login', '마이페이지에서 백엔드에 로그인하면 내 계좌를 쓸 수 있어요.') : no('off', me.status === 404 ? '백엔드에 Google 로그인이 꺼져 있어요.' : me.why);
-  csrf = me.data.csrfToken; const who = { userId: me.data.userId, nick: me.data.profile?.nickname ?? '' }; if (!me.data.registered) return { ...no('signup', '백엔드 가입을 마쳐 주세요.'), ...who };
+  csrf = me.data.csrfToken; const who = { userId: me.data.userId, nick: me.data.profile?.nickname ?? '', style: me.data.profile?.style ?? '', interests: me.data.profile?.interests ?? [] }; if (!me.data.registered) return { ...no('signup', '백엔드 가입을 마쳐 주세요.'), ...who };
   const L = await api('/api/accounts'); if (!L.ok) return { ...no('off', L.why), ...who }; if (!L.data?.length) return { ...no('link', '마이페이지에서 한국투자증권 계좌를 연결해 주세요.'), ...who };
-  const s = await api('/api/trading/status'), t = s.data; acc = t?.accountId ?? L.data[0].accountId;
-  const order = s.ok && t.mode === 'LIVE' && t.reason === 'READY' && t.accountConnected && t.orderEnabled && !t.orderLocked && t.accountId > 0;
-  return { ...who, team: true, ready: true, order, step: '', account: '한투 실전계좌', why: order ? '' : s.ok ? WHY[t.reason] ?? '지금은 백엔드에서 주문할 수 없어요.' : s.why };
+  const t = await trading(); acc = t.accountId ?? L.data[0].accountId; return { ...who, team: true, ready: true, step: '', ...t.now };
 }
+/* 주문할 수 있는지와 개인 체결통보가 이어져 있는지. feed는 시세 연결과 다른 것이고, 끊겨 있어도 주문을 막지 않음. 백엔드는 이 물음에 한투를 부르지 않음 */
+async function trading() {
+  const s = await api('/api/trading/status'), t = s.data, order = s.ok && t.mode === 'LIVE' && t.reason === 'READY' && t.accountConnected && t.orderEnabled && !t.orderLocked && t.accountId > 0;
+  return { accountId: t?.accountId, now: { order, feed: s.ok ? t.executionFeedConnected === true : null, why: order ? '' : s.ok ? WHY[t.reason] ?? '지금은 백엔드에서 주문할 수 없어요.' : s.why } };
+}
+/* 다시 확인. 계좌가 바뀌었으면 화면을 새로 열어야 함 */
+export async function recheck() { const t = await trading(); return { ...t.now, moved: t.accountId > 0 && t.accountId !== acc } }
 export const login = () => { location.href = '/oauth2/authorization/google' };
 export const logout = () => api('/api/auth/logout', undefined, true);
 /* 약관과 프로필은 가입 화면에서 사람이 고른 그대로 보냄 */
 export const signup = p => api('/api/auth/signup', { termsVersion: 'local-v1', agreed: Object.fromEntries(['svc', 'risk', 'views', 'acts', 'asks'].map(k => [k, !!p.terms[k]])), nickname: p.nick, style: p.style, interests: p.interests });
 /* 계좌 연결. 적은 값은 백엔드에만 보내고 이 브라우저에 남기지 않음 */
 export const link = v => api('/api/accounts', { environment: 'REAL', ...v });
+
+/* ───────── 관심종목. 백엔드에 회원마다 저장됨. 계좌를 연결하지 않아도 쓸 수 있음 ───────── */
+const toCodes = r => r.ok ? { ok: true, codes: r.data.filter(x => x.active).map(x => x.symbol) } : { ok: false, why: r.status === 403 ? '백엔드 가입을 마치면 관심종목을 쓸 수 있어요.' : r.why };
+export const watchlist = async () => toCodes(await api('/api/watchlists'));
+/* 넣거나 뺀 뒤에는 백엔드의 목록을 다시 읽음. id는 종목 마스터의 id */
+export async function setWatch(id, on) { const r = await api(`/api/watchlists/${id}`, undefined, true, on ? 'PUT' : 'DELETE'); return r.ok ? watchlist() : { ok: false, why: r.status === 404 ? '백엔드의 종목 목록에 없는 종목이에요.' : r.why } }
 
 /* ───────── 잔고와 오늘 주문 ───────── */
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }, save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* 저장하지 못해도 이번에는 씀 */ } };
@@ -71,6 +81,9 @@ export async function reference({ code, side, qty, venue }) {
   if (d.reason !== 'READY') return { ok: false, reason: d.reason, venue: d.venue, why: REF[d.reason] ?? REF.QUOTE_UNAVAILABLE };
   return Date.parse(d.expiresAt) > Date.now() && d.limitPriceKrw > 1 ? { ok: true, venue: d.venue, price: d.limitPriceKrw } : { ok: false, reason: 'QUOTE_UNAVAILABLE', venue: d.venue, why: REF.QUOTE_UNAVAILABLE };
 }
+
+/* 만들어 둔 주문서를 버림. 거래소를 바꾸면 부름. 다음 주문서는 새 clientOrderId로 만듦 */
+export const dropSlips = () => { slips.clear(); caps.clear() };
 
 /* ───────── 주문: 초안을 만들어 확인하고(check), 사람이 누르면 그 초안을 그대로 보냄(send) ───────── */
 const base = () => `/api/accounts/${acc}/live-orders`, slips = new Map();
@@ -119,12 +132,19 @@ export async function cancel(no) {
 export const stuck = o => o.venue === 'NXT' ? 'NXT 주문은 한국투자증권 앱에서 취소해 주세요.' : !o.mine ? '이 화면에서 넣은 주문이 아니라서 한국투자증권 앱에서 취소해 주세요.' : '지금은 취소할 수 없어요. 주문 상태를 확인하고 있어요.';
 /* 주문 하나의 정산. 누를 때만 물음 (한 번에 한투를 두세 번 부름) */
 export async function settlement(id) { const r = await api(`${base()}/${id}/settlement`); if (!r.ok) return { state: 'fail', why: r.status === 404 ? '이 주문의 정산 내역을 찾지 못했어요.' : r.why }; return r.data?.orderId === id ? { state: 'ok', data: r.data } : { state: 'fail', why: '백엔드가 다른 주문의 정산을 돌려줘서 쓰지 않았어요.' } }
-/* 체결과 거부 알림. 이미 받은 것 다음부터 받고, 번호로 중복을 거름. 체결가는 백엔드가 확인한 누적 평균만 씀 */
-export async function onNotice(fn) {
-  if (!acc) return; const L = await api(`/api/accounts/${acc}/live-notifications`); let last = L.ok ? Math.max(0, ...L.data.map(x => x.id)) : 0;
-  const es = new EventSource(`/api/accounts/${acc}/live-notifications/stream?after=${last}`); addEventListener('pagehide', () => es.close());
-  es.addEventListener('live-notification', e => {
-    const n = JSON.parse(e.data); if (n.id <= last) return; last = n.id; forget();
-    fn({ kind: n.kind, code: n.symbol, venue: n.venue, side: { BUY: 'buy', SELL: 'sell' }[n.side] ?? null, qty: n.cumulative, left: n.remainingQuantity ?? null, avg: n.averageFillPriceKrw ?? null });
-  });
+/* 체결과 거부 알림. 처음에는 백엔드에 남은 최근 100건을 주고(fresh 거짓), 그 뒤로는 새로 생긴 것만 줌. 번호로 중복을 거름.
+   체결가는 백엔드가 확인한 누적 평균만 씀. 잠깐 끊기면 브라우저가 마지막 번호부터 다시 잇고, 아주 끊기면 목록을 다시 읽어 빠진 것을 채움 */
+const toNotice = n => ({ id: n.id, at: Date.parse(n.createdAt), read: !!n.readAt, kind: n.kind, code: n.symbol, venue: n.venue, side: { BUY: 'buy', SELL: 'sell' }[n.side] ?? null, qty: n.cumulative, left: n.remainingQuantity ?? null, avg: n.averageFillPriceKrw ?? null });
+export async function onNotices(fn) {
+  if (!acc) return; const path = `/api/accounts/${acc}/live-notifications`; let last = null, es = null;
+  async function open() {
+    const L = await api(path); if (!L.ok) { if (L.status !== 401 && L.status !== 403) setTimeout(open, 10000); return }
+    const fresh = last != null, all = L.data.map(toNotice), add = all.filter(n => !fresh || n.id > last); last = Math.max(last ?? 0, ...all.map(n => n.id)); if (add.length) fn(add, fresh); if (fresh && add.length) forget();
+    es = new EventSource(`${path}/stream?after=${last}`);
+    es.addEventListener('live-notification', e => { const n = toNotice(JSON.parse(e.data)); if (n.id <= last) return; last = n.id; forget(); fn([n], true) });
+    es.onerror = () => { if (es.readyState === 2) setTimeout(open, 5000) };
+  }
+  addEventListener('pagehide', () => es?.close()); await open();
 }
+/* 알림을 읽었다고 백엔드에 적음. 못 적었으면 다음에 알림함을 열 때 다시 읽지 않은 것으로 보임 */
+export async function readNotices(ids) { for (const id of ids) if (!(await api(`/api/accounts/${acc}/live-notifications/${id}/read`, undefined, true)).ok) return }

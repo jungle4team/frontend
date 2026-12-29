@@ -1,9 +1,9 @@
 // 내 탭에 여러 개 놓는 블록: 종목을 따로 고르는 블록, 보기 전용 차트, 글·구분선·탭 나누기.
 // 자리는 [id, 왼쪽, 위, 너비, 높이, 덧붙임?]. id는 '블록' 또는 '블록~2'. 덧붙임: s 종목, tf 봉, v 안쪽 화면, p·g 담긴 영역과 그 안의 탭
-import { S, M, cv, NAME, go, esc, won, pct, cls, signed, fp, q, firstRange } from './core.js';
+import { S, M, cv, NAME, go, esc, pct, cls, signed, fp, firstRange, picks, venueOf } from './core.js';
 import { VIEW } from './blocks.js';
-import { SYMS, sym, tickOf } from '../src/market/index.js';
-import { hasVenues, venueBar, frameOf } from '../src/market/venue.js';
+import { sym, tickOf } from '../src/market/index.js';
+import { frameOf } from '../src/market/venue.js';
 import { ChartEngine } from '../src/chart/ChartEngine.js';
 import { family, loadFont } from './fonts.js';
 
@@ -18,14 +18,16 @@ export const pins = () => S.tab === 'my' ? [...new Set(S.my.map(i => i[5]?.s).fi
 
 /* 블록을 그리는 동안만 그 블록이 고른 종목과 안쪽 화면을 보는 것처럼 바꿔 둠 */
 function asInst(id, f) {
-  const o = opt(id), t = typ(id), was = { sym: S.sym, rg: S.rg, ev: S.ev, rgOff: S.rgOff, drag: S.drag, flow: S.flow, info: S.info };
+  const o = opt(id), t = typ(id), was = { sym: S.sym, rg: S.rg, ev: S.ev, rgOff: S.rgOff, drag: S.drag, flow: S.flow };
   if (o.s && o.s !== S.sym) { S.sym = o.s; S.drag = false; firstRange() }
-  if (o.v && (t === 'flow' || t === 'info')) S[t] = o.v;
+  if (o.v && t === 'flow') S.flow = o.v;
   try { return f() } finally { Object.assign(S, was) }
 }
+/* 고를 수 있는 종목: 관심, 보유, 최근 본 종목. 다른 종목은 검색해서 한 번 열면 여기에 나옴 */
+export const symOptions = cur => [...new Map([...(cur ? [sym(cur)] : []), ...picks()].map(s => [s.code, s])).values()];
 const stockPick = id => {
   const o = opt(id);
-  return `<select class="my-sym" data-ms="${id}" aria-label="${NAME[typ(id)]} 종목" title="이 블록이 볼 종목"><option value="" ${o.s ? '' : 'selected'}>연동 · ${esc(sym(S.sym).name)}</option>${SYMS.map(s => `<option value="${s.code}" ${o.s === s.code ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>`;
+  return `<select class="my-sym" data-ms="${id}" aria-label="${NAME[typ(id)]} 종목" title="이 블록이 볼 종목"><option value="" ${o.s ? '' : 'selected'}>연동 · ${esc(sym(S.sym).name)}</option>${symOptions(o.s).map(s => `<option value="${s.code}" ${o.s === s.code ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>`;
 };
 const pressed = v => `aria-selected="${v}" aria-pressed="${v}"`;
 const own = c => c?.[0] === '#' ? c : ''; // 직접 고른 색. 나머지는 이름으로 적혀 있고 화면 색에 맞춰 index.html이 칠함
@@ -64,19 +66,19 @@ export function syncCharts(changed) {
   if (S.tab !== 'my') return;
   for (const [id, c] of XC) {
     if (!item(id) || !c.n.clientHeight) continue;
-    const o = opt(id), code = o.s || S.sym, tf = o.tf || 'day', venue = hasVenues(code) ? S.venue : 'KRX', x = M.feed.quote(code, venue), d = x.price - x.prev;
+    const o = opt(id), code = o.s || S.sym, tf = o.tf || 'day', venue = venueOf(code), x = M.feed.quote(code, venue), d = x.price - x.prev;
     put(c, 'head', c.n.children[0], `<b>차트</b>${stockPick(id)}<span class="mc-tf" role="group" aria-label="봉">${TF.map(([v, n]) => `<button data-mtf="${v}" aria-pressed="${v === tf}">${n}</button>`).join('')}</span>`);
     const pick = c.n.querySelector('[data-ms]'); if (pick && pick.value !== (o.s ?? '')) pick.value = o.s ?? '';
     put(c, 'px', c.n.children[1], `<b>${fp(code, x.price)}<small>원</small></b><span class="${cls(d)}">${signed(d)} (${pct(x.prev ? (x.price / x.prev - 1) * 100 : 0)})</span><span class="sub">${esc(sym(code).name)}${venue === 'KRX' ? '' : ' · ' + venue}</span>`);
     const key = [code, tf, venue, S.look.type, S.look.ma, S.dark].join('|');
     if (c.key !== key) {
-      const g = M.feed.bars(code, tf, venue); if (g.state !== 'ok') continue; // 아직 받는 중이면 다음에
+      const g = M.feed.bars(code, tf, venue); c.why = g.state === 'none' || g.state === 'fail' ? g.why : ''; if (g.state !== 'ok') { put(c, 'px', c.n.children[1], `<span class="sub">${c.why || '차트를 불러오는 중이에요'}</span>`); continue } // 아직 받는 중이면 다음에
       c.E ??= new ChartEngine(c.n.children[2]);
       c.E.price = v => v ? fp(code, v) : '0'; c.E.tick = v => tickOf(code, v);
-      c.E.setData(g.data.map(b => venueBar(b, venue, tickOf(code, b.close))), frameOf(tf, venue));
+      c.E.setData([...g.data], frameOf(tf, venue));
       c.E.setType(S.look.type); c.E.setMas(S.look.ma.slice(0, 3).map((n, k) => ({ n, color: ['#c99a2e', '#4a4f57', '#8b5cf6'][k] }))); c.E.setIndicators(['vol']); c.E.repaint();
       c.key = key;
-    } else if (changed?.has(code)) { const last = M.feed.last(code, tf, venue); if (last) c.E.update(venueBar(last, venue, tickOf(code, last.close))) }
+    } else if (changed?.has(code)) { const last = M.feed.last(code, tf, venue); if (last) c.E.update(last) }
   }
 }
 

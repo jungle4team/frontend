@@ -107,34 +107,6 @@ export function niceTicks(min, max, count) {
 // export interface RangeMark { from: number; to: number; label?: string; pct?: string; up?: boolean; }
 // export interface Cross { back: number; key: Pane['key'] | null; v: number; } // 끝에서 몇 번째 봉, 어느 창, 그 창의 값(가격)
 
-// 여러 차트의 확대·이동·십자선을 묶음 (차트 탭과 비교 탭들).
-// 봉 주기가 같고 양쪽 다 연동을 켠 차트끼리만 같이 움직임. 비교 탭마다 켜고 끌 수 있음
-// export interface Link { frame: Frame; cross: boolean; move: boolean; }
-export class ChartSync {
-  all = new Map();
-  join(e, mine) {
-    if (mine.move) {
-      for (const [o, l] of this.all) {
-        const v = l.move && l.frame === mine.frame ? o.currentView() : null;
-        if (!v) continue;
-        e.applyView(v); // 먼저 있던 차트의 위치를 따라감
-        break;
-      }
-    }
-    this.all.set(e, mine);
-    e.onView = (v, cross) =>
-      this.all.forEach((l, o) => {
-        if (o === e || l.frame !== mine.frame) return;
-        if (l.move && mine.move) o.applyView(v);
-        o.applyCross(l.cross && mine.cross ? cross : null);
-      });
-    return () => {
-      this.all.delete(e);
-      e.onView = undefined;
-      e.applyCross(null);
-    };
-  }
-}
 
 export class ChartEngine {
   el;

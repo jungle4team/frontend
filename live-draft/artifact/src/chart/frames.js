@@ -5,7 +5,7 @@
 export const FRAME_GROUPS = [
   { title: '분', items: [{ key: '1m', label: '1분' }, { key: '3m', label: '3분' }, { key: '5m', label: '5분' }, { key: '10m', label: '10분' }, { key: '15m', label: '15분' }, { key: '30m', label: '30분' }] },
   { title: '시간', items: [{ key: '1h', label: '1시간' }, { key: '2h', label: '2시간' }, { key: '4h', label: '4시간' }] },
-  { title: '일·주·월·년', items: [{ key: 'day', label: '일' }, { key: 'week', label: '주' }, { key: 'month', label: '월' }, { key: 'year', label: '년' }] },
+  { title: '일·주·월', items: [{ key: 'day', label: '일' }, { key: 'week', label: '주' }, { key: 'month', label: '월' }] },
 ];
 
 const MIN = 60_000;

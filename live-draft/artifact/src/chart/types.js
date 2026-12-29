@@ -22,20 +22,7 @@ export const CHART_TYPES = [
   { key: 'line', label: '라인' },
 ];
 
-export const OVERLAYS = [
-  { key: 'ma', label: '이평선' },
-  { key: 'bb', label: '볼린저밴드' },
-  { key: 'ichimoku', label: '일목균형표' },
-  { key: 'vp', label: '매물대' },
-];
 
-export const PANES = [
-  { key: 'vol', label: '거래량' },
-  { key: 'macd', label: 'MACD' },
-  { key: 'rsi', label: 'RSI' },
-  { key: 'stoch', label: '스토캐스틱' },
-  { key: 'obv', label: 'OBV' },
-];
 // 엔진 밖에서 계산해 얹는 지표 (수식지표 등). 값은 봉과 같은 순서
 // export interface ExtraLine { name: string; data: (number | null)[]; color: string; dash?: number[]; dots?: boolean; hist?: boolean; }
 // export interface ExtraPane { id: string; title: string; lines: ExtraLine[]; min?: number; max?: number; levels?: number[]; }

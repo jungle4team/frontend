@@ -3,7 +3,6 @@ const P = Object.assign(document.createElement('div'), { className: 'my-pop', po
 document.body.append(P);
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
 let key = null, done = null;
-export const popKey = () => key;
 export function closePop() {
   if (!key) return;
   const f = done; key = done = null; if (P.matches(':popover-open')) P.hidePopover(); P.replaceChildren(); f?.();
@@ -18,7 +17,6 @@ export function openPop(name, anchor, html, onClose) {
   if (!calm.matches) P.animate([{ opacity: 0, transform: `translateY(${up ? '' : '-'}.3rem) scale(.97)` }, { opacity: 1, transform: 'none' }], { duration: 150, easing: 'cubic-bezier(.23,1,.32,1)' });
   return P;
 }
-export const popEl = P;
 /* 판 밖을 누르거나 Esc를 누르면 닫음. 판을 연 단추는 단추 쪽에서 다시 눌러 닫음 */
 addEventListener('pointerdown', e => { if (key && !P.contains(e.target) && !e.target.closest?.(`[data-pop="${key}"]`)) closePop() }, true);
 addEventListener('keydown', e => { if (!key) return; if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closePop() } else if (P.contains(e.target)) e.stopPropagation() }, true);

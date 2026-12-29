@@ -1,14 +1,14 @@
 // 블록의 자리, 움직임, 다시 그리기. 자리는 가로 48칸, 세로 24칸에 [왼쪽, 위, 너비, 높이]로 적음
-import { S, M, ALL, STOCK, HANDS, NAME, SHORT, $, $$, cv, root, load, save, go, keepLook } from './core.js';
+import { S, M, ALL, STOCK, HANDS, NAME, SHORT, $, cv, root, load, save, go, keepLook } from './core.js';
 import { typ, DECO, render, pins, extraChart, syncCharts } from './multi.js';
-import { VIEW } from './blocks.js';
+import './blocks.js';
 import { chartNode, chartSized } from './chart.js';
 
 export const GX = 48, GY = 24;
 export const MIN = { chart: [14, 9], why: [7, 4], flow: [7, 5], info: [7, 5], cmp: [6, 4], book: [6, 7], trades: [5, 4], watch: [6, 5], order: [7, 12], acct: [8, 1],
-  brIdx: [12, 4], brFlow: [10, 8], brSum: [9, 6], brIssue: [10, 8], brNews: [12, 8], brCal: [9, 7], acSum: [14, 4], acHold: [14, 6], acRsv: [9, 8], acOrd: [12, 7], anSum: [12, 4], anCurve: [9, 7], anFirst: [9, 5], anMix: [10, 8], txt: [3, 1], line: [1, 1], tabs: [12, 5] };
+  acSum: [14, 4], acHold: [14, 6], acOrd: [12, 7], txt: [3, 1], line: [1, 1], tabs: [12, 5] };
 const own = k => !STOCK.includes(k); // 다른 화면의 칸
-const TALL = new Set(['watch', 'info', 'brIssue', 'brNews', 'brCal', 'acHold', 'acOrd']); // 좁은 화면에서 높이를 정해 두고 안에서 넘겨 보는 블록
+const TALL = new Set(['watch', 'info', 'acHold', 'acOrd']); // 좁은 화면에서 높이를 정해 두고 안에서 넘겨 보는 블록
 const MY0 = [['chart', 10, 0, 26, 14], ['watch', 0, 0, 10, 12], ['flow', 0, 12, 10, 12], ['why', 36, 0, 12, 8], ['order', 36, 8, 12, 16], ['info', 10, 14, 14, 10], ['book', 24, 14, 12, 10]];
 let W = 0, H = 0, cw = 0, ch = 0, GAP = 7, REM = 16;
 export const stack = () => innerWidth <= 1180;
@@ -214,6 +214,9 @@ export const valid = L => Array.isArray(L) && L.every(i => Array.isArray(i) && M
 /* 구분선은 길이만 바꿈. 두께 쪽은 늘 한 칸 */
 export function thin(L) { for (const i of L) if (typ(i[0]) === 'line') i[i[5]?.d === 'v' ? 3 : 4] = 1; return L }
 let D = load(KEY, null);
+/* 이제 없는 블록(지수, 뉴스, 계좌 분석처럼 백엔드에 자료가 없는 것)은 저장해 둔 탭에서 빼고, 나머지 자리는 그대로 둠 */
+export const usable = L => Array.isArray(L) ? L.filter(i => Array.isArray(i) && MIN[typ(String(i[0]))]) : L;
+if (Array.isArray(D?.list)) for (const t of D.list) t.my = usable(t.my);
 if (!Array.isArray(D?.list) || !D.list.every(t => t.name && valid(t.my))) { const old = load('draft4-my', null); D = { cur: 1, next: 2, list: [{ id: 1, name: '기본', my: valid(old) ? old : structuredClone(MY0) }] } } // 탭이 하나였을 때 저장한 배치는 '기본' 탭으로 옮김
 const tab = () => D.list.find(t => t.id === D.cur) ?? D.list[0];
 for (const t of D.list) thin(t.my);
@@ -242,7 +245,7 @@ export function myRemove(id) { const i = D.list.findIndex(t => t.id === id); if 
 export function myRestore({ t, i }) { stash(); D.list.splice(i, 0, t); open(t.id) }
 /* 블록 이름만 받아 탭을 채움. 가로로 긴 줄은 위에, 차트는 왼쪽에 크게, 나머지는 열에 나눠 담고 남는 높이는 최소 높이에 맞춰 나눔.
    자리가 모자라면 뒤의 것부터 빠짐 */
-const STRIP = { acct: 2, brIdx: 4, acSum: 4, anSum: 5 };
+const STRIP = { acct: 2, acSum: 4 };
 export function lay(keys) {
   const out = [], K = [...new Set(keys)]; let top = 0;
   for (const k of K.filter(k => STRIP[k])) { if (top + STRIP[k] > 12) continue; out.push([k, 0, top, GX, STRIP[k]]); top += STRIP[k] }
@@ -264,13 +267,10 @@ const at = L => () => L.map(i => [...i]);
 export const PRESETS = {
   blank: { label: '빈 탭', name: '새 탭', my: at([]) },
   crash: { label: '급락 점검', name: '급락 점검', my: at([['watch', 0, 0, 9, 24], ['chart', 9, 0, 27, 24], ['why', 36, 0, 12, 10], ['flow', 36, 10, 12, 14]]) },
-  open: { label: '장 시작 전', name: '장 시작 전', my: at([['brIdx', 0, 0, 48, 4], ['brSum', 0, 4, 16, 9], ['brFlow', 0, 13, 16, 11], ['brNews', 16, 4, 20, 20], ['brCal', 36, 4, 12, 20]]) },
-  mix: { label: '한눈에 보기', name: '한눈에 보기', my: at([['brIdx', 0, 0, 48, 4], ['watch', 0, 4, 9, 20], ['chart', 9, 4, 27, 12], ['order', 36, 4, 12, 20], ['acHold', 9, 16, 17, 8], ['brIssue', 26, 16, 10, 8]]) },
+  mix: { label: '한눈에 보기', name: '한눈에 보기', my: at([['watch', 0, 0, 9, 24], ['chart', 9, 0, 27, 16], ['order', 36, 0, 12, 24], ['acHold', 9, 16, 27, 8]]) },
   trade: { label: '매매 집중', name: '매매 집중', my: at([['chart', 0, 0, 28, 16], ['book', 28, 0, 10, 16], ['order', 38, 0, 10, 24], ['flow', 0, 16, 14, 8], ['trades', 14, 16, 10, 8], ['info', 24, 16, 14, 8]]) },
   stock: { label: '종목 상세 그대로', name: '종목 상세', my: ai => planStock(!ai) },
-  brief: { label: '브리핑 그대로', name: '브리핑', my: at([['brIdx', 0, 0, 48, 4], ['brFlow', 0, 4, 16, 10], ['brSum', 0, 14, 16, 10], ['brIssue', 16, 4, 16, 20], ['brNews', 32, 4, 16, 12], ['brCal', 32, 16, 16, 8]]) },
-  account: { label: '내 계좌 그대로', name: '내 계좌', my: at([['acSum', 0, 0, 48, 4], ['acHold', 0, 4, 48, 10], ['acRsv', 0, 14, 18, 10], ['acOrd', 18, 14, 30, 10]]) },
-  analysis: { label: '계좌 분석 그대로', name: '계좌 분석', my: at([['anSum', 0, 0, 48, 5], ['anCurve', 0, 5, 30, 11], ['anFirst', 30, 5, 18, 11], ['anMix', 0, 16, 48, 8]]) },
+  account: { label: '내 계좌 그대로', name: '내 계좌', my: at([['acSum', 0, 0, 48, 4], ['acHold', 0, 4, 48, 10], ['acOrd', 0, 14, 48, 10]]) },
 };
 export function presetBlocks(id, ai) { const L = PRESETS[id].my(ai); if (!ai || !L.some(i => HANDS.has(i[0]))) return L; return lay(L.map(i => i[0]).filter(k => !HANDS.has(k))) }
 /* AI 되돌리기에 쓰는 모든 탭의 배치. 주문 단추가 있는 블록은 빼고 적음 */

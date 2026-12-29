@@ -49,8 +49,6 @@ export function isOpenDay(day, region = 'KR') {
 }
 const hours = (day, region) => { const d = new Date(day); return ODD[`${region}${d.getUTCFullYear()}-${d.getUTCMonth() + 1}-${d.getUTCDate()}`] ?? HOURS[region]; };
 
-// 오늘. 쉬는 날이면 가장 가까운 지난 거래일
-export const lastOpenDay = () => { let { day } = local('KR', Date.now()); while (!isOpenDay(day)) day -= DAY; return day; };
 
 // export type Phase = '쉬는 날' | '장 시작 전' | '장중' | '장 마감';
 export function phaseOf(region, now = Date.now()) {
