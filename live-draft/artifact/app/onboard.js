@@ -56,7 +56,7 @@ function fit() {
   app.style.cssText = `width:${w}px;height:${Math.ceil(f.clientHeight / k)}px;transform:scale(${k})`;
 }
 function mount() {
-  const f = $('.g-screen', gate); f.append(app); fit(); sizer = new ResizeObserver(fit); sizer.observe(f); halt = false; $('[data-g=halt]', gate).hidden = still();
+  const f = $('.g-screen', gate); if (!f) return; /* 팀 백엔드에서는 예시 화면을 두지 않음 */ f.append(app); fit(); sizer = new ResizeObserver(fit); sizer.observe(f); halt = false; $('[data-g=halt]', gate).hidden = still();
   import('./show.js').then(m => {
     if (app.parentElement !== f) return; show = m; f.classList.add('on');
     m.start(f, i => f.parentElement.querySelectorAll('.g-pick button').forEach((b, k) => b.setAttribute('aria-pressed', k === i)));
@@ -78,7 +78,7 @@ function open(step) {
   gate.setAttribute('aria-label', step === 'land' ? '로그인' : '가입');
   gate.innerHTML = step === 'land' ? land() : step === 'terms' ? terms() : profile();
   gate.scrollTop = 0;
-  if (step === 'land') { mount(); $('.g-google', gate).focus({ preventScroll: true }); if (real()) load().catch(() => { }) } // 누를 때 창이 막히지 않게 미리 받음
+  if (step === 'land') { mount(); $('.g-google', gate).focus({ preventScroll: true }); if (real() && !TEAM) load().catch(() => { }) } // 누를 때 창이 막히지 않게 미리 받음
   else { const f = $(step === 'terms' ? 'input' : '[name=nick]', gate); f.focus({ preventScroll: true }); if (step === 'profile') f.setSelectionRange(f.value.length, f.value.length) } // 이어서 적을 때 커서는 끝에
   if (step !== 'land') { check(); keep() }
 }

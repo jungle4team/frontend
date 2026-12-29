@@ -12,7 +12,7 @@ import { syncBriefing, openBriefing } from './briefing.js';
 import { syncHome } from './home.js';
 import { SYMS, known, setMaster, useMaster } from '../src/market/index.js';
 import { venues } from '../src/market/venue.js';
-import { BANK, LINK, LOCAL, TEAM, useFeed } from './real.js';
+import { BANK, LINK, LOCAL, TEAM, FILL, useFeed } from './real.js';
 import { logout } from './team.js';
 import { first } from './bank.js';
 import { forgetMemo } from './blocks.js';
@@ -269,10 +269,10 @@ go.bank = a => settle(a, TEAM);
 /* 실제 시세를 쓸 때는 첫 화면에 필요한 것을 받은 다음에 그림. 예시 값이 잠깐 보였다가 바뀌지 않게 */
 async function connect() {
   if (TEAM && BANK.step === 'off') throw Error(BANK.why);
-  const T = TEAM && await import('../src/market/team.js'); if (T) useMaster(await T.master()); else setMaster(await fetch('/local/market/symbols').then(r => { if (!r.ok) throw Error('종목 목록을 받지 못했어요.'); return r.json() })); venues.real = true;
+  const T = TEAM && await import('../src/market/team.js'); if (T) { const [rows, kis] = await Promise.all([T.master(), FILL ? fetch('/local/market/symbols').then(r => r.json()).catch(() => null) : null]); useMaster(rows, new Map((kis?.list ?? []).map(x => [x[0], [x[4], x[5]]]))) } else setMaster(await fetch('/local/market/symbols').then(r => { if (!r.ok) throw Error('종목 목록을 받지 못했어요.'); return r.json() })); venues.real = true;
   const real = c => known(c) && !sym(c).demo; S.list = { KR: S.list.KR.filter(real), US: S.list.US.filter(real) }; S.recent = S.recent.filter(real); if (!real(S.sym)) S.sym = S.list.KR[0] ?? '005930';
   const { KisFeed, source } = await import('../src/market/kis.js'), late = new Promise((_, no) => setTimeout(() => no(Error(TEAM ? '백엔드의 답이 늦어지고 있어요.' : '한국투자증권의 답이 늦어지고 있어요.')), 20000));
-  M.feed = await Promise.race([KisFeed.start(S.sym, [...new Set([...S.list.KR, ...S.list.US])], T && (f => { f.team = new T.TeamLink(f); source.ask = T.sourceOf(f.team); f.look(S.sym, S.venue) })), late]); await first();
+  M.feed = await Promise.race([KisFeed.start(S.sym, [...new Set([...S.list.KR, ...S.list.US])], T && (f => { f.team = new T.TeamLink(f); source.fill = FILL; source.ask = T.sourceOf(f.team, FILL); f.look(S.sym, S.venue) })), late]); await first();
 }
 if (REAL) {
   const wait = document.createElement('div'); wait.className = 'boot'; wait.setAttribute('role', 'status'); cv.append(wait);

@@ -90,6 +90,15 @@ export class Dart {
     return null;
   }
 
+  // 가장 최근 사업보고서의 보통주 배당수익률(%). 조건검색에 씀
+  payout(code) {
+    return daily(`dart-${code}-payout`, async () => {
+      const corp = await this.corp(code), d = new Date(Date.now() + 9 * HOUR), year = d.getUTCFullYear() - (d.getUTCMonth() >= 3 ? 1 : 2);
+      const v = await this.json('alotMatter.json', { corp_code: corp, bsns_year: String(year), reprt_code: REPORT.year });
+      return { value: num(v?.list?.find((x) => /현금배당수익률/.test(x.se) && (!x.stock_knd || /보통/.test(x.stock_knd)))?.thstrm) ?? null };
+    });
+  }
+
   // full이면 분기 실적과 배당까지
   company(code, full) {
     return daily(`dart-${code}${full ? '-full' : ''}`, async () => {

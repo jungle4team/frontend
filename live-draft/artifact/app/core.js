@@ -1,8 +1,10 @@
 // 모든 파일이 같이 쓰는 도우미와 상태
 import { SampleFeed, paper, sym, known, isUS, pctOf, WATCH_KR, WATCH_US } from '../src/market/index.js';
 import { linked } from './user.js';
-import { REAL, BANK, LOCAL, TEAM } from './real.js';
-export { REAL, BANK, TEAM };
+import { REAL, BANK, LOCAL, TEAM, FILL } from './real.js';
+export { REAL, BANK, TEAM, FILL };
+/* 백엔드에도 없고 채우지도 않아서 '준비 중'으로 보일 때 */
+export const BARE = TEAM && !FILL;
 
 export const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const root = document.documentElement, cv = $('#cv');

@@ -1,7 +1,7 @@
 // 블록 안에 들어가는 내용. 무엇을 보여 줄지는 블록 크기가 정함.
 // s.w와 s.h는 글자 크기로 잰 안쪽 너비와 높이. data-x가 큰 것부터 넘칠 때 빠짐
 import { sym, isUS, known, search, limitsOf, ratios, checks, scores, themesOf, related, PARTS } from '../src/market/index.js';
-import { S, A, M, josa, similar, NAME, esc, won, pct, cls, signed, uk, big, shares, fp, money, moneyS, md, ms, span, q, p, got, fx, worth, todayGain, stat, movesOf, moveNow, daysOf, lim, dayOf, mark, REAL, TEAM, inWon, badges, times, SPANS, lastDays, buyers, dayWord } from './core.js';
+import { S, A, M, josa, similar, NAME, esc, won, pct, cls, signed, uk, big, shares, fp, money, moneyS, md, ms, span, q, p, got, fx, worth, todayGain, stat, movesOf, moveNow, daysOf, lim, dayOf, mark, REAL, TEAM, BARE, FILL, inWon, badges, times, SPANS, lastDays, buyers, dayWord } from './core.js';
 import { freeCash } from '../src/market/paper.js';
 import { orderView } from './order.js';
 import { hasVenues, venueBook, venuePrints } from '../src/market/venue.js';
@@ -25,6 +25,7 @@ export const spark = code => { const D = daysOf(code).slice(-24).map(d => d.clos
 export const pools = () => S.linked ? Object.keys(A.now.holdings) : [];
 /* 순위. 전체는 두 시장을 함께 받아 원화로 맞춰 다시 줄 세움 */
 export function ranked(region, kind = S.rank) {
+  if (FILL) return M.feed.ranking(kind, 'KR'); // 백엔드는 국내 종목만 다룸
   if (region !== 'ALL') return M.feed.ranking(kind, region);
   const G = ['KR', 'US'].map(r => M.feed.ranking(kind, r)), data = G.flatMap(g => g.state === 'ok' ? g.data : []);
   if (!data.length) return G.find(g => g.state !== 'ok') ?? G[0];
@@ -59,7 +60,7 @@ export const VIEW = {
     M.feed.peek?.(L.slice(0, Math.ceil(s.h / 2.9) + 1), col);
     return `<h2>${tabs('watchTab', ['관심', '보유', '최근', '순위'], W.q ? '' : W.tab, '목록 고르기')}<span class="meta">${W.q ? '' : W.tab === '관심' || W.tab === '순위' ? tabs('region', ['전체', '국내', '해외'], { ALL: '전체', KR: '국내', US: '해외' }[W.region], '시장') : ''}</span></h2>`
       + `<label class="find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/></svg><input data-f="find" value="${esc(W.q)}" placeholder="종목 이름이나 코드" aria-label="종목 검색" autocomplete="off"></label>`
-      + (!W.q && W.tab === '순위' ? `<div class="rk">${tabs('rank', ['오름', '내림', '대금', '거래량'], S.rank, '순위 기준')}</div>` : '') + `<ul class="wl list">${L.map(row).join('') || `<li class="none">${W.q ? '찾는 종목이 없어요' : W.tab === '최근' ? '종목을 열어 보면 여기에 쌓여요' : TEAM && W.tab === '관심' ? '관심종목이 없어요. 종목을 검색해서 별을 눌러 넣어 주세요.<br>지금은 이 기기에만 저장돼요.' : W.tab === '순위' && TEAM ? '순위는 아직 준비 중이에요' : W.tab === '보유' && !S.linked ? 'KIS API를 연결하면 보유 종목이 보여요' : W.tab === '순위' ? '순위를 받는 중이에요' : '비어 있어요'}</li>`}</ul>`;
+      + (!W.q && W.tab === '순위' ? `<div class="rk">${tabs('rank', ['오름', '내림', '대금', '거래량'], S.rank, '순위 기준')}</div>` : '') + `<ul class="wl list">${L.map(row).join('') || `<li class="none">${W.q ? '찾는 종목이 없어요' : W.tab === '최근' ? '종목을 열어 보면 여기에 쌓여요' : TEAM && W.tab === '관심' ? '관심종목이 없어요. 종목을 검색해서 별을 눌러 넣어 주세요.<br>지금은 이 기기에만 저장돼요.' : W.tab === '순위' && BARE ? '순위는 아직 준비 중이에요' : W.tab === '보유' && !S.linked ? 'KIS API를 연결하면 보유 종목이 보여요' : W.tab === '순위' ? '순위를 받는 중이에요' : '비어 있어요'}</li>`}</ul>`;
   },
   book(s) {
     const g0 = M.feed.book(S.sym, venueNow()), sg = g0.state === 'ok' ? g0.data.strength : null; return T('book', { meta: (venueNow() === 'KRX' ? '' : venueNow() + ' ') + (sg == null ? '' : `체결강도 <b class="${sg >= 100 ? 'up' : 'dn'}">${sg.toFixed(0)}%</b>`) }) + got(g0, b => {
@@ -74,7 +75,7 @@ export const VIEW = {
     if (!S.rg[0]) return T('why', { ai: 1, big: 1 }) + (TEAM && M.feed.bars(S.sym, 'day', venueNow()).state === 'fail' ? '<p class="none">차트 자료를 받지 못해서 움직인 날을 찾을 수 없어요.</p>' : WAIT);
     const m = moveNow(), [a, b] = S.rg, z = stat(a, b), whole = m && m.from === dayOf(a) && m.to === dayOf(b), L = movesOf().slice().reverse().sort((x, y) => y.from - x.from), wide = s.w > 24, D = daysOf(), tm = D.length && dayOf(b) >= D[D.length - 1].time ? times() : null;
     return T('why', { ai: 1, big: 1, meta: `${wide ? span(a, b) : ''} <b class="${cls(z.pct)}">${pct(z.pct, 1)}</b>` })
-      + `<p class="lead">${m?.say ?? (S.drag ? '놓으면 이 구간의 공시와 기사를 찾아 볼게요.' : m?.title === '소식 자료 없음' ? '미국 종목은 소식을 받을 곳이 아직 없어요.' : m?.title === '소식 찾는 중' ? '이 무렵의 공시와 기사를 찾고 있어요.' : TEAM ? '공시와 기사는 아직 준비 중이에요.' : '이 구간과 맞는 공시나 기사를 찾지 못했어요.')}</p><p class="det" data-x="1">${m?.say ? m.more : isUS(S.sym) && REAL ? '크게 움직인 날과 크기만 보여 드려요.' : '이유를 추측해서 채우지 않아요. 차트를 옆으로 끌어서 다른 구간을 골라 보세요.'}${z.vol > 1.5 ? ` 거래량은 평소의 ${z.vol.toFixed(1)}배였어요.` : ''}${tm == null || tm < .05 ? '' : ` 오늘 움직임은 평소의 ${tm.toFixed(1)}배예요.`}</p>`
+      + `<p class="lead">${m?.say ?? (S.drag ? '놓으면 이 구간의 공시와 기사를 찾아 볼게요.' : m?.title === '소식 자료 없음' ? '미국 종목은 소식을 받을 곳이 아직 없어요.' : m?.title === '소식 찾는 중' ? '이 무렵의 공시와 기사를 찾고 있어요.' : BARE ? '공시와 기사는 아직 준비 중이에요.' : '이 구간과 맞는 공시나 기사를 찾지 못했어요.')}</p><p class="det" data-x="1">${m?.say ? m.more : isUS(S.sym) && REAL ? '크게 움직인 날과 크기만 보여 드려요.' : '이유를 추측해서 채우지 않아요. 차트를 옆으로 끌어서 다른 구간을 골라 보세요.'}${z.vol > 1.5 ? ` 거래량은 평소의 ${z.vol.toFixed(1)}배였어요.` : ''}${tm == null || tm < .05 ? '' : ` 오늘 움직임은 평소의 ${tm.toFixed(1)}배예요.`}</p>`
       + `<ul class="src" data-x="2">${m ? m.proof.map(x => `<li><em>${x.kind}</em>${x.url ? `<a href="${x.url}" target="_blank" rel="noopener">${esc(x.title)}</a>` : `<span>${esc(x.title)}</span>`}</li>`).join('') : ''}</ul>`
       + (s.h >= 14 && L.length ? `<ul class="evs">${L.map((x, i) => `<li ${S.ev === x.id ? '' : `data-x="${3 + i}"`}><button data-act="ev" data-v="${x.id}" aria-pressed="${!!(S.ev === x.id && whole)}"><span class="sub">${days2(x)}</span><span class="${cls(x.pct)}">${pct(x.pct, 1)}</span><span class="t">${x.title}</span></button></li>`).join('')}</ul>` : '')
       + (s.h >= 27 ? past(s) : '') + (s.h >= 30 ? `<p class="hint" data-x="60">숫자는 차트에서 계산하고, 이유는 공시와 기사에서만 찾아요.</p>` : '');
@@ -111,7 +112,7 @@ export const VIEW = {
   },
   info(s) {
     const k = S.sym, y = sym(k), H = T('info', { ai: S.info === 'AI 분석', big: 1, bare: s.w < 27, tabs: tabs('info', ['AI 분석', '뉴스·공시', '증권사', '재무', '기업'], S.info, '종목 자료') }), pr = q().price, u2 = isUS(k) ? '백만 달러' : '억 원', wide = s.w >= 60;
-    if (TEAM) return H + '<p class="none">기업 정보, 재무, 뉴스와 공시는 아직 준비 중이에요.</p>';
+    if (BARE) return H + '<p class="none">기업 정보, 재무, 뉴스와 공시는 아직 준비 중이에요.</p>';
     const news = L => `<ul class="nw">${L.map(n => { const op = S.open === n.id; return `<li class="${op ? 'op' : ''}"><button data-act="open" data-v="${n.id}" aria-expanded="${op}"><em class="${n.kind === '공시' ? 'g' : ''}">${n.kind}</em><span class="t">${esc(n.title)}</span><small class="sub">${n.when}</small></button>${op ? `<div class="tx2"><p>${esc(n.text || (n.url ? `${n.source}에서 낸 공시예요. 내용은 원문에서 볼 수 있어요.` : '제목만 받을 수 있는 기사예요. 본문은 언론사에서 볼 수 있어요.'))}</p><div>${n.url ? `<a class="chip2" href="${n.url}" target="_blank" rel="noopener">원문 보기</a>` : ''}${n.codes.filter(x => known(x) && x !== k).slice(0, 4).map(x => `<button class="chip2" data-act="sym" data-v="${x}">${sym(x).name}${q(x).price ? ` <span class="${cls(p(x))}">${pct(p(x))}</span>` : ''}</button>`).join('')}</div>${n.url ? '' : `<small class="sub">${esc(n.source)}</small>`}</div>` : ''}</li>` }).join('')}</ul>`;
     const rel = () => { const R = related(k).slice(0, wide ? 7 : 4), Th = themesOf(k).filter(t => t.list.every(x => q(x).price)); return R.length ? `<div data-x="8"><h3>같이 움직이는 종목</h3><ul class="rel">${R.map(x => `<li><button data-act="sym" data-v="${x.code}"><span class="t">${sym(x.code).name}<small class="sub"> ${x.why}</small></span><span>${fp(x.code, q(x.code).price)}</span><span class="${cls(p(x.code))}">${q(x.code).price ? pct(p(x.code)) : ''}</span></button></li>`).join('')}</ul>${wide && Th.length ? `<h3>속한 테마</h3>${Th.map(t => { const v = t.list.reduce((a, x) => a + p(x), 0) / t.list.length; return kv(t.name, `<b class="${cls(v)}">${pct(v)}</b>`) }).join('')}` : ''}</div>` : '' };
     const chk = L => L.length ? `<div data-x="7"><h3>숫자를 믿기 전에 볼 것</h3>${L.map(x => `<div class="chk"><em class="${x.level === '경고' ? 'w' : x.level === '주의' ? 'm' : ''}">${x.level}</em><b>${x.title}</b><span class="sub">${x.short}</span>${wide || x.level !== '괜찮음' ? `<p>${x.text}</p>` : ''}</div>`).join('')}</div>` : '';

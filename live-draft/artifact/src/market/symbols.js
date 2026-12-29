@@ -60,13 +60,13 @@ const GEAR = /레버리지|인버스|2X|곱버스/i;
 let strict = false;
 const VAGUE = new Set(['삼성', '레버리지', '국민은행']); // 여러 회사를 뜻할 수 있는 말
 const NICK = new Map(SYMS.filter((s) => !s.demo).map((s) => [s.code, s.alias.filter((a) => !VAGUE.has(a) && a !== s.name.toLowerCase().replace(/\s/g, ''))]));
-export function useMaster(rows) {
+export function useMaster(rows, extra = new Map()) { // extra: 채우기를 켰을 때 증권사 목록에서 온 [업종 번호, 상장주식수(억 주)]
   strict = true;
   SYMS.splice(0);
   map.clear();
   BASE.clear();
   sectors = Object.fromEntries(rows.filter((r) => r.sector).map((r) => [r.sector.code, r.sector.name]));
-  lines = new Map(rows.map((r) => [r.symbol, [r.symbol, r.name, r.market === 'KOSDAQ' ? '코스닥' : '코스피', { ETF: 'EF', REIT: 'RT', OTHER: 'FS' }[r.stockType] ?? 'ST', r.sector?.code ?? '']]));
+  lines = new Map(rows.map((r) => [r.symbol, [r.symbol, r.name, r.market === 'KOSDAQ' ? '코스닥' : '코스피', { ETF: 'EF', REIT: 'RT', OTHER: 'FS' }[r.stockType] ?? 'ST', r.sector?.code ?? '', extra.get(r.symbol)?.[1] ?? 0, extra.get(r.symbol)?.[0] ?? '']]));
 }
 // 마스터에 없는 코드. 다른 종목으로 바꿔 보여 주지 않음
 const lost = (code) => ({ code, name: code, base: 0, shares: 0, region: 'KR', board: '', sector: '기타', about: '', alias: [], lost: true });
@@ -82,11 +82,11 @@ const spoken = (text) => {
   }
   return out;
 };
-const fromLine = ([code, name, board, group, sector, shares = 0]) => {
+const fromLine = ([code, name, board, group, sector, shares = 0, kis]) => {
   const us = board in US_EX;
   const etf = group === 'EF';
   return {
-    code, name, base: 0, shares, region: us ? 'US' : 'KR', board: us ? US_EX[board] : etf ? `${board} ETF` : board, sector: etf ? 'ETF' : us ? '미국 주식' : sectors[sector] ?? '기타', sectorCode: sector || undefined, ...(us && { ex: board }),
+    code, name, base: 0, shares, region: us ? 'US' : 'KR', board: us ? US_EX[board] : etf ? `${board} ETF` : board, sector: etf ? 'ETF' : us ? '미국 주식' : sectors[sector] ?? '기타', sectorCode: (strict ? kis : sector) || undefined, ...(us && { ex: board }),
     about: '', alias: [name.toLowerCase().replace(/\s/g, ''), ...(strict ? NICK.get(code) ?? [] : [])], ...(etf && GEAR.test(name) && { noBuy: NOBUY }),
   };
 };

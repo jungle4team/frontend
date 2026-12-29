@@ -90,10 +90,10 @@ function openGate() {
 const leaving = new Set([() => { gate?.close(); gate = null; ready = false; }]);
 window.addEventListener('pagehide', () => leaving.forEach((f) => f()));
 window.addEventListener('pageshow', (e) => { if (e.persisted) window.location.reload(); }); // 뒤로 가기로 되살아난 화면은 통로가 없어서 새로 엶
-// 팀 백엔드를 쓸 때는 이 PC의 서버(/local)에 하나도 묻지 않음
-export const source = { ask: null };
-function ask(name, args = {}, p = 1) {
-  if (source.ask) return source.ask(name, args);
+// 팀 백엔드를 쓸 때는 source.ask가 먼저 받음. 채우기를 켜지 않았으면 이 PC의 서버(/local)에 하나도 묻지 않음
+export const source = { ask: null, fill: false }; // fill: 백엔드에 없는 자료만 이 PC의 서버로 받음
+function ask(name, args = {}, p = 1) { return source.ask?.(name, args, p) ?? direct(name, args, p); }
+function direct(name, args = {}, p = 1) {
   if (!gate) openGate();
   const pri = typeof p === 'number' ? { p } : p;
   return new Promise((go, no) => { jobs.set(seq++, { name, args, pri, told: -1, spark: !!pri.spark, go: go, no }); soon(); });
@@ -163,6 +163,38 @@ export class KisFeed {
 
   // ───────── 값 ─────────
   // NXT와 통합의 값은 보고 있을 때만 받음
+  // PER, PBR, 52주, 외국인 비율. 팀 백엔드를 쓰면서 채우기를 켰을 때 천천히 받음
+  more(code) {
+    if (!source.fill || isUS(code)) return null;
+    return this.want(`${code} more`, 900_000, async () => {
+      const a = one((await direct('price', { code }, 2.3)).output), q = this.of(code).quote;
+      Object.assign(q, { per: n(a.per) > 0 ? n(a.per) : null, pbr: n(a.pbr) > 0 ? n(a.pbr) : null, high52: n(a.w52_hgpr) || q.high52, low52: n(a.w52_lwpr) || q.low52, value: n(a.acml_tr_pbmn) || q.value });
+      if (n(a.lstn_stcn)) { this.of(code).foreign = (n(a.frgn_hldn_qty) / n(a.lstn_stcn)) * 100; learn(code, { shares: n(a.lstn_stcn) / 1e8 }); }
+      return true;
+    }, [code], 2.3);
+  }
+  // 외국인이 가장 최근에 얼마나 샀는지 (억 원). 조건검색에만 씀
+  foreignOf = (code) => this.box.get(`${code} foreign`)?.got.data ?? null;
+  yieldOf = (code) => this.box.get(`${code} payout`)?.got.data ?? null;
+  // 조건검색에 쓸 값을 종목마다 받고, 아직 못 받은 종목 수를 돌려줌. 일봉은 백엔드가 밀리지 않게 여섯 종목씩
+  screen(codes, need) {
+    let left = 0, room = 6;
+    for (const c of codes) {
+      if (isUS(c)) continue;
+      let wait = false;
+      if (need.has('more') && this.more(c)?.state === 'load') wait = true;
+      if (need.has('flow') && sectorOf(c) !== 'ETF' && this.want(`${c} foreign`, 600_000, async () => list((await ask('investors', { code: c }, 2.3)).output).map(this.flowRow).find((r) => r.foreign != null)?.foreign ?? null, [c], 2.3).state === 'load') wait = true;
+      if (need.has('days') && !this.of(c).days.length && (this.box.get(`${c} spark`)?.got.state ?? 'load') === 'load') { wait = true; if (room-- > 0) this.spark(c, 2.2); }
+      if (need.has('payout') && sectorOf(c) !== 'ETF') {
+        const key = `${c} payout`, g = this.box.get(key);
+        if ((g?.got.state ?? 'load') === 'load') { wait = true; if (room-- > 0) this.want(key, 86_400_000, async () => (await direct('payout', { code: c }, 2.3)).value, [c], 2.3); }
+      }
+      if (wait) left++;
+    }
+    return left;
+  }
+  // 업종마다 오늘 얼마나 움직였는지 (코스피)
+  sectorBoard() { return this.want('sectors false', 45_000, async () => list((await ask('sectors', { code: '0001', kind: 'K' }, 1.9)).output2).map((r) => ({ id: r.bstp_cls_code, name: r.hts_kor_isnm, pct: n(r.bstp_nmix_prdy_ctrt) }))); }
   quote = (code, venue) => { const k = keyOf(code, venue); if (k !== code) this.want(`${k} price`, openFor(k) ? 2500 : 60_000, () => this.detail(k, 0).then(() => true), [code], 0); return this.of(k).quote; };
   days = (code) => this.of(code).days;
 
@@ -216,6 +248,7 @@ export class KisFeed {
       if (r.week52High) Object.assign(v.quote, { high52: r.week52High, low52: r.week52Low });
       learn(code, { warn: { CAUTION: '투자주의', WARNING: '투자경고', RISK: '투자위험' }[r.marketWarning] ?? (r.managed ? '관리종목' : undefined), blocked: r.temporarilyHalted ? '지금은 거래가 멈춘 종목이에요.' : undefined });
     }
+    if (k === code && code === this.main) this.more(code);
     this.hear1(code);
     this.touchDay(k);
     return true;
@@ -246,16 +279,25 @@ export class KisFeed {
     const v = this.of(code);
     if (v.allDays) return false;
     const to = v.days.length ? v.days[0].time - DAY : today();
-    const team = this.team && !isUS(raw(code)) ? await this.team.candles(code, 'DAILY', to - 150 * DAY, to) : null;
+    // 채우기를 켰으면 목록의 작은 그래프와 조건검색에 쓸 일봉은 내 키로 받음. 백엔드는 한투에 1초에 한 번만 물어서, 여러 종목을 맡기면 보고 있는 차트가 밀림
+    const own = source.fill && !!p?.spark && !v.days.length && !isUS(raw(code));
+    const team = this.team && !own && !isUS(raw(code)) ? await this.team.candles(code, 'DAILY', to - 150 * DAY, to) : null;
     const rows = team ?? (isUS(code)
       ? list((await ask('usBars', { ex: exchangeOf(code), code, kind: '0', date: ymd(to) }, p)).output2).map((r) => bar(r, US))
-      : await ask('bars', { ...ofKey(code), from: ymd(to - 150 * DAY), to: ymd(to), unit: 'D' }, p).then((a) => { this.fromBars(code, one(a.output1)); return list(a.output2).filter((r) => r.stck_bsop_date).map((r) => bar(r, KR)); }));
+      : await (own ? direct : ask)('bars', { ...ofKey(code), from: ymd(to - 150 * DAY), to: ymd(to), unit: 'D' }, p).then((a) => { this.fromBars(code, one(a.output1)); return list(a.output2).filter((r) => r.stck_bsop_date).map((r) => bar(r, KR)); }));
     const add = rows.filter((b) => good(b) && b.time <= to).sort((a, b) => a.time - b.time);
     if (add.length < 20) v.allDays = true;
     v.days = [...add, ...v.days];
+    v.mini = own;
     v.moves = null;
     return add.length > 0;
   };
+  // 내 키로 미리 받아 둔 일봉을, 종목을 열었을 때 백엔드의 것으로 바꿈
+  async swap(code) {
+    const v = this.of(code), to = today(), L = (await this.team.candles(code, 'DAILY', to - 150 * DAY, to))?.filter(good).sort((a, b) => a.time - b.time);
+    if (!v.mini || !L?.length) return;
+    v.mini = false; v.days = [...v.days.filter((d) => d.time < L[0].time), ...L]; v.moves = null; this.touchDay(code); this.tell([code]);
+  }
   fromBars(code, r) {
     const q = this.of(code).quote;
     if (q.price || !n(r.stck_prpr)) return;
@@ -267,6 +309,7 @@ export class KisFeed {
   load(code, p = 0) {
     const v = this.of(code);
     const rest = () => { if (!v.quote.high52) void this.detail(code, 1.2).then(() => this.tell([code]), () => {}); };
+    if (v.mini && p === 0) void this.swap(code);
     if (v.days.length && v.quote.price) { if (code === this.main) rest(); return Promise.resolve(); }
     let w = this.loading.get(code);
     if (!w) this.loading.set(code, (w = Promise.all([v.days.length ? null : this.moreDays(code, p), isUS(code) && !v.quote.price ? this.detail(code, p) : null]).then(async () => { if (!v.quote.price) await this.detail(code, p); this.touchDay(code); if (!v.days.length) throw Error('이 종목의 차트를 받지 못했어요.'); if (p === 0) rest(); this.tell([code]); }).finally(() => this.loading.delete(code))));
@@ -290,7 +333,8 @@ export class KisFeed {
   // 분봉: 끝에서부터 120분씩 거꾸로. 장이 열린 시간의 것만 남김
   moreMins = (code, times = 1, p = 1) => this.single(`mins ${code}`, p, (pri) => this.getMins(code, times, pri));
   getMins = async (code, times, p) => {
-    if (this.team) return this.team.minutes(code);
+    // 팀 백엔드는 오늘 것만 줌. 채우기를 켰으면 그보다 앞은 아래의 길로 이어 받음
+    if (this.team && !this.of(code).older) { const more = await this.team.minutes(code); if (more || !source.fill) return more; Object.assign(this.of(code), { older: true, allMins: false }); }
     const v = this.of(code), day0 = dayFrame(code), OPEN = openOf(day0), SESSION = sessionOf(day0);
     let got = false;
     for (let i = 0; i < times && !v.allMins; i++) {
@@ -573,13 +617,13 @@ export class KisFeed {
     const out = [];
     const near = D.length - 85;
     for (const [lo, hi] of [[near, 1e9], [1, near]]) { let k = 0; for (const x of all.sort((p, q) => q.s - p.s)) if (k < 4 && x.a >= lo && x.a < hi && out.every((y) => x.a > y.b + 5 || x.b < y.a - 5)) { out.push(x); k++; } }
-    return out.sort((p, q) => p.a - q.a).map((x) => ({ id: `${code}-${D[x.a].time}`, from: D[x.a].time, to: D[x.b].time, pct: (D[x.b].close / D[x.a - 1].close - 1) * 100, title: this.team ? '소식 준비 중' : '소식 찾는 중', proof: [] }));
+    return out.sort((p, q) => p.a - q.a).map((x) => ({ id: `${code}-${D[x.a].time}`, from: D[x.a].time, to: D[x.b].time, pct: (D[x.b].close / D[x.a - 1].close - 1) * 100, title: this.team && !source.fill ? '소식 준비 중' : '소식 찾는 중', proof: [] }));
   }
   asked = new Map();
   why(code, from, to) {
     const id = `${code}-${from}-${to}`;
     let m = this.asked.get(id);
-    if (!m) this.asked.set(id, (m = { id, from, to, pct: 0, title: this.team ? '소식 준비 중' : '소식 찾는 중', proof: [] }));
+    if (!m) this.asked.set(id, (m = { id, from, to, pct: 0, title: this.team && !source.fill ? '소식 준비 중' : '소식 찾는 중', proof: [] }));
     const D = this.of(code).days;
     const i = D.findIndex((d) => d.time >= from);
     const b = D.filter((d) => d.time <= to).at(-1);
@@ -589,7 +633,7 @@ export class KisFeed {
   }
   // 그 며칠 사이의 공시와 기사 제목에서 이유를 찾음. 제목만 옮기고, 이것 때문이라고 단정하지 않음
   reason(code, m, p) {
-    if (this.team) return; // 공시와 기사는 백엔드에 아직 없음
+    if (this.team && !source.fill) return; // 공시와 기사는 백엔드에 아직 없음
     if (isUS(code)) { m.title = '소식 자료 없음'; return; }
     if (m.say || m.title !== '소식 찾는 중' && m.title !== '맞는 소식 없음') return;
     const g = this.want(`${code} why ${m.from} ${m.to}`, 1e12, async (pri) => {
@@ -739,6 +783,7 @@ export class KisFeed {
     leaving.add(() => { f.live?.close(); f.team?.close(); f.timers.forEach((t) => window.clearInterval(t)); });
     f.main = main;
     f.listen(main, others);
+    if (source.fill) for (const k of ['대금', '거래량', '오름', '내림']) f.ranking(k, 'KR'); // 백엔드의 차트를 기다리는 동안 홈의 순위를 먼저 받음
     // 첫 화면은 세 번만 부르면 그릴 수 있음: 지금 값, 일봉 100개, 목록의 값
     const got = Promise.all([f.load(main), f.many(others.filter((c) => !isUS(c)).slice(0, 30), 0)]);
     if (team) await got.catch(() => {}); else await got; // 백엔드의 시세가 안 와도 계좌는 볼 수 있게 화면은 엶. 시세 자리에는 오류와 다시 시도가 나옴
@@ -770,7 +815,7 @@ export class KisFeed {
   }
   // 목록에 보이는 줄의 값과 작은 그래프. 처음 보는 종목도 받아 오고, 지나간 줄의 것은 줄에서 뺌
   peek(codes, hot = false) {
-    const L = codes.filter((c) => !sym(c).demo).slice(0, 18);
+    const L = codes.filter((c) => !sym(c).demo).slice(0, 45);
     const no = L.filter((c) => !this.of(c).quote.price);
     const kr = no.filter((c) => !isUS(c));
     if (kr.length) this.want(`peek ${kr.join('.')}`, 60_000, () => this.many(kr, 0), kr);
@@ -784,9 +829,11 @@ export class KisFeed {
 
   follow(main, others) {
     if (this.main !== main) { const old = this.main; drop((j) => j.args.code === old && j.pri.p > 0 && !j.spark); }
+    const fresh = source.fill && this.main !== main && !isUS(main); // 목록에서 내 키로 받은 값을 백엔드의 값으로 바꿈
     if (this.main !== main) this.hour = null;
     this.main = main;
-    if (!this.of(main).quote.high52) void this.detail(main, 1.2).then(() => this.tell([main]), () => {});
+    if (fresh && this.of(main).mini) void this.swap(main);
+    if (fresh || !this.of(main).quote.high52) void this.detail(main, 1.2).then(() => this.tell([main]), () => {});
     this.others = [...new Set(others)].filter((c) => c !== main && !sym(c).demo);
     for (const c of this.others.slice(0, 24)) this.spark(c);
     this.listen(main, this.others);

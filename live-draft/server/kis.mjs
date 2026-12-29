@@ -262,7 +262,7 @@ class Kis {
         await this.token(true);
         continue;
       }
-      if (this.cap < this.host.cap && Date.now() - this.calm > 20 * MIN) this.pace(Math.min(this.host.cap, this.cap * 2));
+      if (this.cap < this.host.cap && Date.now() - this.calm > 20 * MIN) this.pace(Math.min(this.top ?? this.host.cap, this.cap * 2));
       if (v.rt_cd !== '0') throw fault((v.msg1 ?? `답이 이상해요 (${r.status})`).trim(), v.msg_cd);
       if (page !== null) return { ...v, more: r.more };
       return Object.fromEntries(Object.entries(v).filter(([k]) => /^out/.test(k)));
@@ -449,9 +449,9 @@ export function marketData(test = {}) {
       // 이름과 값으로 자료 하나를 받아 옴. 표에 있는 이름과 모양이 맞는 값만 받음
       const answer = async (name, args, p = 1, who = '') => {
         for (const [k, v] of Object.entries(args)) if (!Object.hasOwn(SHAPE, k) || typeof v !== 'string' || !SHAPE[k].test(v)) throw Object.assign(fault(`${k} 값이 맞지 않아요.`), { status: 400 });
-        if (name === 'company' || name === 'filings') {
+        if (name === 'company' || name === 'filings' || name === 'payout') {
           if (!dart) throw Object.assign(fault('.env 파일에 금융감독원 열쇠(DART_API_KEY)가 없어요.', 'key'), { status: 503 });
-          return name === 'company' ? dart.company(args.code, args.kind === '1') : { list: await dart.filings(args.code, args.from, args.to) };
+          return name === 'payout' ? dart.payout(args.code) : name === 'company' ? dart.company(args.code, args.kind === '1') : { list: await dart.filings(args.code, args.from, args.to) };
         }
         if (name === 'rate') {
           if (!ecos) throw Object.assign(fault('.env 파일에 한국은행 열쇠(ECOS_API_KEY)가 없어요.', 'key'), { status: 503 });
@@ -476,6 +476,7 @@ export function marketData(test = {}) {
             const more = { dart: !!dart, ecos: !!ecos };
             if (!one) return send(200, { ready: false, why, ...more });
             try { await one.token(); } catch (x) { return send(200, { ready: false, env, why: say(x), ...more }); }
+            if (args.gentle) { one.top = 5; one.cap = Math.min(one.cap, 5); } // 팀 백엔드도 같은 열쇠로 잔고와 주문을 보내므로 그 자리를 남겨 둠
             if (args.log) more.log = one.log;
             return send(200, { ready: true, env, live: one.live.state, beat: one.live.beat ? Date.now() - one.live.beat : null, cap: one.cap, refused: one.refused ?? 0, waiting: one.line.length, ...more });
           }

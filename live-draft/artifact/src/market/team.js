@@ -23,7 +23,10 @@ export async function master() {
 }
 // kis.js가 내 키로 직접 묻던 것을 모두 대신 받음. 백엔드에 있는 것은 위의 길로 이미 받았으므로, 여기 온 시세는 실패한 것이고 나머지는 아직 없는 자료임
 const QUOTES = new Set(['price', 'bars', 'book', 'prints', 'minutes', 'many']);
-export const sourceOf = (link) => async (name) => {
+// fill이 켜져 있으면 백엔드에 없는 자료는 null을 돌려줘서 이 PC의 서버가 받게 함
+const BACK = new Set(['many', 'price', 'book', 'prints']); // 백엔드에 있는 시세는 채우기를 켜도 다른 길로 받지 않음
+export const sourceOf = (link, fill) => (name, args) => (fill && name !== 'holiday' && !BACK.has(name) && !(name === 'bars' && /^[DW]$/.test(args.unit)) ? null : answer(link, name));
+const answer = async (link, name) => {
   if (name === 'holiday') { const v = await link.get('/api/stocks/005930/market-calendar?venue=KRX'); if (v?.openDay == null) throw Error(link.why); return { output: [{ bass_dt: v.date.replaceAll('-', ''), opnd_yn: v.openDay ? 'Y' : 'N' }] }; }
   if (QUOTES.has(name)) throw Error(link.why || '백엔드에서 시세를 받지 못했어요.');
   throw new NoKey('아직 준비 중이에요.');
@@ -52,7 +55,7 @@ export class TeamLink {
       const r = await fetch(path, { signal: AbortSignal.timeout(8000) });
       if (r.ok) { this.why = ''; return (await r.json()).data ?? null; }
       if (r.status === 404 || r.status === 400) return null;
-      this.why = r.status === 401 ? '백엔드에 로그인해야 해요.' : r.status === 503 ? '백엔드에 시세 전용 키가 없어요.' : '백엔드가 시세를 주지 못했어요.';
+      this.why = r.status === 401 ? '백엔드에 로그인해야 해요.' : r.status === 503 ? '백엔드가 지금 시세를 줄 수 없어요. 1분쯤 뒤에 다시 불러와 주세요. 계속되면 백엔드의 시세 키를 확인해 주세요.' : '백엔드가 시세를 주지 못했어요.';
     } catch { this.why = '백엔드가 답하지 않아요.'; }
     this.quiet = Date.now() + 5_000;
     return null;
@@ -142,6 +145,7 @@ export class TeamLink {
     if (k !== this.key) return { state: 'none', why: '호가는 보고 있는 종목만 받아요.' };
     if (this.state === 'none') return { state: 'none', why: '백엔드가 지금 이 종목의 실시간 시세를 줄 수 없어요.' };
     if (this.state === 'login') return { state: 'none', why: '백엔드에 다시 로그인해야 해요.' };
+    if (this.book !== 'READY' && this.feed.status().word === '장 닫힘') return { state: 'none', why: '장이 닫혀 있어서 호가가 없어요.' };
     if (this.state === 'off') return { state: 'none', why: '백엔드와 실시간 연결을 다시 잇는 중이에요.' };
     const v = this.feed.of(k);
     return this.book === 'READY' && v.book ? { state: 'ok', data: v.book } : this.state === 'wait' || this.book === 'WAITING' ? { state: 'load' } : { state: 'none', why: SAY[this.book] ?? '호가를 받지 못했어요.' };
