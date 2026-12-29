@@ -204,6 +204,8 @@ function holdingAnswer(view: View, symbol: string): Answer {
   })
 }
 
+// 평단과 보유 수량을 분명히 묻는 말. "평단에", "보유 수량만큼"처럼 되물음에 하는 답은 여기 들지 않는다
+const LOOKUP = /(평단가?|평균\s*(매입\s*)?단가|보유\s*수량)(\s*(이|은|는|가|을|를|도))?\s*(좀\s*)?(얼마|몇|어떻게|뭐|알려|보여|확인|궁금|\?)|몇\s*주\s*(야|이야|예요|에요|였|인지|인가|지(?![가-힣])|있|보유|갖|가지|들고|\?|$)/
 const CASH = /예수금|주문\s*가능|현금|남은\s*돈|쓸\s*수\s*있는\s*돈/
 const HOLDINGS = /보유|잔고|내\s*(종목|주식)|가진\s*(종목|주식|거|것)|갖고\s*있|들고\s*있|뭐\s*(갖|가지|들)/
 const TOTAL = /계좌|총\s*자산|내\s*자산|내\s*(손익|수익)|평가\s*(손익|금액)/
@@ -345,6 +347,8 @@ export function answer(text: string, view: View): Answer {
   if (/(주문|매매|체결|거래)\s*(내역|현황|기록)/.test(t)) return ordersAnswer(view)
   const account = accountAnswer(t, view)
   if (account) return account
+  // 종목 이름 없이 평단이나 보유 수량을 물으면 보고 있는 종목으로 답하고, 아니면 종목을 묻는다
+  if (LOOKUP.test(t)) return view.screen === 'stock' ? holdingAnswer(view, view.symbol) : say('어느 종목인지 함께 말해 주세요.\n"삼성전자 평단 얼마야?"처럼요.')
 
   if (/^홈$|홈\s*(으로|에서|화면|탭)?\s*(가|열|보여|옮|이동|돌아)|첫\s*화면/.test(t)) return go(view, 'home', '홈으로 옮겼어요.')
   if (/브리핑|일정|코스피|코스닥|증시|시장(?!가)|지수/.test(t)) return go(view, 'briefing', '브리핑을 열었어요.')
@@ -374,6 +378,8 @@ const MINE = new RegExp(`${CASH.source}|${HOLDINGS.source}|${TOTAL.source}|갖�
 // 계좌를 말해도 사고팔자는 말이거나, AI가 되물은 수량·가격에 하는 답("보유한 거 전부", "평단에")이면 AI에게 보낸다
 const TRADING = new RegExp(`${ORDER_WORD.source}|팔[자래게]|팔\\s*거|사자|살[래게]|살\\s*거|담(아|자|을래)|더\\s*사|\\d+\\s*주\\s*(를\\s*)?정리|처분|익절|손절`)
 const REPLY = /(전부|전량|모두|절반|\s(다|반))(\s*요)?[.!]?$|(?<![얼마느])만큼|(평단가?|평균\s*단가|예수금)\s*(에|으?로)(\s*\d+\s*주)?(\s*(해\s*줘|해|요))?[.!]?$/
+// "매수 평단", "매수한 가격"의 매수는 사라는 말이 아니다
+const PAST_TRADE = /(매수|매도)\s*(?=평단|평균|했|한\s)/g
 const SCREEN_VERB = /(보여|열어|바꿔|켜|꺼|닫아|빼|지워|가)\s*(줘|주세요|줄래)?[.!?]?$/
 
 /**
@@ -383,6 +389,8 @@ const SCREEN_VERB = /(보여|열어|바꿔|켜|꺼|닫아|빼|지워|가)\s*(줘
 export function forAgent(text: string, view: View, asked = false) {
   const t = text.trim()
   if (AMEND.test(t) || ADVICE.test(t) || MONEY.test(t) || REDO.test(t) || UNDO.test(t) || /내역|현황|기록|대화/.test(t)) return false
+  // 평단과 보유 수량 조회는 주문 낱말("매수 평단")이 섞이거나 AI가 되묻는 중이어도 먼저 여기에서 답한다
+  if (LOOKUP.test(t) && !TRADING.test(t.replace(PAST_TRADE, ''))) return false
   // 계좌를 말하면 말투와 상관없이 여기에서 답한다. 계좌 조회가 AI 서버로 나가지 않게, 되묻는 중이어도 같다
   if (MINE.test(t) && !TRADING.test(t) && !REPLY.test(t)) return false
   if (TRADE.test(t)) return true
