@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addBlock, copyBlock, dragTo, EDGES, fill, grow, moveInto, nudge, removeBlock, removePane, resizeTo, turnLine } from './edit'
+import { addBlock, copyBlock, dragTo, EDGES, fill, grow, insertSet, moveInto, nudge, pickSet, removeBlock, removePane, resizeTo, templateOf, turnLine } from './edit'
 import { blockInfo, GX, GY, overlaps, presetItems, type BlockType, type Item } from './layout'
 
 const item = (id: string, type: BlockType, x: number, y: number, w: number, h: number): Item => ({ id, type, x, y, w, h })
@@ -167,5 +167,45 @@ describe('탭 나누기', () => {
     expect(items.map((item) => item.id)).toEqual(['tabs', 'book~2'])
     expect(find(items, 'tabs').panes).toMatchObject({ names: ['나', '다'], current: 0 })
     expect(find(items, 'book~2').inside!.pane).toBe(1)
+  })
+})
+
+describe('블록 모음', () => {
+  const chart: Item = { id: 'chart', type: 'chart', x: 0, y: 0, w: 24, h: 14 }
+  const area: Item = { id: 'tabs', type: 'tabs', x: 10, y: 4, w: 24, h: 14, panes: { names: ['가', '나'], current: 1 } }
+  const inner: Item = { id: 'book', type: 'book', x: 0, y: 1, w: 12, h: 10, inside: { id: 'tabs', pane: 1 } }
+
+  it('자리 관계를 지키며 빈 곳에 넣고, 번호를 새로 매긴다', () => {
+    const set: Item[] = [
+      { id: 'chart', type: 'chart', x: 0, y: 0, w: 20, h: 12 },
+      { id: 'book', type: 'book', x: 20, y: 0, w: 10, h: 12 },
+    ]
+    const made = insertSet([chart], set)!
+    expect(made.added.map(({ id, x, y }) => ({ id, x, y }))).toEqual([
+      { id: 'chart~2', x: 0, y: 14 },
+      { id: 'book', x: 20, y: 14 },
+    ])
+  })
+
+  it('하나만 두는 블록이 이미 있으면 빼고 넣고, 넣을 게 없으면 null', () => {
+    const watch: Item = { id: 'watch', type: 'watch', x: 0, y: 0, w: 10, h: 12 }
+    expect(insertSet([watch], [watch])).toBeNull()
+    expect(insertSet([watch], [watch, chart])!.added.map((item) => item.type)).toEqual(['chart'])
+  })
+
+  it('담긴 블록이 영역보다 앞에 적혀 있어도 새 영역을 따라간다', () => {
+    const made = insertSet([area, inner], [inner, area])!
+    expect(made.added.find((item) => item.type === 'book')!.inside).toEqual({ id: 'tabs~2', pane: 1 })
+  })
+
+  it('영역을 고르면 안의 블록도 담고, 안의 블록만 고르면 화면 자리로 담는다', () => {
+    expect(pickSet([chart, area, inner], ['tabs']).map((item) => item.id)).toEqual(['tabs', 'book'])
+    expect(pickSet([chart, area, inner], ['book'])).toEqual([{ id: 'book', type: 'book', x: 10, y: 5, w: 12, h: 10 }])
+  })
+
+  it('템플릿은 왼쪽 위에 놓고 첫 탭을 연 모습이다', () => {
+    const [made, child] = templateOf([chart, area, inner], 'tabs')
+    expect(made).toMatchObject({ x: 0, y: 0, panes: { current: 0 } })
+    expect(child).toEqual(inner)
   })
 })

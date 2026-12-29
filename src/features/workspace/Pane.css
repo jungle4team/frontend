@@ -107,6 +107,10 @@
   background: color-mix(in srgb, var(--up) 35%, var(--panel));
 }
 
+.my-take-at {
+  display: flex;
+}
+
 .my-take {
   position: absolute;
   top: calc(100% + 0.3rem);
@@ -132,6 +136,11 @@
 .my-take p {
   display: block;
   padding: 0.15rem 0.35rem;
+}
+
+.my-take input.my-pane-name {
+  width: 100%;
+  margin: 0.2rem 0;
 }
 
 .my-take label {
