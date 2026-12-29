@@ -97,7 +97,7 @@ textarea.my-text {
 }
 
 /* 도구 줄 */
-.my-tools {
+.my-float-tools {
   position: absolute;
   z-index: 5;
   top: calc(var(--edge) / 24 * 100%);
@@ -117,11 +117,11 @@ textarea.my-text {
   font-size: 0.86rem;
 }
 
-.my-tools[data-below] {
+.my-float-tools[data-below] {
   translate: none;
 }
 
-.my-tools button {
+.my-float-tools button {
   display: grid;
   place-items: center;
   min-width: 1.9rem;
@@ -130,27 +130,27 @@ textarea.my-text {
   font-weight: 600;
 }
 
-.my-tools button:hover:not(:disabled) {
+.my-float-tools button:hover:not(:disabled) {
   background: var(--hover);
 }
 
-.my-tools button[aria-pressed='true'] {
+.my-float-tools button[aria-pressed='true'] {
   background: var(--sel);
 }
 
-.my-tools button svg {
+.my-float-tools button svg {
   width: 1.1rem;
   height: 1.1rem;
 }
 
-.my-tools .cut {
+.my-float-tools .cut {
   width: 1px;
   height: 1.2rem;
   margin: 0 0.2rem;
   background: var(--line);
 }
 
-.my-tools .num {
+.my-float-tools .num {
   min-width: 2.4rem;
   text-align: center;
   color: var(--sub);

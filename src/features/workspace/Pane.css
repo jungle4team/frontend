@@ -77,7 +77,7 @@
 }
 
 /* 도구 줄 */
-.my-tools input.my-pane-name {
+.my-float-tools input.my-pane-name {
   width: 8rem;
   height: 1.9rem;
   padding: 0 0.55rem;
@@ -127,7 +127,7 @@
 }
 
 /* 도구 줄이 블록 아래에 있고 위에 자리가 있으면 위로 편다 */
-.my-tools[data-up] .my-take {
+.my-float-tools[data-up] .my-take {
   top: auto;
   bottom: calc(100% + 0.3rem);
 }
@@ -163,12 +163,12 @@
   padding-top: 0.35rem;
 }
 
-.my-tools .my-take footer button {
+.my-float-tools .my-take footer button {
   padding: 0 0.7rem;
   background: var(--well);
 }
 
-.my-tools .my-take footer button.ok {
+.my-float-tools .my-take footer button.ok {
   background: var(--ink);
   color: var(--ground);
 }
