@@ -101,7 +101,7 @@ export function Grid({ items, market, account, plane, editor, onFrame, onPane, o
   const chosen = editor && !drag && !picked ? items.find((item) => item.id === editor.selected && isDeco(item.type)) : undefined
 
   return (
-    <div className="my-grid" data-picking={picked ? true : undefined} onPointerDown={editor && ((event) => !(event.target as Element).closest('.my-cell,.my-tools') && editor.onSelect(''))}>
+    <div className="my-grid" data-picking={picked ? true : undefined} onPointerDown={editor && ((event) => !(event.target as Element).closest('.my-cell,.my-float-tools') && editor.onSelect(''))}>
       <div className="my-plane" ref={plane} style={{ '--rows': rowsOf(next ?? items) } as CSSProperties}>
         {ordered.map((item) => {
           const held = drag?.id === item.id ? drag.free : undefined
