@@ -221,19 +221,47 @@
   margin-bottom: 0.7rem;
 }
 
+.order-said {
+  margin-bottom: 0.7rem;
+  border-radius: 0.5rem;
+  padding: 0.6rem 0.7rem;
+  background: var(--well);
+}
+
+.order-said figcaption {
+  font-size: 0.78rem;
+  color: var(--sub);
+}
+
+.order-said blockquote {
+  margin-top: 0.15rem;
+  max-height: 6rem;
+  overflow-y: auto;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
 .confirm-order > p {
   font-size: 0.8rem;
   margin-top: 0.5rem;
 }
 
 .confirm-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
   gap: 0.4rem;
   margin-top: 0.8rem;
 }
 
-.confirm-actions button:first-child {
+.confirm-actions button {
+  flex: 1;
+}
+
+.confirm-actions .order-button {
+  flex: 2;
+}
+
+.confirm-actions button:not(.order-button) {
   background: var(--well);
   padding: 0.6rem;
 }

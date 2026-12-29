@@ -62,33 +62,33 @@ describe('action 처리', () => {
 
   it('같은 답이 두 번 와도 한 번만 한다', async () => {
     trackRequest('a')
-    const [first, second] = await Promise.all([handleResponse(response('a')), handleResponse(response('a'))])
+    const [first, second] = await Promise.all([handleResponse(response('a'), '삼전 10주 사줘'), handleResponse(response('a'), '삼전 10주 사줘')])
     expect([first.kind, second.kind]).toEqual(['done', 'skipped'])
     expect(run).toHaveBeenCalledTimes(1)
   })
 
   it('보낸 적 없거나 새 요청에 밀렸거나 버린 요청은 하지 않는다', async () => {
-    expect((await handleResponse(response('never'))).kind).toBe('skipped')
+    expect((await handleResponse(response('never'), '삼전 10주 사줘')).kind).toBe('skipped')
     trackRequest('old')
     trackRequest('new')
-    expect((await handleResponse(response('old'))).kind).toBe('skipped')
+    expect((await handleResponse(response('old'), '삼전 10주 사줘')).kind).toBe('skipped')
     cancelRequests()
     expect(halt).toHaveBeenCalled()
-    expect((await handleResponse(response('new'))).kind).toBe('skipped')
+    expect((await handleResponse(response('new'), '삼전 10주 사줘')).kind).toBe('skipped')
     expect(run).not.toHaveBeenCalled()
   })
 
   it.each(['needs_clarification', 'error', 'cancelled'] as const)('%s 답은 아무것도 하지 않는다', async (status) => {
     trackRequest(status)
-    expect((await handleResponse(response(status, { status }))).kind).toBe('none')
+    expect((await handleResponse(response(status, { status }), '삼전 10주 사줘')).kind).toBe('none')
     expect(run).not.toHaveBeenCalled()
   })
 
   it('조회처럼 action이 없으면 하지 않고, 모르는 action은 못 한다고 알린다', async () => {
     trackRequest('lookup')
-    expect((await handleResponse(response('lookup', { action: null }))).kind).toBe('none')
+    expect((await handleResponse(response('lookup', { action: null }), '삼전 10주 사줘')).kind).toBe('none')
     trackRequest('other')
-    expect((await handleResponse(response('other', { action: { type: 'update_chart', params: {} } }))).kind).toBe('failed')
+    expect((await handleResponse(response('other', { action: { type: 'update_chart', params: {} } }), '삼전 10주 사줘')).kind).toBe('failed')
     expect(run).not.toHaveBeenCalled()
   })
 
@@ -96,14 +96,14 @@ describe('action 처리', () => {
     trackRequest('dup-a')
     trackRequest('dup-b')
     trackRequest('dup-a')
-    expect((await handleResponse(response('dup-a'))).kind).toBe('skipped')
-    expect((await handleResponse(response('dup-b'))).kind).toBe('done')
+    expect((await handleResponse(response('dup-a'), '삼전 10주 사줘')).kind).toBe('skipped')
+    expect((await handleResponse(response('dup-b'), '삼전 10주 사줘')).kind).toBe('done')
     expect(run).toHaveBeenCalledTimes(1)
   })
 
   it('화면에서 못 한 까닭을 돌려준다', async () => {
     run.mockResolvedValueOnce('가격을 넣어 주세요.')
     trackRequest('bad')
-    expect(await handleResponse(response('bad'))).toEqual({ kind: 'failed', message: '가격을 넣어 주세요.' })
+    expect(await handleResponse(response('bad'), '삼전 10주 사줘')).toEqual({ kind: 'failed', message: '가격을 넣어 주세요.' })
   })
 })

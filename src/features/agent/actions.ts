@@ -2,8 +2,11 @@
 // 화면은 registerAction으로 기능을 걸고, 요청을 보낸 쪽은 trackRequest 뒤에 handleResponse를 부른다
 import type { AgentResponse } from './api'
 
+/** 이 동작을 부른 요청. transcript는 사람이 말하거나 적은 문장 그대로다. AI가 읽은 조건과 나란히 보여 준다 */
+export type ActionFrom = { requestId: string; transcript: string }
+
 /** 못 했으면 화면에 보일 말, 했으면 null */
-export type ActionRun = (params: unknown) => Promise<string | null>
+export type ActionRun = (params: unknown, from: ActionFrom) => Promise<string | null>
 
 export type Outcome =
   /** 화면에서 할 일이 없는 답 */
@@ -41,12 +44,17 @@ export function cancelRequests() {
   stopRunning()
 }
 
+/** 그 요청만 버린다. 이미 새 요청이 와 있으면 새 요청은 그대로 둔다 */
+export function dropRequest(requestId: string) {
+  if (requestId === latest) cancelRequests()
+}
+
 /** 사람이 화면에서 같은 일을 직접 시작했다. 기다리던 요청의 그 동작은 하지 않고 까닭을 알린다 */
 export function holdPending(type: string, message: string) {
   if (latest && !handled.has(latest)) held = { id: latest, type, message }
 }
 
-export async function handleResponse({ request_id, status, action }: AgentResponse): Promise<Outcome> {
+export async function handleResponse({ request_id, status, action }: AgentResponse, transcript: string): Promise<Outcome> {
   if (status !== 'success' || !action) return { kind: 'none' }
   if (!sent.has(request_id) || handled.has(request_id) || request_id !== latest) return { kind: 'skipped' }
   // 기다리는 동안 같은 답이 또 와도 두 번 하지 않게 먼저 적는다
@@ -56,7 +64,7 @@ export async function handleResponse({ request_id, status, action }: AgentRespon
   if (!run) return { kind: 'failed', message: '이 동작은 아직 화면에서 할 수 없어요.' }
   let message: string | null
   try {
-    message = await run(action.params)
+    message = await run(action.params, { requestId: request_id, transcript })
   } catch {
     message = '화면에서 처리하지 못했어요.'
   }

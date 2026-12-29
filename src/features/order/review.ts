@@ -21,7 +21,8 @@ export type ReviewParams = {
 }
 
 export type ReviewState = {
-  review: { name: string; draft: OrderView } | null
+  /** said는 AI에게 말하거나 적은 문장. 사람이 주문 칸에서 연 확인에는 없다 */
+  review: { name: string; draft: OrderView; said?: string } | null
   busy: 'draft' | 'send' | null
   /** 지금 검토를 AI 요청이 열었다. 새 말이 왔을 때 사람이 연 것은 멈추지 않는다 */
   byAgent: boolean
@@ -73,9 +74,18 @@ export function userReviewing() {
   return !byAgent && (busy !== null || review !== null)
 }
 
-/** 초안을 만들고 확인 창을 띄운다. 주문은 나가지 않는다 */
-export async function startOrderReview({ symbol, venue, side, quantity, orderType, limitPrice }: ReviewParams, name: string, by: 'user' | 'agent' = 'user'): Promise<ReviewResult> {
-  const byAgent = by === 'agent'
+let writing = false
+
+/** 주문 칸에 사람이 적던 값이 있는가. AI 주문이 그 값을 덮어쓰지 않게 한다 */
+export const orderWriting = () => writing
+
+export function setOrderWriting(next: boolean) {
+  writing = next
+}
+
+/** 초안을 만들고 확인 창을 띄운다. 주문은 나가지 않는다. AI 요청이면 사람이 말한 문장(said)을 초안과 함께 둔다 */
+export async function startOrderReview({ symbol, venue, side, quantity, orderType, limitPrice }: ReviewParams, name: string, said?: string): Promise<ReviewResult> {
+  const byAgent = said !== undefined
   if (!byAgent) userStarts.forEach((listener) => listener())
   if (store.get().busy === 'send') return fail('앞의 주문을 보내는 중이에요.')
   const mine = ++turn
@@ -108,7 +118,7 @@ export async function startOrderReview({ symbol, venue, side, quantity, orderTyp
     const result = await createLiveDraft(target.accountId, venue, terms)
     if (mine !== turn) return fail(STALE)
     if (result.ok && result.data && matchesDraft(result.data, target.accountId, venue, terms)) {
-      store.set({ ...IDLE, byAgent, review: { name, draft: result.data } })
+      store.set({ ...IDLE, byAgent, review: { name, draft: result.data, said } })
       return { ok: true }
     }
     if (result.ok) message = result.data ? '주문 서버가 돌려준 조건이 요청과 달라 확인 창을 열지 않았어요.' : '주문 서버의 응답을 확인할 수 없어요.'
@@ -172,6 +182,8 @@ export async function confirmReview() {
   saveOrder({ name, view: draft, check: 'sending' })
   const outcome = await submitLive(draft).catch(() => ({ kind: 'unknown' }) as const)
   const cancel = draft.live.terms.kind === 'CANCEL'
+  // 적던 값이 이 주문으로 나갔다. 서버가 받지 않았으면 고쳐서 다시 낼 수 있게 그대로 지킨다
+  if (!cancel && outcome.kind !== 'refused') writing = false
   forgetCapacity()
   let refused: ReviewState['refused'] = null
   if (outcome.kind === 'done' && cancel && checkOf(outcome.view, Date.now()) === 'ok' && outcome.view.state !== 'REJECTED') {

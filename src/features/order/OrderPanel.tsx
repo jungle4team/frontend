@@ -3,7 +3,7 @@ import { formatNumber } from '../../shared/format'
 import type { Venue } from '../market/types'
 import { useLiveCapacity } from './live'
 import { setOrderQuote } from './quote'
-import { clearRefused, startOrderReview, useReview } from './review'
+import { clearRefused, setOrderWriting, startOrderReview, useReview } from './review'
 import { askedPrice, maxQuantity, orderProblem, parseAmount, SIDE_LABEL, stepPrice } from './rules'
 import { blockedText, orderTarget, useOrderTarget } from './target'
 import { isBlocking, useOrders } from './tracked'
@@ -82,6 +82,9 @@ export function OrderPanel({ symbol, name, price: givenPrice, bestAsk: givenAsk,
     return () => clearInterval(timer)
   }, [feedOff])
 
+  // 종목이 바뀌거나 새로 담겨 이 칸이 없어지면, 적던 값도 없다
+  useEffect(() => () => setOrderWriting(false), [])
+
   // 확인 창이 떠 있는 동안에도 이 시세가 살아 있는지 확인 창이 볼 수 있게 한다
   useEffect(() => {
     setOrderQuote({ symbol, venue, block: quoteBlock })
@@ -101,6 +104,7 @@ export function OrderPanel({ symbol, name, price: givenPrice, bestAsk: givenAsk,
     if (next.side !== undefined) setSide(next.side)
     if (next.limit !== undefined) setTyped(next.limit)
     if (next.quantity !== undefined) setQuantity(next.quantity)
+    setOrderWriting(true)
     setMessage('')
     clearRefused()
     setFilled(false)

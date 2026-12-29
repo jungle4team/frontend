@@ -1,19 +1,27 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { AgentResponse } from '../agent/api'
 import type { ChartAction } from '../chat/voiceChart'
 import { startLive, voiceSession } from './live'
 import './voice.css'
 
-type Props = { command: (text: string, action: ChartAction) => string; close: () => void; undo?: () => string }
+type Props = {
+  started: (requestId: string) => void
+  command: (text: string, action: ChartAction) => string
+  order: (response: AgentResponse, transcript: string) => Promise<string | null>
+  close: () => void
+  undo?: () => string
+}
 
-export function VoiceBar({ command, close, undo }: Props) {
+export function VoiceBar({ started, command, order, close, undo }: Props) {
   const [phase, setPhase] = useState<'check' | 'idle' | 'connecting' | 'live' | 'error'>('check')
   const [caption, setCaption] = useState('음성 설정 확인 중…')
   const [blocked, setBlocked] = useState(false)
   const [seconds, setSeconds] = useState(0)
   const [deadline, setDeadline] = useState(0)
   const session = useRef<ReturnType<typeof startLive> | null>(null)
-  const latest = useRef(command)
-  useLayoutEffect(() => { latest.current = command }, [command])
+  // 연결은 한 번 열어 두고, 부를 때마다 지금 화면의 함수를 쓴다
+  const latest = useRef({ started, command, order })
+  useLayoutEffect(() => { latest.current = { started, command, order } })
 
   useEffect(() => {
     const check = new AbortController()
@@ -50,7 +58,9 @@ export function VoiceBar({ command, close, undo }: Props) {
         setPhase('live')
         setCaption('“하이닉스 주봉 보여주고 RSI 켜 줘”')
       },
-      command: (text, action) => latest.current(text, action),
+      started: (id) => latest.current.started(id),
+      command: (text, action) => latest.current.command(text, action),
+      order: (response, transcript) => latest.current.order(response, transcript),
       caption: setCaption,
       blocked: setBlocked,
       ended(error) {
@@ -69,7 +79,7 @@ export function VoiceBar({ command, close, undo }: Props) {
   return (
     <div className="voice-bar">
       <div role="status">
-        <strong>{phase === 'live' ? '듣는 중 · ' + seconds + '초 남음' : 'GPT-Live · 음성 차트'}</strong>
+        <strong>{phase === 'live' ? '듣는 중 · ' + seconds + '초 남음' : 'GPT-Live · 차트와 주문 확인'}</strong>
         <span title={caption}>{caption}</span>
       </div>
       {blocked && <button type="button" onClick={() => session.current?.play()}>소리 켜기</button>}

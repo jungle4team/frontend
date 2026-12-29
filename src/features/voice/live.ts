@@ -1,11 +1,28 @@
+import { dropRequest } from '../agent/actions'
+import { readAgentResponse, type AgentResponse } from '../agent/api'
 import type { ChartAction } from '../chat/voiceChart'
 
 type UI = {
   ready: (deadline: number) => void
   caption: (text: string) => void
+  /** 서버가 발화 하나를 확정하고 처리를 시작했다 */
+  started: (requestId: string) => void
   command: (text: string, action: ChartAction) => string
+  /** 주문은 확인 창까지만 연다. 읽어 줄 말을 돌려주고, 새 요청에 밀렸으면 null */
+  order: (response: AgentResponse, transcript: string) => Promise<string | null>
   ended: (error?: string) => void
   blocked: (value: boolean) => void
+}
+
+/** AI 서버의 /__jay/voice/events가 보내는 이벤트 (ai 레포 README의 WebSocket 이벤트 순서) */
+type Turn = {
+  type: string
+  text?: string
+  request_id?: string
+  delegation_id?: string | null
+  repeat?: boolean
+  action?: { type: string } | null
+  answer?: string
 }
 
 export function liveError(error?: { code?: string; message?: string }) {
@@ -60,20 +77,58 @@ export function startLive(ui: UI) {
   const timeout = setTimeout(() => stop('음성 연결 시간이 초과됐어요.'), 45000)
   let events: WebSocket | undefined
 
-  function handleTurn(message: { type: string; text: string; delegation_id?: string | null; repeat?: boolean; action?: ChartAction; answer?: string }) {
+  // 이 연결에서 마지막으로 시작한 요청. taken이면 답을 이미 받았다
+  let request = { id: '', taken: true }
+  const seen = new Set<string>()
+
+  function handleTurn(message: Turn) {
     if (signal.aborted || !started || channel?.readyState !== 'open') return
-    const { type, text, delegation_id: id, repeat } = message
+    const { type, text, request_id: requestId, delegation_id: delegation, repeat, action } = message
+    // 시작과 취소 이벤트에는 text가 없다
+    if (type === 'request_started') {
+      if (!requestId || seen.has(requestId)) return
+      seen.add(requestId)
+      request = { id: requestId, taken: false }
+      return ui.started(requestId)
+    }
+    if (type === 'request_cancelled') {
+      if (!requestId || requestId !== request.id) return
+      request.taken = true
+      return dropRequest(requestId)
+    }
+    if (!text) return
     if (type === 'caption') return ui.caption(text)
-    if (type !== 'command' || !text) return
-    let content = '차트 변경 내용을 다시 말씀해 주세요.'
-    if (repeat) content = lastResult || '아직 안내한 차트 결과가 없어요.'
-    else if (message.action?.type === 'update_chart') {
-      content = ui.command(text, message.action)
-    } else if (typeof message.answer === 'string') content = message.answer
-    if (!repeat) lastResult = content
+    if (type !== 'command') return
+    // 다시 듣기에는 요청 ID가 없다. 직전 안내만 읽고 아무것도 하지 않는다
+    if (repeat) return say(lastResult || '아직 안내한 결과가 없어요.', delegation)
+    // 마지막 요청의 첫 답만 받는다. 요청 ID를 보내지 않던 AI 서버의 차트 답은 그대로 받는다
+    if (requestId !== undefined) {
+      if (requestId !== request.id || request.taken) return
+      request.taken = true
+    }
+    if (action?.type === 'open_order_review') {
+      const response = readAgentResponse(message, request.id)
+      if (response) return void order(response, text, delegation)
+    }
+    let content = '다시 말씀해 주세요.'
+    if (action?.type === 'update_chart') content = ui.command(text, action as ChartAction)
+    else if (typeof message.answer === 'string') content = message.answer
+    lastResult = content
+    say(content, delegation)
+  }
+
+  async function order(response: AgentResponse, transcript: string, delegation?: string | null) {
+    const content = await ui.order(response, transcript).catch(() => '주문 확인을 열지 못했어요.')
+    // 초안을 만드는 동안 새로 말했거나 연결을 끝냈으면 안내하지 않는다
+    if (content === null || response.request_id !== request.id) return
+    lastResult = content
+    if (!signal.aborted) say(content, delegation)
+  }
+
+  function say(content: string, delegation?: string | null) {
     ui.caption(content)
     try {
-      channel.send(JSON.stringify({ type: 'session.commentary.append', event_id: crypto.randomUUID(), delegation_id: id, content }))
+      channel!.send(JSON.stringify({ type: 'session.commentary.append', event_id: crypto.randomUUID(), delegation_id: delegation, content }))
     } catch { stop('음성 응답을 전달하지 못했어요.') }
   }
 
@@ -97,6 +152,8 @@ export function startLive(ui: UI) {
   function stop(error?: string) {
     if (signal.aborted) return
     abort.abort()
+    // 만들던 주문 초안도 그만둔다. 이미 뜬 확인 창은 사람이 닫는다
+    if (request.id) dropRequest(request.id)
     clearTimeout(timeout)
     clearTimeout(limit)
     events?.close()

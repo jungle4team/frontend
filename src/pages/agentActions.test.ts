@@ -60,7 +60,7 @@ describe('직접 시작한 주문과 AI 주문', () => {
     await mine
     const draft = reviewState().review?.draft.id
 
-    expect(await handleResponse(answer('late'))).toMatchObject({ kind: 'failed' })
+    expect(await handleResponse(answer('late'), '삼전 10주 사줘')).toMatchObject({ kind: 'failed' })
     expect(stockView().symbol).toBe('000660')
     expect(orderFill()).toBeUndefined()
     expect(reviewState().review?.draft.id).toBe(draft)
@@ -79,7 +79,7 @@ describe('직접 시작한 주문과 AI 주문', () => {
   it('AI가 만들던 초안은 새 말이 오면 버린다', async () => {
     const server = fakeServer()
     trackRequest('old')
-    const running = handleResponse(answer('old'))
+    const running = handleResponse(answer('old'), '삼전 10주 사줘')
     cancelRequests()
     server.release()
     expect(await running).toEqual({ kind: 'skipped' })
@@ -89,10 +89,10 @@ describe('직접 시작한 주문과 AI 주문', () => {
   it('새 요청이 되묻기로 끝나도, 앞 요청이 만들던 초안은 뒤늦게 뜨지 않는다', async () => {
     const server = fakeServer()
     trackRequest('first')
-    const running = handleResponse(answer('first'))
+    const running = handleResponse(answer('first'), '삼전 10주 사줘')
     // 음성 순서: 취소를 따로 부르지 않고 다음 요청을 적는다
     trackRequest('second')
-    await handleResponse({ request_id: 'second', status: 'needs_clarification', answer: '몇 주를 살까요?', action: null })
+    await handleResponse({ request_id: 'second', status: 'needs_clarification', answer: '몇 주를 살까요?', action: null }, '삼전 10주 사줘')
     server.release()
     expect(await running).toEqual({ kind: 'skipped' })
     expect(reviewState()).toMatchObject({ review: null, busy: null })
@@ -115,7 +115,7 @@ describe('직접 시작한 주문과 AI 주문', () => {
     await mine
     const draft = reviewState().review?.draft.id
 
-    expect(await handleResponse(answer('during'))).toMatchObject({ kind: 'failed' })
+    expect(await handleResponse(answer('during'), '삼전 10주 사줘')).toMatchObject({ kind: 'failed' })
     expect(stockView().symbol).toBe('000660')
     expect(orderFill()).toBeUndefined()
     expect(reviewState().review?.draft.id).toBe(draft)
@@ -124,7 +124,7 @@ describe('직접 시작한 주문과 AI 주문', () => {
     // 확인 창을 닫고 새로 부탁하면 연다
     cancelReview()
     trackRequest('after')
-    expect(await handleResponse(answer('after'))).toEqual({ kind: 'done' })
+    expect(await handleResponse(answer('after'), '삼전 10주 사줘')).toEqual({ kind: 'done' })
     expect(reviewState().review?.draft.terms.symbol).toBe('005930')
   })
 
@@ -134,7 +134,7 @@ describe('직접 시작한 주문과 AI 주문', () => {
     await startOrderReview(hynix, 'SK하이닉스')
     cancelReview()
     trackRequest('next-again')
-    expect(await handleResponse(answer('next-again'))).toEqual({ kind: 'done' })
+    expect(await handleResponse(answer('next-again'), '삼전 10주 사줘')).toEqual({ kind: 'done' })
     expect(reviewState().review?.draft.terms).toMatchObject({ symbol: '005930', quantity: 2 })
   })
 })

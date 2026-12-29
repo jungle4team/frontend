@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { sideScroll } from '../../shared/ui/sideScroll'
 import { cancelRequests, handleResponse, trackRequest } from '../agent/actions'
-import { askAgent, type AgentResult } from '../agent/api'
+import { askAgent, type AgentResponse, type AgentResult } from '../agent/api'
 import { VoiceBar } from '../voice/VoiceBar'
 import { before, changed, forAgent, respond, type Answer } from './commands'
 import { voiceChart, type ChartAction } from './voiceChart'
@@ -20,6 +20,8 @@ type Step = { before: Partial<View>; after: Partial<View> }
 
 /** 되돌리기 단추가 위 줄에 남는 시간 */
 const UNDO_FOR = 2 * 60 * 1000
+
+const OVER_LIMIT = `오늘 쓸 수 있는 ${LIMIT}번을 모두 썼어요.\n시세와 주문은 그대로 쓸 수 있어요.`
 
 /** AI 서버의 답을 못 쓰는 까닭. 서버가 없으면 정해 둔 규칙의 답에 덧붙인다 */
 const NO_AGENT: Record<Exclude<Extract<AgentResult, { ok: false }>['reason'], 'unreachable' | 'stopped'>, string> = {
@@ -172,7 +174,7 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
     const asks = response.status === 'needs_clarification'
     settle(chat, id, { text: response.answer, asks: asks || undefined, failed: response.status === 'error' || undefined })
     answered(asks)
-    const outcome = await handleResponse(response)
+    const outcome = await handleResponse(response, text)
     if (outcome.kind === 'failed') {
       setChats((prev) =>
         prev.map((item) => (item.id === chat ? { ...item, messages: [...item.messages, { text: outcome.message, failed: true }] } : item)),
@@ -209,7 +211,7 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
     const now = controls.read()
     const asked = !!last?.asks
     stopAsking()
-    let answer: Answer = { reply: { text: `오늘 쓸 수 있는 ${LIMIT}번을 모두 썼어요.\n시세와 주문은 그대로 쓸 수 있어요.`, failed: true } }
+    let answer: Answer = { reply: { text: OVER_LIMIT, failed: true } }
     if (usedToday() < LIMIT) {
       setUsed(countUse())
       answer = voice ? voiceChart(voice, now, text) : respond(text, now)
@@ -229,6 +231,30 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
     setView({ ...now, ...answer.change })
     if (mode !== 'open' && !voice) show('msg')
     return reply.text
+  }
+
+  // 음성은 마이크가 켜진 막대를 그대로 두고 대화 기록에만 남긴다
+  const voiceStarted = (requestId: string) => {
+    stopAsking()
+    trackRequest(requestId)
+  }
+
+  const voiceOrder = async (response: AgentResponse, transcript: string) => {
+    const id = response.request_id
+    const chat = add(controls.read(), [{ text: transcript, me: true }, { text: '확인하고 있어요', pending: id }])
+    const done = (text: string, failed?: boolean) => {
+      settle(chat, id, { text, failed })
+      return text
+    }
+    // 떠 있는 확인 창의 조건을 바꾸지 않는다. 누르려던 주문이 다른 주문이 되면 안 된다
+    if (document.querySelector('dialog[open]')) return done('주문 확인 창을 닫은 뒤 다시 말씀해 주세요.', true)
+    if (usedToday() >= LIMIT) return done(OVER_LIMIT, true)
+    setUsed(countUse())
+    const outcome = await handleResponse(response, transcript)
+    if (outcome.kind === 'failed') return done(outcome.message, true)
+    if (outcome.kind !== 'skipped') return done(response.answer)
+    done('이 요청은 멈췄어요.')
+    return null
   }
 
   const applyHistory = (redo: boolean) => {
@@ -355,7 +381,7 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
       onClickCapture={early}
     >
       {mode === 'voice' && (
-        <VoiceBar command={run} close={open} undo={done.length ? () => applyHistory(false) : undefined} />
+        <VoiceBar started={voiceStarted} command={run} order={voiceOrder} close={open} undo={done.length ? () => applyHistory(false) : undefined} />
       )}
       <div className="notch-bar" inert={mode === 'msg' || mode === 'voice'}>
         <span className="wave" aria-hidden="true">
@@ -441,7 +467,7 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
             autoComplete="off"
           />
           {import.meta.env.DEV && (
-            <button type="button" className="voice-toggle" onClick={() => show('voice')} aria-label="음성 차트 열기">
+            <button type="button" className="voice-toggle" onClick={() => show('voice')} aria-label="음성으로 말하기">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                 <rect x="9" y="2" width="6" height="12" rx="3" />
                 <path d="M5 10a7 7 0 0 0 14 0M12 17v5M9 22h6" />
