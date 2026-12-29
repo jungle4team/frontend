@@ -11,6 +11,7 @@ import { HoldingsTable } from '../account/HoldingsTable'
 import { holdingsOf, reloadAccount, type AccountData } from '../account/live'
 import { balance, todayOrders } from '../account/mock'
 import { TodayOrders } from '../account/TodayOrders'
+import { useSession } from '../auth/session'
 import { EventList } from '../briefing/EventList'
 import { IssueCards } from '../briefing/Issues'
 import { EVENTS, FLOWS, INDEXES, LAST_DAY, NEWS, SECTOR_NOTE } from '../briefing/mock'
@@ -22,12 +23,15 @@ import { DrawingMenu } from '../chart/DrawingMenu'
 import { aggregate, isIntraday, type Frame } from '../chart/frames'
 import { IndicatorMenu } from '../chart/IndicatorMenu'
 import { loadSettings, saveSettings, subscribeSettings } from '../chart/settings'
+import type { Bar } from '../chart/types'
 import { useDrawing } from '../chart/useDrawing'
 import { FeedStatus } from '../market/FeedStatus'
 import { LiveChart } from '../market/LiveChart'
 import { visibleBook } from '../market/state'
 import { useMarket, type Market } from '../market/useMarket'
 import { prevCloseOf, type MinuteFrame } from '../market/view'
+import { useHistory, type HistoryFrame } from '../stock/history'
+import { HistoryEmpty } from '../stock/HistoryEmpty'
 import { dailyBars, orderBook, quote } from '../stock/mock'
 import { OrderBookTable } from '../stock/OrderBookTable'
 import { useList, watchList } from '../stock/watch'
@@ -64,6 +68,14 @@ const LIVE_FRAMES = [{ value: '1m', label: '1분' }, { value: '5m', label: '5분
 
 const useSymbol = () => useSyncExternalStore(subscribeStockView, stockView).symbol
 
+/** 서버에서 시세를 받을 사람. 주식현황처럼 실시간 시세가 붙었고 로그인한 때만 */
+function useOwner(market: Market) {
+  const session = useSession()
+  return market.live && session.status === 'member' ? session.me.userId : undefined
+}
+
+const NO_BARS: Bar[] = []
+
 function ChartBlock({ item, market, onFrame, drawable }: Props & { market: Market }) {
   const followed = useSymbol()
   const symbol = item.symbol ?? followed
@@ -78,16 +90,18 @@ function ChartBlock({ item, market, onFrame, drawable }: Props & { market: Marke
   // 시세 서버가 없으면 분봉이 없다
   const frame: Frame = live || !isIntraday(wanted) ? wanted : 'day'
   const minute = isIntraday(frame)
-  const daily = useMemo(() => dailyBars(symbol), [symbol])
-  const bars = useMemo(() => (minute ? [] : aggregate(daily, frame)), [daily, frame, minute])
+  const { history, retry } = useHistory(useOwner(market), symbol, state.want.venue, minute ? null : (frame as HistoryFrame))
+  const sampleBars = useMemo(() => (minute ? [] : aggregate(dailyBars(symbol), frame)), [symbol, frame, minute])
+  const bars = history.kind === 'sample' ? sampleBars : history.kind === 'real' ? history.bars : NO_BARS
+  const frameLabel = LIVE_FRAMES.find((option) => option.value === frame)?.label ?? frame
   const chart = { indicators: settings.on, extras: settings.extras, mas: settings.mas, dark, drawing: drawable ? drawing : undefined }
-  const label = `${stock.name} ${LIVE_FRAMES.find((option) => option.value === frame)?.label ?? frame}봉 차트`
+  const label = `${stock.name} ${frameLabel}봉 차트`
 
   return (
     <section className="my-chart" aria-label={`${stock.name} 차트`}>
       <header>
         <h2>{stock.name}</h2>
-        {!live && <span className="mock-tag">예시 데이터</span>}
+        {!live ? <span className="mock-tag">예시 데이터</span> : !minute && history.kind === 'sample' && <span className="mock-tag">예시 값</span>}
         {price !== null && (
           <p className={prevClose === null ? '' : changeClass(price - prevClose)}>
             {formatNumber(price)}
@@ -105,8 +119,10 @@ function ChartBlock({ item, market, onFrame, drawable }: Props & { market: Marke
       </header>
       {minute ? (
         <LiveChart {...chart} state={state} frame={frame as MinuteFrame} onOlder={market.loadOlder} label={label} />
-      ) : (
+      ) : bars.length > 0 ? (
         <CandleChart {...chart} label={label} bars={bars} frame={frame} />
+      ) : (
+        <HistoryEmpty history={history} label={frameLabel} onRetry={retry} />
       )}
     </section>
   )
@@ -134,12 +150,14 @@ function BookBlock({ market, own }: { market: Market; own?: string }) {
 
 function LiveWatchBlock({ market, account, onOpenStock }: Props & { market: Market }) {
   const symbol = useSymbol()
+  const userId = useOwner(market)
   const { tick } = market.state
   return (
     <WatchBlock
       selected={symbol}
       live={market.live && tick ? { price: tick.price, prevClose: prevCloseOf(tick) } : undefined}
       note={!market.live ? undefined : tick ? '다른 종목은 예시' : '예시'}
+      quoteFor={userId === undefined ? undefined : { userId, venue: market.state.want.venue }}
       account={account}
       onSelect={onOpenStock}
     />
