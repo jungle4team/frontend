@@ -3,9 +3,9 @@ import type { ChartAction } from '../chat/voiceChart'
 import { startLive, voiceSession } from './live'
 import './voice.css'
 
-type Props = { command: (text: string, action: ChartAction) => string; close: () => void }
+type Props = { command: (text: string, action: ChartAction) => string; close: () => void; undo?: () => string }
 
-export function VoiceBar({ command, close }: Props) {
+export function VoiceBar({ command, close, undo }: Props) {
   const [phase, setPhase] = useState<'check' | 'idle' | 'connecting' | 'live' | 'error'>('check')
   const [caption, setCaption] = useState('음성 설정 확인 중…')
   const [blocked, setBlocked] = useState(false)
@@ -74,6 +74,7 @@ export function VoiceBar({ command, close }: Props) {
       </div>
       {blocked && <button type="button" onClick={() => session.current?.play()}>소리 켜기</button>}
       {phase === 'idle' && <button type="button" className="send" onClick={start}>마이크 켜기</button>}
+      {undo && <button type="button" onClick={() => setCaption(undo())}>되돌리기</button>}
       <button type="button" className={active ? 'voice-end' : ''} onClick={() => { session.current?.stop(); close() }}>
         {active ? '종료' : '닫기'}
       </button>

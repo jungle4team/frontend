@@ -111,6 +111,8 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
   }
 
   const run = (text: string, voice?: ChartAction) => {
+    // 모달이 뒤쪽 클릭을 막아도 이미 연결된 음성 명령은 계속 들어온다.
+    if (voice && document.querySelector('dialog[open]')) return '주문 확인 창을 닫은 뒤 다시 말씀해 주세요.'
     const now = controls.read()
     let answer: Answer = { reply: { text: `오늘 쓸 수 있는 ${LIMIT}번을 모두 썼어요.\n시세와 주문은 그대로 쓸 수 있어요.`, failed: true } }
     if (usedToday() < LIMIT) {
@@ -130,6 +132,13 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
     return reply.text
   }
 
+  const applyHistory = (redo: boolean) => {
+    const now = controls.read()
+    const reply = stepBack(redo)
+    add(now, [reply])
+    return reply.text
+  }
+
   const act = (action: Action) => {
     if (action.kind === 'ask') return run(action.text)
     // 단추로 고른 것은 사람이 한 일이라 되돌리기에 쌓지 않는다. 바뀐 화면이 보이게 접는다
@@ -137,7 +146,7 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
       controls.apply(action.change)
       return show('')
     }
-    add(controls.read(), [stepBack(action.kind === 'redo')])
+    applyHistory(action.kind === 'redo')
     if (mode !== 'open') show('msg')
   }
 
@@ -247,7 +256,9 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
       onMouseLeave={leave}
       onClickCapture={early}
     >
-      {mode === 'voice' && <VoiceBar command={run} close={open} />}
+      {mode === 'voice' && (
+        <VoiceBar command={run} close={open} undo={done.length ? () => applyHistory(false) : undefined} />
+      )}
       <div className="notch-bar" inert={mode === 'msg' || mode === 'voice'}>
         <span className="wave" aria-hidden="true">
           <b />

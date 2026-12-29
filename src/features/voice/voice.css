@@ -38,9 +38,26 @@
 }
 
 .voice-bar button {
+  flex-shrink: 0;
   padding: 0 0.65rem;
   height: 2.2rem;
   background: var(--chip);
+}
+
+@media (max-width: 32rem) {
+  .notch[data-s='voice'] {
+    height: 8rem;
+  }
+
+  .notch .voice-bar {
+    flex-wrap: wrap;
+    align-content: center;
+    justify-content: flex-end;
+  }
+
+  .voice-bar > div {
+    flex-basis: 100%;
+  }
 }
 
 .notch .voice-end,
