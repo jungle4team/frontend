@@ -1,0 +1,502 @@
+/* 내 탭의 배치 바꾸기 */
+.my-arrange {
+  position: absolute;
+  right: 0.4rem;
+  bottom: 0.4rem;
+  padding: 0.45rem 0.85rem;
+  border: 1px solid var(--line);
+  background: var(--float);
+  box-shadow: 0 0.3rem 0.9rem rgb(0 0 0 / 0.14);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.my-primary {
+  padding: 0.45rem 1rem;
+  background: var(--ink);
+  color: var(--panel);
+  font-weight: 600;
+}
+
+.my-empty {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.7rem;
+  font-weight: 600;
+}
+
+/* 윗줄 */
+.my-editbar {
+  flex-wrap: wrap;
+  transition:
+    opacity var(--swap),
+    transform var(--swap);
+}
+
+@starting-style {
+  .my-editbar {
+    opacity: 0;
+    transform: translateY(-0.3rem);
+  }
+}
+
+.my-name {
+  width: 11rem;
+  padding: 0.35rem 0.6rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: var(--panel);
+  font-weight: 600;
+}
+
+.my-first {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--sub);
+}
+
+.my-first select {
+  color: var(--ink);
+}
+
+.my-space {
+  flex: 1;
+}
+
+.my-rule {
+  width: 1px;
+  height: 1.1rem;
+  background: var(--line);
+}
+
+/* 단추 모양 없이 그림만 */
+.my-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  color: var(--sub);
+}
+
+.my-icon:hover:not(:disabled),
+.my-icon[aria-pressed='true'] {
+  color: var(--ink);
+}
+
+.my-icon:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.my-icon svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+/* 격자 */
+.my-page[data-editing] .my-plane::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: calc(var(--rows) / 24 * 100%);
+  background: radial-gradient(circle, var(--sel) 1px, transparent 1.6px) 0 0 / calc(100% / 48) calc(100% / var(--rows));
+}
+
+.my-page[data-editing] .my-cell {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+  transition:
+    left 0.14s ease-out,
+    top 0.14s ease-out,
+    width 0.14s ease-out,
+    height 0.14s ease-out;
+}
+
+.my-page[data-editing] .my-cell[data-held] {
+  z-index: 3;
+  cursor: grabbing;
+  opacity: 0.85;
+  transition: none;
+}
+
+.my-page[data-editing] .my-block {
+  padding-top: 2rem;
+}
+
+.my-page[data-editing] .my-cell:hover .my-block {
+  box-shadow: 0 0 0 1px var(--sel);
+}
+
+.my-page[data-editing] .my-cell:focus-visible .my-block {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+.my-page[data-editing] .my-cell[data-held] .my-block {
+  box-shadow: 0 0.8rem 2rem rgb(0 0 0 / 0.25);
+}
+
+.my-page[data-editing] .my-cell[data-fresh] .my-block {
+  animation: my-fresh 1.2s ease-out;
+}
+
+@keyframes my-fresh {
+  from,
+  40% {
+    box-shadow: 0 0 0 2px var(--ink);
+  }
+  to {
+    box-shadow: 0 0 0 2px transparent;
+  }
+}
+
+/* 이름 줄 */
+.my-head {
+  position: absolute;
+  top: 0.25rem;
+  left: 0.25rem;
+  right: 0.25rem;
+  height: 2rem;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0.15rem 0 0.4rem;
+  border-radius: 0.55rem 0.55rem 0 0;
+  background: var(--well);
+  font-size: 0.85rem;
+  overflow: hidden;
+}
+
+.my-head > svg {
+  flex: none;
+  width: 0.95rem;
+  height: 0.95rem;
+  stroke-width: 2.6;
+  color: var(--sub);
+}
+
+.my-head b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.my-head select {
+  min-width: 0;
+  padding: 0.15rem 0.4rem;
+  background-color: var(--panel);
+  font-size: 0.8rem;
+}
+
+.my-head > span {
+  flex: 1;
+}
+
+.my-head .my-icon {
+  width: 1.7rem;
+  height: 1.7rem;
+}
+
+/* 크기 손잡이 */
+.my-rz {
+  position: absolute;
+  z-index: 1;
+}
+
+.my-rz[data-edge='n'],
+.my-rz[data-edge='s'] {
+  left: 0.9rem;
+  right: 0.9rem;
+  height: 0.55rem;
+  cursor: ns-resize;
+}
+
+.my-rz[data-edge='e'],
+.my-rz[data-edge='w'] {
+  top: 0.9rem;
+  bottom: 0.9rem;
+  width: 0.55rem;
+  cursor: ew-resize;
+}
+
+.my-rz[data-edge='n'],
+.my-rz[data-edge='nw'],
+.my-rz[data-edge='ne'] {
+  top: 0;
+}
+
+.my-rz[data-edge='s'],
+.my-rz[data-edge='sw'],
+.my-rz[data-edge='se'] {
+  bottom: 0;
+}
+
+.my-rz[data-edge='w'],
+.my-rz[data-edge='nw'],
+.my-rz[data-edge='sw'] {
+  left: 0;
+}
+
+.my-rz[data-edge='e'],
+.my-rz[data-edge='ne'],
+.my-rz[data-edge='se'] {
+  right: 0;
+}
+
+.my-rz[data-edge='nw'],
+.my-rz[data-edge='ne'],
+.my-rz[data-edge='sw'],
+.my-rz[data-edge='se'] {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.my-rz[data-edge='nw'],
+.my-rz[data-edge='se'] {
+  cursor: nwse-resize;
+}
+
+.my-rz[data-edge='ne'],
+.my-rz[data-edge='sw'] {
+  cursor: nesw-resize;
+}
+
+/* 가리킬 때 잡을 수 있는 변을 표시한다 */
+.my-cell:hover .my-rz::after,
+.my-cell:focus-visible .my-rz::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  border-radius: 1rem;
+  background: var(--sub);
+}
+
+.my-cell .my-rz[data-edge='n']::after,
+.my-cell .my-rz[data-edge='s']::after {
+  width: 1.4rem;
+  height: 0.2rem;
+}
+
+.my-cell .my-rz[data-edge='e']::after,
+.my-cell .my-rz[data-edge='w']::after {
+  width: 0.2rem;
+  height: 1.4rem;
+}
+
+.my-cell .my-rz:not([data-edge='n'], [data-edge='s'], [data-edge='e'], [data-edge='w'])::after {
+  width: 0.3rem;
+  height: 0.3rem;
+}
+
+/* 놓일 자리 */
+.my-page[data-editing] .my-drop {
+  pointer-events: none;
+}
+
+.my-drop i {
+  display: block;
+  height: 100%;
+  border: 2px dashed var(--sub);
+  border-radius: 0.55rem;
+}
+
+.my-tip {
+  position: fixed;
+  z-index: 30;
+  pointer-events: none;
+  padding: 0.3rem 0.55rem;
+  border-radius: 0.45rem;
+  background: var(--ink);
+  color: var(--panel);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+/* 블록 목록 */
+.my-side {
+  flex: none;
+  width: 16rem;
+  margin-left: 0.75rem;
+  overflow: hidden;
+  transition:
+    width 0.2s ease-out,
+    margin-left 0.2s ease-out,
+    visibility 0.2s;
+}
+
+.my-side[data-closed] {
+  width: 0;
+  margin-left: 0;
+  visibility: hidden;
+}
+
+@starting-style {
+  .my-side {
+    width: 0;
+    margin-left: 0;
+  }
+}
+
+.my-side > div {
+  width: 16rem;
+  height: 100%;
+  overflow-y: auto;
+  padding: 0.7rem;
+  border-radius: 0.55rem;
+  background: var(--panel);
+  interpolate-size: allow-keywords;
+}
+
+.my-side h2 {
+  font-size: 0.95rem;
+}
+
+.my-side p {
+  font-size: 0.8rem;
+}
+
+.my-side summary {
+  margin-top: 0.6rem;
+  padding: 0.35rem 0.2rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* 묶음은 높이가 늘고 줄며 펴지고 접힌다 */
+.my-side details::details-content {
+  height: 0;
+  overflow: clip;
+  opacity: 0;
+  transition:
+    height 0.2s ease-out,
+    opacity 0.2s ease-out,
+    content-visibility 0.2s allow-discrete;
+}
+
+.my-side details[open]::details-content {
+  height: auto;
+  opacity: 1;
+}
+
+.my-side ul {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.my-side li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.5rem;
+  border-radius: 0.45rem;
+  background: var(--well);
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.my-side li[data-full] {
+  background: none;
+  cursor: default;
+}
+
+.my-side li > span {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 0.85rem;
+}
+
+.my-side li b small {
+  margin-left: 0.35rem;
+  font-weight: 500;
+  color: var(--sub);
+}
+
+.my-side li button {
+  flex: none;
+  padding: 0.25rem 0.55rem;
+  background: var(--panel);
+  font-size: 0.8rem;
+}
+
+.my-side li button:hover {
+  background: var(--hover);
+}
+
+.my-card rect.none {
+  fill: none;
+  stroke: var(--sel);
+  stroke-dasharray: 4 3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .my-editbar,
+  .my-side,
+  .my-side details::details-content,
+  .my-page[data-editing] .my-cell {
+    transition: none;
+  }
+}
+
+/* 좁은 화면에서는 끌지 않고 목록의 넣기·빼기로 바꾼다 */
+@media (max-width: 56rem) {
+  .my-arrange {
+    position: fixed;
+  }
+
+  .my-work {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  /* 이름 줄이 제 블록에 붙게 칸은 기준점만 남긴다 */
+  .my-page[data-editing] .my-cell {
+    position: relative;
+    left: auto;
+    top: auto;
+    cursor: default;
+    touch-action: auto;
+  }
+
+  .my-page[data-editing] .my-plane::before {
+    display: none;
+  }
+
+  .my-page[data-editing] .my-block[data-type='chart'] {
+    height: 24rem;
+  }
+
+  .my-rz {
+    display: none;
+  }
+
+  .my-side li {
+    cursor: default;
+  }
+
+  .my-side,
+  .my-side > div {
+    width: auto;
+    margin-left: 0;
+  }
+
+  .my-side[data-closed] {
+    display: none;
+  }
+}

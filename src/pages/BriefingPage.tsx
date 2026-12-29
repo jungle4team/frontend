@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { holdingsOf, useAccount } from '../features/account/live'
 import { EventList } from '../features/briefing/EventList'
-import { rankIssues, type Lookup } from '../features/briefing/feed'
 import { IssueCards } from '../features/briefing/Issues'
-import { EVENTS, FLOWS, INDEXES, ISSUES, LAST_DAY, NEWS, SECTOR_NOTE } from '../features/briefing/mock'
+import { EVENTS, FLOWS, INDEXES, LAST_DAY, NEWS, SECTOR_NOTE } from '../features/briefing/mock'
 import { NewsFeed } from '../features/briefing/NewsFeed'
 import { ClosingSummary, IndexGrid, InvestorFlows } from '../features/briefing/Signal'
-import { quote, STOCKS } from '../features/stock/mock'
+import { lookup, rateOf, SECTORS, useIssues } from '../features/briefing/stocks'
 import { useList, watchList } from '../features/stock/watch'
 import { Segmented } from '../shared/ui/Segmented'
 import './BriefingPage.css'
@@ -20,12 +19,6 @@ const PARTS = [
 ] as const
 
 type Part = (typeof PARTS)[number]['value']
-
-const lookup: Lookup = (symbol) => STOCKS.find((stock) => stock.symbol === symbol)
-const rateOf = (symbol: string) => {
-  const { price, prevClose } = quote(symbol)
-  return (price / prevClose - 1) * 100
-}
 
 // 위의 세 칸: 누르면 그 자리로 넘기고, 굴리면 지금 있는 자리를 표시한다
 function useJump() {
@@ -77,12 +70,7 @@ export function BriefingPage() {
   const holdings = holdingsOf(useAccount())
   const held = useMemo(() => holdings.map((holding) => holding.symbol), [holdings])
   const watched = useList(watchList)
-  const issues = useMemo(() => {
-    const weights = new Map(holdings.map((holding) => [holding.symbol, holding.weightPct ?? 0]))
-    return rankIssues(ISSUES, NEWS, (symbol) => weights.get(symbol) ?? 0)
-  }, [holdings])
-  // 소식이 있는 업종만 고를 수 있게
-  const sectors = useMemo(() => [...new Set(STOCKS.filter((stock) => NEWS.some((item) => item.symbols.includes(stock.symbol))).map((stock) => stock.sector))], [])
+  const issues = useIssues(holdings)
   const { root, part, jump } = useJump()
 
   const open = (symbol: string) => {
@@ -105,7 +93,7 @@ export function BriefingPage() {
         <IssueCards issues={issues} lookup={lookup} rateOf={rateOf} onOpenStock={open} />
       </div>
       <div id="br-news" className="br-section">
-        <NewsFeed news={NEWS} lookup={lookup} sectors={sectors} held={held} watched={watched} lastDay={LAST_DAY} onOpenStock={open} />
+        <NewsFeed news={NEWS} lookup={lookup} sectors={SECTORS} held={held} watched={watched} lastDay={LAST_DAY} onOpenStock={open} />
       </div>
       <div id="br-events" className="br-section">
         <EventList events={EVENTS} held={held} watched={watched} onOpenStock={open} />

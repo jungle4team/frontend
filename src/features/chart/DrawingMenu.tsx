@@ -43,7 +43,7 @@ export function DrawingMenu({ drawing }: { drawing: Drawer }) {
     <>
       <details ref={box} className={current ? 'draw-menu picked' : 'draw-menu'} onKeyDown={onKeyDown} onToggle={fit}>
         <summary>{current?.label ?? '그리기'}</summary>
-        <div className="draw-list" role="group" aria-label="그리기 도구">
+        <div className="draw-list pop-menu" role="group" aria-label="그리기 도구">
           {GROUPS.map((group) => (
             <section key={group}>
               <h3>{group}</h3>

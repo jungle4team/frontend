@@ -1,0 +1,13 @@
+// 내 탭에서 쓰는 선 그림
+export const CLOSE = 'M6 6l12 12M18 6 6 18'
+export const COPY = 'M11 9h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM5 15a2 2 0 0 1-2-2V6a3 3 0 0 1 3-3h7a2 2 0 0 1 2 2'
+export const GRIP = 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01'
+export const UNDO = 'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11'
+export const REDO = 'm15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13'
+export const FILL = 'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7'
+export const LIST = 'M4 5h16v14H4zM15 5v14'
+export const TRASH = 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5'
+export const PLUS = 'M12 5v14M5 12h14'
+export const MINUS = 'M5 12h14'
+export const KEEP = 'M6 4h12v16l-6-4-6 4z'
+export const TAKE = 'M12 3v11m0 0-4-4m4 4 4-4M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3'

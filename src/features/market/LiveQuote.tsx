@@ -4,7 +4,7 @@ import '../stock/StockHeader.css'
 import './market.css'
 
 /** 현재가·등락률과 방금 체결. 값이 없으면 비우고, 0은 0으로 적는다 */
-export function LiveQuote({ state, name }: { state: MarketState; name?: string }) {
+export function LiveQuote({ state, name, flags }: { state: MarketState; name?: string; flags?: string[] }) {
   const { tick } = state
   const change = tick?.changePercent ?? null
   const old = tick !== null && referencePrice(state) === null
@@ -18,6 +18,11 @@ export function LiveQuote({ state, name }: { state: MarketState; name?: string }
           <>
             <h1>{name}</h1>
             <span className="sub">{state.want.symbol}</span>
+            {flags?.map((flag) => (
+              <span key={flag} className="stock-flag">
+                {flag}
+              </span>
+            ))}
           </>
         )}
         <strong>

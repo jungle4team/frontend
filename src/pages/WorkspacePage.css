@@ -1,0 +1,328 @@
+.my-page {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.my-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.my-tabs {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+/* 고른 자리 표시가 옮겨 간 흔적이 넘침으로 남지 않게 자른다. 초점 테두리는 보인다 */
+.my-tabs .seg {
+  overflow: clip;
+  overflow-clip-margin: 4px;
+  background: var(--panel);
+}
+
+.my-tabs .seg > i {
+  background: var(--well);
+}
+
+.my-add {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.1rem;
+  height: 2.1rem;
+  color: var(--sub);
+}
+
+.my-add:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.my-add svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.my-bar .mock-tag {
+  margin-left: auto;
+}
+
+/* 예시 표시는 윗줄에 한 번만 */
+.my-block .br-panel .mock-tag,
+.my-block .account-summary .mock-tag {
+  display: none;
+}
+
+.my-work {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+/* 칸 사이를 띄운 만큼 바깥으로 내어 다른 화면과 가장자리를 맞춘다 */
+.my-grid {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  margin: -0.25rem;
+}
+
+.my-plane {
+  position: relative;
+  height: max(100%, 36rem);
+}
+
+.my-cell {
+  position: absolute;
+  left: calc(var(--x) / 48 * 100%);
+  top: calc(var(--y) / 24 * 100%);
+  width: calc(var(--w) / 48 * 100%);
+  height: calc(var(--h) / 24 * 100%);
+  padding: 0.25rem;
+}
+
+.my-block {
+  height: 100%;
+  overflow: auto;
+  container-type: inline-size;
+  border-radius: 0.55rem;
+  background: var(--panel);
+}
+
+.my-block > * {
+  min-height: 100%;
+}
+
+.my-block[data-type='chart'] {
+  overflow: hidden;
+}
+
+.my-chart {
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.my-chart > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.7rem;
+  padding: 0.45rem 0.6rem;
+}
+
+.my-chart h2 {
+  font-size: 0.95rem;
+}
+
+.my-chart header p {
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.my-chart header p small {
+  margin-left: 0.35rem;
+  font-weight: 500;
+}
+
+.my-feed {
+  flex-basis: 100%;
+}
+
+.my-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-left: auto;
+  font-size: 0.85rem;
+}
+
+.my-chart .candle-chart {
+  min-height: 6rem;
+}
+
+.my-note {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 1rem;
+  text-align: center;
+}
+
+/* 좁은 블록에서는 칸을 줄인다 */
+@container (max-width: 44rem) {
+  .my-block .br-panel ul.br-issues,
+  .my-block .br-flow-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .my-block .br-index ul {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 34rem) {
+  .my-block .br-item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .my-block .br-item > .br-chips,
+  .my-block .br-source {
+    display: none;
+  }
+
+  .my-block .br-text {
+    padding-left: 0;
+  }
+}
+
+/* 탭이 하나도 없을 때 */
+.my-start {
+  margin: auto;
+  width: min(48rem, 100%);
+  text-align: center;
+}
+
+.my-start h2 {
+  font-size: 1.15rem;
+  margin-bottom: 1rem;
+}
+
+.my-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.5rem;
+}
+
+.my-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  padding: 0.6rem;
+  border-radius: 0.55rem;
+  background: var(--panel);
+  text-align: left;
+  cursor: pointer;
+}
+
+.my-card:hover {
+  background: var(--hover);
+}
+
+.my-card:has(input:checked) {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+.my-card:has(input:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.my-card svg {
+  width: 100%;
+  height: 5rem;
+  margin-bottom: 0.35rem;
+  fill: var(--sel);
+}
+
+.my-dialog {
+  margin: auto;
+  width: min(46rem, calc(100vw - 2rem));
+  border: 0;
+  border-radius: 0.7rem;
+  padding: 0;
+  background: var(--float);
+  color: var(--ink);
+}
+
+/* 여백은 안쪽에 둔다. 창 자체를 누른 것은 바깥(뒷배경)을 누른 것만 되게 */
+.my-dialog form {
+  padding: 1.1rem;
+}
+
+.my-dialog::backdrop {
+  background: rgb(0 0 0 / 0.4);
+}
+
+.my-dialog h2 {
+  font-size: 1.05rem;
+  margin-bottom: 0.7rem;
+}
+
+.my-dialog form > input {
+  width: 100%;
+  margin-bottom: 0.7rem;
+  padding: 0.55rem 0.7rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: var(--well);
+}
+
+.my-dialog .my-choices {
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+}
+
+.my-dialog .my-card {
+  background: var(--well);
+}
+
+.my-dialog .my-card:hover {
+  background: var(--hover);
+}
+
+.my-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  margin-top: 0.9rem;
+}
+
+.my-actions button {
+  padding: 0.5rem 1.1rem;
+  background: var(--well);
+}
+
+.my-actions button[type='submit'] {
+  background: var(--ink);
+  color: var(--panel);
+}
+
+/* 좁은 화면에서는 읽는 순서대로 쌓는다 */
+@media (max-width: 56rem) {
+  .my-page {
+    height: auto;
+  }
+
+  .my-grid {
+    overflow: visible;
+  }
+
+  .my-plane {
+    height: auto;
+  }
+
+  /* 블록은 내용 높이대로, 긴 것만 안에서 넘긴다. 차트는 캔버스라 높이를 정해 준다 */
+  .my-cell {
+    position: static;
+    width: auto;
+    height: auto;
+  }
+
+  .my-block {
+    height: auto;
+    max-height: 30rem;
+  }
+
+  .my-block[data-type='chart'] {
+    height: 22rem;
+  }
+}

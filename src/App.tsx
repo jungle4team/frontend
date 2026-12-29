@@ -6,7 +6,6 @@ import { SignupScreen } from './features/auth/SignupScreen'
 import { Notch } from './features/chat/Notch'
 import { AccountPage } from './pages/AccountPage'
 import { BriefingPage } from './pages/BriefingPage'
-import { ComingSoon } from './pages/ComingSoon'
 import { HomePage } from './pages/HomePage'
 import { MyPage } from './pages/MyPage'
 import { goPage, TABS, usePage, type TabId } from './pages/routes'
@@ -14,6 +13,7 @@ import { SettingsPage } from './pages/SettingsPage'
 import { StockPage } from './pages/StockPage'
 import { StockSheet } from './pages/StockSheet'
 import { viewControls } from './pages/viewControls'
+import { WorkspacePage } from './pages/WorkspacePage'
 import { Segmented } from './shared/ui/Segmented'
 import { useTheme } from './shared/ui/theme'
 import { TopBar } from './shared/ui/TopBar'
@@ -123,7 +123,7 @@ export default function App() {
           ) : under === 'briefing' ? (
             <BriefingPage />
           ) : (
-            <ComingSoon title={TABS.find((item) => item.value === under)!.label} />
+            <WorkspacePage />
           )}
         </div>
         {sheet && (

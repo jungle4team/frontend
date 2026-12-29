@@ -24,9 +24,33 @@
   font-size: 0.85rem;
 }
 
-.rank-top input {
+/* 오른쪽 끝: 종목을 누르면 열 화면과 찾기 칸. 자리가 모자라면 찾기 칸이 줄어든다 */
+.rank-end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.7rem;
+  min-width: 0;
   margin-left: auto;
-  width: min(17rem, 100%);
+}
+
+.rank-open {
+  flex: none;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--sub);
+}
+
+.rank-open select {
+  color: var(--ink);
+}
+
+.rank-top input {
+  flex: 0 1 17rem;
+  min-width: 0;
   height: 2.1rem;
   border: 0;
   border-radius: 0.5rem;
