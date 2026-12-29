@@ -4,7 +4,8 @@ import type { StockPrice } from './types'
 import './Watchlist.css'
 
 type Props = {
-  items: StockPrice[]
+  /** unknown은 아직 값을 모르는 종목 */
+  items: (StockPrice & { unknown?: boolean })[]
   selected: string
   onSelect: (symbol: string) => void
   /** 값이 어디서 온 것인지 알릴 때 */
@@ -26,9 +27,9 @@ export function Watchlist({ items, selected, onSelect, note }: Props) {
             <li key={item.symbol}>
               <button type="button" aria-current={item.symbol === selected} onClick={() => onSelect(item.symbol)}>
                 <span className="name">{item.name}</span>
-                <span className="price">{formatNumber(item.price)}</span>
+                <span className="price">{item.unknown ? '–' : formatNumber(item.price)}</span>
                 <span className="code sub">{item.symbol}</span>
-                <span className={`rate ${changeClass(item.price - item.prevClose)}`}>{formatRate(item.price, item.prevClose)}</span>
+                <span className={`rate ${item.unknown ? '' : changeClass(item.price - item.prevClose)}`}>{item.unknown ? '' : formatRate(item.price, item.prevClose)}</span>
               </button>
             </li>
           ))}
