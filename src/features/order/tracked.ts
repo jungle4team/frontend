@@ -4,8 +4,8 @@ import { useSyncExternalStore } from 'react'
 import { formatNumber } from '../../shared/format'
 import type { OrderView, Rejection } from './types'
 
-/** ok는 서버가 알려 준 상태 그대로, 나머지는 우리가 확인하지 못한 경우 */
-export type Check = 'ok' | 'sending' | 'unknown' | 'notSent' | 'missing'
+/** ok는 서버가 알려 준 상태 그대로, 나머지는 우리가 확인하지 못한 경우. manual은 서버도 대조하지 못한 실전 주문 */
+export type Check = 'ok' | 'sending' | 'unknown' | 'notSent' | 'missing' | 'manual'
 export type Tracked = { name: string; view: OrderView; check: Check }
 
 export function checkOf(view: OrderView, now: number): Check {
@@ -16,13 +16,15 @@ export function checkOf(view: OrderView, now: number): Check {
 }
 
 /** 이런 주문이 있으면 새 주문을 막는다 */
-export const isBlocking = ({ check }: Tracked) => check === 'sending' || check === 'unknown' || check === 'missing'
+export const isBlocking = ({ check }: Tracked) => check === 'sending' || check === 'unknown' || check === 'missing' || check === 'manual'
 
-/** 아직 끝나지 않은 주문. 상태를 확인하거나 남은 수량을 취소할 수 있어야 한다 */
+/** 아직 끝나지 않은 주문. 상태를 확인하거나 남은 수량을 취소할 수 있어야 한다. 실전 취소 요청은 접수되면 끝이다 */
 export const isWorking = ({ check, view }: Tracked) =>
-  check === 'ok' && (view.cancelPending || view.state === 'OPEN' || view.state === 'PARTIALLY_FILLED')
+  check === 'ok' && view.live?.terms.kind !== 'CANCEL' && (view.cancelPending || view.state === 'OPEN' || view.state === 'PARTIALLY_FILLED')
 
-export const canCancel = (order: Tracked) => isWorking(order) && !order.view.cancelPending
+/** 실전 주문은 남은 수량을 알 수 없어, 일부라도 체결됐으면 여기서 취소하지 못한다 */
+export const canCancel = (order: Tracked) =>
+  isWorking(order) && !order.view.cancelPending && !(order.view.live && order.view.state !== 'OPEN')
 
 const REJECTED: Record<Rejection, string> = {
   INSUFFICIENT_CASH: '돈이 모자라요.',
@@ -36,8 +38,16 @@ export function statusText({ check, view }: Tracked): string {
   if (check === 'unknown') return '접수됐는지 아직 몰라요. 다시 주문하지 말고 확인해 주세요.'
   if (check === 'missing') return '서버에 기록이 없어요. 주문 내역을 확인한 뒤 닫아 주세요.'
   if (check === 'notSent') return '접수되지 않았어요.'
+  if (check === 'manual') return '접수 여부를 자동으로 확인하지 못했어요. 한국투자증권 앱에서 확인한 뒤 닫아 주세요.'
   if (view.cancelPending) return '취소를 확인하고 있어요.'
   const filled = formatNumber(view.filledQuantity)
+  // 실전 주문 조회는 체결 수량을 주지 않는다
+  if (view.live) {
+    if (view.live.terms.kind === 'CANCEL') return view.state === 'REJECTED' ? '취소가 거절됐어요.' : '취소 요청이 접수됐어요.'
+    if (view.state === 'PARTIALLY_FILLED') return '일부 체결됐어요. 수량 확인과 남은 주문 취소는 한국투자증권 앱에서 해 주세요.'
+    if (view.state === 'CANCELED') return '취소됐어요.'
+    if (view.state === 'OPEN') return '접수됐어요. 체결은 내 계좌의 오늘 주문에서 확인해 주세요.'
+  }
   switch (view.state) {
     case 'PARTIALLY_FILLED':
       return `${filled}주 체결, ${formatNumber(view.remainingQuantity)}주 남았어요.`
@@ -109,4 +119,10 @@ const subscribe = (listener: () => void) => {
 }
 
 export const currentOrders = () => orders
+
+/** 실전 취소 요청의 원래 주문에 '취소 확인 중'을 적거나 지운다 */
+export function markCanceling(cancel: OrderView, pending: boolean) {
+  const original = orders.find((item) => item.view.terms.clientOrderId === cancel.live?.terms.originalClientOrderId)
+  if (original) saveOrder({ ...original, view: { ...original.view, cancelPending: pending } })
+}
 export const useOrders = () => useSyncExternalStore(subscribe, currentOrders)

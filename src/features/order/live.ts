@@ -1,0 +1,178 @@
+// 실전 주문(backend docs/live-order-guard.md, live-receipt-recovery.md). 실제 계좌로 나간다.
+// 보내는 것은 submitLive 하나이고 확인 창의 단추만 부른다. 결과를 모르면 다시 보내지 않는다
+import { useEffect, useState } from 'react'
+import { readApiResponse, type ApiError, type ApiResult } from '../../shared/api/response'
+import { currentSession, refreshSession } from '../auth/session'
+import type { SubmitOutcome } from './api'
+import type { Capacity, LiveReview, OrderState, OrderView, Terms } from './types'
+
+type LiveStatus = { review: LiveReview; state: OrderState }
+
+const base = (accountId: number) => `/api/accounts/${accountId}/live-orders`
+/** 주문 거래일. 한국 날짜다 */
+const tradingDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date())
+
+const NETWORK: ApiError = { status: 0, code: 'NETWORK', message: '' }
+
+export function liveErrorText(error: ApiError): string {
+  if (error.status === 0 || error.status >= 500) return '주문 서버에 연결할 수 없어요.'
+  if (error.code === 'CSRF_INVALID') return '로그인 정보가 바뀌었어요. 다시 눌러 주세요.'
+  if (error.status === 401) return '로그인이 필요해요.'
+  if (error.status === 404) return '이 서버에서는 실전 주문을 쓸 수 없어요.'
+  // 권한, 30분 잠금, 주문 조건은 서버가 까닭을 message에 담아 준다
+  return error.message || '주문 서버가 요청을 처리하지 못했어요.'
+}
+
+async function call<T>(path: string, body?: unknown, post = body !== undefined): Promise<ApiResult<T>> {
+  const session = currentSession()
+  const token = session.status === 'member' ? session.me.csrfToken : ''
+  try {
+    const result = await readApiResponse<T>(
+      await fetch(path, {
+        method: post ? 'POST' : 'GET',
+        headers: post ? { 'X-CSRF-TOKEN': token, ...(body !== undefined && { 'Content-Type': 'application/json' }) } : undefined,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(20_000),
+      }),
+    )
+    // 토큰이 바뀌었으면 새로 받아 둔다. 요청은 사람이 다시 누른다
+    if (!result.ok && result.error.code === 'CSRF_INVALID') void refreshSession()
+    return result
+  } catch {
+    return { ok: false, error: NETWORK }
+  }
+}
+
+/** 화면이 쓰는 주문 모양으로 옮긴다. review는 확인할 때 서버에 그대로 돌려보낸다 */
+function toView({ review, state }: LiveStatus, limitPrice = review.terms.limitPrice ?? 0): OrderView {
+  const { clientOrderId, symbol, side, quantity } = review.terms
+  return {
+    id: review.id,
+    terms: { clientOrderId, symbol, side, quantity, limitPrice },
+    expiresAt: review.expiresAt,
+    state,
+    cancelPending: false,
+    filledQuantity: 0,
+    remainingQuantity: quantity,
+    rejection: null,
+    live: review,
+  }
+}
+
+const isStatus = (data: LiveStatus | undefined): data is LiveStatus => Boolean(data?.state && data.review?.terms)
+
+async function draft(accountId: number, terms: LiveReview['terms'], limitPrice?: number): Promise<ApiResult<OrderView>> {
+  const result = await call<LiveStatus>(`${base(accountId)}/drafts`, terms)
+  if (!result.ok) return result
+  return { ok: true, data: isStatus(result.data) ? toView(result.data, limitPrice) : undefined }
+}
+
+export const createLiveDraft = (accountId: number, { clientOrderId, symbol, side, quantity, limitPrice }: Terms) =>
+  draft(accountId, { clientOrderId, tradingDay: tradingDay(), kind: 'LIMIT', symbol, side, quantity, limitPrice, originalClientOrderId: null })
+
+/** 낸 주문의 남은 수량을 취소하는 초안. 일부가 체결됐으면 서버가 거절한다 */
+export function createLiveCancel(order: OrderView): Promise<ApiResult<OrderView>> {
+  const { accountId, terms } = order.live!
+  return draft(
+    accountId,
+    {
+      clientOrderId: crypto.randomUUID(),
+      tradingDay: terms.tradingDay,
+      kind: 'CANCEL',
+      symbol: terms.symbol,
+      side: terms.side,
+      quantity: terms.quantity,
+      limitPrice: null,
+      originalClientOrderId: terms.clientOrderId,
+    },
+    order.terms.limitPrice,
+  )
+}
+
+const find = (order: OrderView) => call<LiveStatus>(`${base(order.live!.accountId)}/${order.id}`)
+
+/** 거절됐는지 접수됐는지 서버에 적힌 상태로 가린다 */
+async function settle(order: OrderView, error: ApiError): Promise<SubmitOutcome> {
+  const found = await find(order)
+  if (!found.ok || !isStatus(found.data)) return { kind: 'unknown' }
+  const { state } = found.data
+  if (state === 'SUBMITTING' || state === 'UNKNOWN') return { kind: 'unknown' }
+  if (state === 'DRAFT' || state === 'REJECTED') return { kind: 'refused', message: liveErrorText(error) }
+  return { kind: 'done', view: toView(found.data, order.terms.limitPrice) }
+}
+
+/**
+ * 확인 창에서 누른 뒤에만 부른다. 가상 주문과 달리 4xx라고 모두 거절이 아니다.
+ * 409 OUTCOME_UNKNOWN은 한투에 보낸 뒤 답을 못 받은 것이고, 답이 끊기거나 5xx면 서버가 아직 처리 중일 수 있다
+ */
+export async function submitLive(order: OrderView): Promise<SubmitOutcome> {
+  const review = order.live!
+  const result = await call<LiveStatus>(`${base(review.accountId)}/${review.id}/submit`, { review, confirmed: true })
+  if (result.ok) return isStatus(result.data) ? { kind: 'done', view: toView(result.data, order.terms.limitPrice) } : { kind: 'unknown' }
+  const { status, code } = result.error
+  if (code === 'OUTCOME_UNKNOWN' || status === 0 || status === 408 || status >= 500) return { kind: 'unknown' }
+  // 요청을 받기 전에 막은 것들이다
+  if (code === 'ORDER_LOCKED' || code === 'CSRF_INVALID' || status === 400 || status === 401 || status === 404) {
+    return { kind: 'refused', message: liveErrorText(result.error) }
+  }
+  return settle(order, result.error)
+}
+
+export type Lookup = { view: OrderView; manual: boolean }
+
+/** 상태를 다시 읽는다. 접수 여부를 모르면 서버에 대조를 부탁한다. 대조는 주문을 보내지 않는다 */
+export async function findLive(order: OrderView): Promise<Lookup | null> {
+  const found = await find(order)
+  if (!found.ok || !isStatus(found.data)) return null
+  const view = toView(found.data, order.terms.limitPrice)
+  if (view.state !== 'SUBMITTING' && view.state !== 'UNKNOWN') return { view, manual: false }
+  const recovered = await call<{ state: OrderState; manualReviewRequired: boolean }>(
+    `${base(order.live!.accountId)}/${order.id}/recover`,
+    undefined,
+    true,
+  )
+  if (!recovered.ok || !recovered.data?.state) return { view, manual: false }
+  return { view: { ...view, state: recovered.data.state }, manual: recovered.data.manualReviewRequired }
+}
+
+type CapacityData = { buyableAmountKrw: number; sellableQuantity: number }
+
+/** 주문 가능 금액과 수량은 한투를 부른다. 주문과 호출 한도를 나눠 쓰므로 잠깐은 다시 읽지 않는다 */
+const KEEP = 15_000
+const capacities = new Map<string, { at: number; value: Promise<Capacity | null> }>()
+
+export const forgetCapacity = () => capacities.clear()
+
+export function liveCapacity(accountId: number, symbol: string): Promise<Capacity | null> {
+  const key = `${accountId}:${symbol}`
+  const held = capacities.get(key)
+  if (held && Date.now() - held.at < KEEP) return held.value
+  const value = call<CapacityData>(`/api/accounts/${accountId}/order-capacity?symbol=${encodeURIComponent(symbol)}`).then((result) => {
+    const data = result.ok ? result.data : undefined
+    if (typeof data?.buyableAmountKrw === 'number' && typeof data.sellableQuantity === 'number') {
+      return { cash: data.buyableAmountKrw, sellableQuantity: data.sellableQuantity }
+    }
+    // 실패는 기억하지 않는다
+    capacities.delete(key)
+    return null
+  })
+  capacities.set(key, { at: Date.now(), value })
+  return value
+}
+
+/** undefined는 읽는 중, null은 읽지 못함. accountId가 없으면 읽지 않는다 */
+export function useLiveCapacity(accountId: number | undefined, symbol: string, round: unknown): Capacity | null | undefined {
+  const [held, setHeld] = useState<{ key: string; value: Capacity | null }>()
+  const key = `${accountId}:${symbol}`
+  useEffect(() => {
+    if (accountId === undefined) return
+    let gone = false
+    void liveCapacity(accountId, symbol).then((value) => {
+      if (!gone) setHeld({ key, value })
+    })
+    return () => {
+      gone = true
+    }
+  }, [accountId, symbol, key, round])
+  return accountId !== undefined && held?.key === key ? held.value : undefined
+}

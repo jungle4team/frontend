@@ -237,3 +237,14 @@
   background: var(--well);
   padding: 0.6rem;
 }
+
+/* 실제 계좌로 나가는 주문은 눈에 띄어야 한다 */
+.order-tag.live {
+  color: var(--up);
+  font-weight: 700;
+}
+
+.confirm-live {
+  color: var(--up);
+  font-weight: 700;
+}

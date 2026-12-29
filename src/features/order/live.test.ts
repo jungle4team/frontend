@@ -1,0 +1,220 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createLiveCancel, createLiveDraft, findLive, forgetCapacity, submitLive } from './live'
+import { cancelReview, confirmReview, resetReview, reviewState, startCancelReview, startOrderReview, type ReviewParams } from './review'
+import { orderTarget } from './target'
+import { canCancel, currentOrders, removeOrder, statusText, type Tracked } from './tracked'
+import type { OrderState, OrderView } from './types'
+
+const session = vi.hoisted(() => ({ value: { status: 'member', me: { userId: 1, csrfToken: 'token-1' } } as object }))
+vi.mock('../auth/session', () => ({ currentSession: () => session.value, useSession: () => session.value, refreshSession: vi.fn() }))
+vi.mock('../account/live', () => ({ reloadAccount: vi.fn() }))
+
+const BASE = '/api/accounts/7/live-orders'
+const limit: ReviewParams = { symbol: '005930', side: 'BUY', quantity: 2, orderType: 'LIMIT', limitPrice: 70_000 }
+
+type Call = { url: string; method: string; headers: Record<string, string>; body: any }
+type Reply = { status: number; code: string; message: string } | 'down' | null
+
+/** 실전 주문 서버 흉내. 어떤 요청도 밖으로 나가지 않는다 */
+function fakeServer(options: { submit?: Reply; stored?: OrderState; recovered?: { state: OrderState; manualReviewRequired: boolean }; cash?: number } = {}) {
+  const calls: Call[] = []
+  const drafts = new Map<string, any>()
+  let stored: OrderState = options.stored ?? 'DRAFT'
+  const data = (value: unknown) => new Response(JSON.stringify({ data: value }))
+  const error = (status: number, code: string, message = '') => new Response(JSON.stringify({ status, code, message }), { status })
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET'
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined
+      calls.push({ url, method, headers: (init?.headers ?? {}) as Record<string, string>, body })
+      if (url === '/api/accounts') return data([{ accountId: 7 }])
+      if (url.startsWith('/api/accounts/7/order-capacity')) return data({ buyableAmountKrw: options.cash ?? 1_000_000, sellableQuantity: 3 })
+      if (url === `${BASE}/drafts`) {
+        const id = `id-${drafts.size + 1}`
+        const review = { id, accountId: 7, terms: body, riskPrice: 70_000, expiresAt: '2030-01-01T00:00:00Z', estimatedPrice: 70_000, expectedAmount: 140_000, projectedWeightPercent: 21.5 }
+        drafts.set(id, review)
+        return data({ review, state: 'DRAFT' })
+      }
+      if (url.endsWith('/submit')) {
+        if (options.submit === 'down') throw new TypeError('fetch failed')
+        if (options.submit) return error(options.submit.status, options.submit.code, options.submit.message)
+        stored = 'OPEN'
+        return data({ review: body.review, state: stored })
+      }
+      if (url.endsWith('/recover')) return data(options.recovered ?? { state: 'OPEN', manualReviewRequired: false })
+      const review = drafts.get(url.slice(BASE.length + 1))
+      return review ? data({ review, state: stored }) : error(403, 'FORBIDDEN', '주문 권한을 확인해 주세요.')
+    }),
+  )
+  return calls
+}
+
+const submits = (calls: Call[]) => calls.filter((call) => call.url.endsWith('/submit'))
+
+async function draftView(): Promise<OrderView> {
+  const result = await createLiveDraft(7, { clientOrderId: 'c-1', symbol: '005930', side: 'BUY', quantity: 2, limitPrice: 70_000 })
+  if (!result.ok || !result.data) throw new Error('초안이 없다')
+  return result.data
+}
+
+beforeEach(() => {
+  session.value = { status: 'member', me: { userId: 1, csrfToken: 'token-1' } }
+})
+
+afterEach(() => {
+  resetReview()
+  forgetCapacity()
+  currentOrders().forEach((order) => removeOrder(order.view.id))
+  vi.unstubAllGlobals()
+})
+
+describe('주문 방식 판별', () => {
+  const answering = (live: () => Response, accounts = () => new Response(JSON.stringify({ data: [{ accountId: 7 }] }))) =>
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (url === '/api/accounts' ? accounts() : live())))
+  const failure = (status: number, code: string) => new Response(JSON.stringify({ status, code, message: '' }), { status })
+
+  it('실전 주문 주소가 없으면 가상, 모르는 번호를 거절하면 실전이다', async () => {
+    answering(() => failure(404, 'NOT_FOUND'))
+    expect(await orderTarget()).toEqual({ mode: 'virtual' })
+    answering(() => failure(403, 'FORBIDDEN'))
+    expect(await orderTarget()).toEqual({ mode: 'live', accountId: 7 })
+  })
+
+  it('확실하지 않으면 모름이다', async () => {
+    answering(() => failure(500, 'INTERNAL_SERVER_ERROR'))
+    expect(await orderTarget()).toEqual({ mode: 'unknown' })
+    answering(() => failure(403, 'ORDER_LOCKED'))
+    expect(await orderTarget()).toEqual({ mode: 'unknown' })
+  })
+
+  it('로그인하지 않았으면 묻지 않고 가상이다', async () => {
+    const calls = fakeServer()
+    session.value = { status: 'guest' }
+    expect(await orderTarget()).toEqual({ mode: 'virtual' })
+    expect(calls).toEqual([])
+  })
+
+  it('모름이면 초안을 만들지 않는다', async () => {
+    const calls = vi.fn(async (url: string) => {
+      if (url === '/api/accounts') return new Response('', { status: 502 })
+      throw new Error(url)
+    })
+    vi.stubGlobal('fetch', calls)
+    expect((await startOrderReview(limit, '삼성전자')).ok).toBe(false)
+    expect(calls).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('실전 주문 요청', () => {
+  it('초안은 거래일과 CSRF 토큰을 붙여 보낸다', async () => {
+    const calls = fakeServer()
+    await draftView()
+    expect(calls[0]).toMatchObject({ url: `${BASE}/drafts`, method: 'POST', headers: { 'X-CSRF-TOKEN': 'token-1' } })
+    expect(calls[0].body).toEqual({ clientOrderId: 'c-1', tradingDay: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), kind: 'LIMIT', symbol: '005930', side: 'BUY', quantity: 2, limitPrice: 70_000, originalClientOrderId: null })
+  })
+
+  it('확인할 때 받은 review를 그대로 confirmed와 함께 보낸다', async () => {
+    const calls = fakeServer()
+    const view = await draftView()
+    expect(await submitLive(view)).toMatchObject({ kind: 'done', view: { state: 'OPEN' } })
+    expect(submits(calls)[0].body).toEqual({ review: view.live, confirmed: true })
+  })
+
+  it.each<[string, Reply]>([
+    ['접수 확인 중(409)', { status: 409, code: 'OUTCOME_UNKNOWN', message: '' }],
+    ['서버 오류', { status: 500, code: 'INTERNAL_SERVER_ERROR', message: '' }],
+    ['응답 없음', 'down'],
+  ])('%s이면 모르는 주문으로 두고 다시 보내지 않는다', async (_, submit) => {
+    const calls = fakeServer({ submit })
+    expect(await submitLive(await draftView())).toEqual({ kind: 'unknown' })
+    expect(submits(calls)).toHaveLength(1)
+  })
+
+  it('잠긴 계좌는 서버의 까닭을 보여 주며 거절로 본다', async () => {
+    fakeServer({ submit: { status: 403, code: 'ORDER_LOCKED', message: '다시 인증해 주세요.' } })
+    expect(await submitLive(await draftView())).toEqual({ kind: 'refused', message: '다시 인증해 주세요.' })
+  })
+
+  it.each<[OrderState, string]>([
+    ['DRAFT', 'refused'],
+    ['REJECTED', 'refused'],
+    ['SUBMITTING', 'unknown'],
+    ['UNKNOWN', 'unknown'],
+    ['OPEN', 'done'],
+  ])('409면 서버에 남은 상태(%s)로 가린다', async (stored, kind) => {
+    const calls = fakeServer({ submit: { status: 409, code: 'ORDER_UNAVAILABLE', message: '' }, stored })
+    expect((await submitLive(await draftView())).kind).toBe(kind)
+    expect(submits(calls)).toHaveLength(1)
+  })
+
+  it('접수 여부를 모르면 대조만 부탁하고 주문은 보내지 않는다', async () => {
+    const calls = fakeServer({ stored: 'UNKNOWN', recovered: { state: 'UNKNOWN', manualReviewRequired: true } })
+    expect(await findLive(await draftView())).toMatchObject({ manual: true, view: { state: 'UNKNOWN' } })
+    expect(calls.at(-1)).toMatchObject({ url: `${BASE}/id-1/recover`, method: 'POST', headers: { 'X-CSRF-TOKEN': 'token-1' } })
+    expect(submits(calls)).toEqual([])
+  })
+
+  it('취소는 원래 주문을 가리키는 새 초안이다', async () => {
+    const calls = fakeServer()
+    await createLiveCancel(await draftView())
+    expect(calls.at(-1)!.body).toMatchObject({ kind: 'CANCEL', originalClientOrderId: 'c-1', limitPrice: null, quantity: 2 })
+    expect(calls.at(-1)!.body.clientOrderId).not.toBe('c-1')
+  })
+})
+
+describe('실전 주문 확인', () => {
+  it('초안까지만 만들고, 누른 뒤에 한 번만 보낸다', async () => {
+    const calls = fakeServer()
+    expect(await startOrderReview(limit, '삼성전자', 'agent')).toEqual({ ok: true })
+    expect(submits(calls)).toEqual([])
+    expect(calls.filter((call) => call.url.startsWith('/api/virtual-orders'))).toEqual([])
+    await Promise.all([confirmReview(), confirmReview()])
+    expect(submits(calls)).toHaveLength(1)
+    expect(currentOrders()[0]).toMatchObject({ check: 'ok', view: { state: 'OPEN' } })
+  })
+
+  it('닫으면 보내지 않는다', async () => {
+    const calls = fakeServer()
+    await startOrderReview(limit, '삼성전자')
+    cancelReview()
+    await confirmReview()
+    expect(submits(calls)).toEqual([])
+  })
+
+  it('주문 가능 금액이 모자라면 초안을 만들지 않는다', async () => {
+    const calls = fakeServer({ cash: 100_000 })
+    expect((await startOrderReview(limit, '삼성전자')).ok).toBe(false)
+    expect(calls.filter((call) => call.method === 'POST')).toEqual([])
+  })
+
+  it('모르는 주문이 남으면 새 주문을 막는다', async () => {
+    fakeServer({ submit: 'down' })
+    await startOrderReview(limit, '삼성전자')
+    await confirmReview()
+    expect(currentOrders()[0].check).toBe('unknown')
+    expect((await startOrderReview(limit, '삼성전자')).ok).toBe(false)
+  })
+
+  it('취소도 확인 창에서 눌러야 나가고, 원래 주문에 취소 확인 중으로 적는다', async () => {
+    const calls = fakeServer()
+    await startOrderReview(limit, '삼성전자')
+    await confirmReview()
+    expect(await startCancelReview(currentOrders()[0])).toEqual({ ok: true })
+    expect(submits(calls)).toHaveLength(1)
+    expect(reviewState().review?.draft.live?.terms.kind).toBe('CANCEL')
+    await confirmReview()
+    expect(submits(calls)).toHaveLength(2)
+    expect(currentOrders()).toHaveLength(1)
+    expect(currentOrders()[0].view.cancelPending).toBe(true)
+  })
+
+  it('일부 체결된 실전 주문은 여기서 취소하지 않는다', async () => {
+    fakeServer()
+    const view = await draftView()
+    const order: Tracked = { name: '삼성전자', check: 'ok', view: { ...view, state: 'PARTIALLY_FILLED' } }
+    expect(canCancel(order)).toBe(false)
+    expect(canCancel({ ...order, view: { ...view, state: 'OPEN' } })).toBe(true)
+    expect(statusText(order)).toContain('한국투자증권 앱')
+  })
+})

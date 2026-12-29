@@ -2,10 +2,13 @@
 // 주문을 보내는 것은 confirmReview 하나이고, 확인 창의 주문 단추만 부른다
 import { useSyncExternalStore } from 'react'
 import { createStore } from '../../shared/store'
+import { reloadAccount } from '../account/live'
 import { classifySubmit, createDraft, errorMessage, submitOrder } from './api'
+import { createLiveCancel, createLiveDraft, forgetCapacity, liveCapacity, liveErrorText, submitLive } from './live'
 import { orderCapacity } from './mock'
 import { orderProblem } from './rules'
-import { checkOf, currentOrders, isBlocking, removeOrder, saveOrder } from './tracked'
+import { orderTarget } from './target'
+import { checkOf, currentOrders, isBlocking, markCanceling, removeOrder, saveOrder, type Tracked } from './tracked'
 import type { OrderView, Side } from './types'
 
 export type ReviewParams = {
@@ -76,26 +79,55 @@ export async function startOrderReview({ symbol, side, quantity, orderType, limi
   const mine = ++turn
   // 열려 있던 확인 창은 닫는다. 옛 조건으로 누를 수 없게 한다
   store.set(IDLE)
-  if (orderType !== 'LIMIT' || limitPrice === null) return fail('지금 주문 칸은 지정가(가상 주문)만 돼요. 시장가 주문 확인은 아직 열 수 없어요.')
-  const problem = orderProblem(side, limitPrice, quantity, orderCapacity(symbol))
-  if (problem) return fail(problem)
+  if (orderType !== 'LIMIT' || limitPrice === null) return fail('지금 주문 칸은 지정가만 돼요. 시장가 주문 확인은 아직 열 수 없어요.')
 
   store.set({ ...IDLE, busy: 'draft', byAgent })
   let message: string
   try {
-    const result = await createDraft({ clientOrderId: crypto.randomUUID(), symbol, side, limitPrice, quantity })
+    const target = await orderTarget()
+    if (mine !== turn) return fail(STALE)
+    if (target.mode === 'unknown') {
+      store.set(IDLE)
+      return fail('주문 서버를 확인하지 못했어요. 다시 눌러 주세요.')
+    }
+    const live = target.mode === 'live'
+    const capacity = live ? await liveCapacity(target.accountId, symbol) : orderCapacity(symbol)
+    if (mine !== turn) return fail(STALE)
+    const problem = orderProblem(side, limitPrice, quantity, capacity)
+    if (problem) {
+      store.set(IDLE)
+      return fail(problem)
+    }
+    const terms = { clientOrderId: crypto.randomUUID(), symbol, side, limitPrice, quantity }
+    const result = live ? await createLiveDraft(target.accountId, terms) : await createDraft(terms)
     if (mine !== turn) return fail(STALE)
     if (result.ok && result.data) {
       store.set({ ...IDLE, byAgent, review: { name, draft: result.data } })
       return { ok: true }
     }
-    message = result.ok ? '주문 서버의 응답을 확인할 수 없어요.' : errorMessage(result.error)
+    message = result.ok ? '주문 서버의 응답을 확인할 수 없어요.' : (live ? liveErrorText : errorMessage)(result.error)
   } catch {
     if (mine !== turn) return fail(STALE)
     message = '주문 서버에 연결할 수 없어요.'
   }
   store.set(IDLE)
   return fail(message)
+}
+
+/** 낸 실전 주문을 취소하는 확인 창을 띄운다. 접수 여부를 모르는 다른 주문이 있어도 취소는 막지 않는다 */
+export async function startCancelReview({ name, view }: Tracked): Promise<ReviewResult> {
+  userStarts.forEach((listener) => listener())
+  if (store.get().busy === 'send') return fail('앞의 주문을 보내는 중이에요.')
+  const mine = ++turn
+  store.set({ ...IDLE, busy: 'draft' })
+  const result = await createLiveCancel(view)
+  if (mine !== turn) return fail(STALE)
+  if (result.ok && result.data) {
+    store.set({ ...IDLE, review: { name, draft: result.data } })
+    return { ok: true }
+  }
+  store.set(IDLE)
+  return fail(result.ok ? '주문 서버의 응답을 확인할 수 없어요.' : liveErrorText(result.error))
 }
 
 /** 확인 창의 주문 단추. 한 번만 보낸다. 응답을 못 받으면 다시 보내지 않고 모르는 주문으로 남긴다 */
@@ -105,16 +137,26 @@ export async function confirmReview() {
   const { name, draft } = review
   store.set({ ...IDLE, review, busy: 'send' })
   saveOrder({ name, view: draft, check: 'sending' })
-  const outcome = await submitOrder(draft.id, draft.terms).then(classifySubmit, () => ({ kind: 'unknown' }) as const)
+  const outcome = draft.live
+    ? await submitLive(draft).catch(() => ({ kind: 'unknown' }) as const)
+    : await submitOrder(draft.id, draft.terms).then(classifySubmit, () => ({ kind: 'unknown' }) as const)
+  const cancel = draft.live?.terms.kind === 'CANCEL'
+  if (draft.live) forgetCapacity()
   let refused: ReviewState['refused'] = null
-  if (outcome.kind === 'done') {
+  if (outcome.kind === 'done' && cancel && checkOf(outcome.view, Date.now()) === 'ok' && outcome.view.state !== 'REJECTED') {
+    // 접수된 취소 요청은 따로 남기지 않고 원래 주문에 '취소 확인 중'으로 적는다
+    removeOrder(draft.id)
+    markCanceling(draft, true)
+  } else if (outcome.kind === 'done') {
     saveOrder({ name, view: outcome.view, check: checkOf(outcome.view, Date.now()) })
   } else if (outcome.kind === 'unknown') {
     saveOrder({ name, view: draft, check: 'unknown' })
+    if (cancel) markCanceling(draft, true)
   } else {
     removeOrder(draft.id)
     refused = { symbol: draft.terms.symbol, message: outcome.message }
   }
+  if (draft.live) void reloadAccount()
   store.set({ ...IDLE, refused })
 }
 
