@@ -187,8 +187,8 @@ export function StockPage() {
       </section>
       <div className="stock-order">
         <OrderPanel
-          // 예시에서 실시간으로 바뀌면 새로 만들어, 예시 값이 주문 칸에 남지 않게 한다
-          key={`${stock.symbol}:${live ? 'live' : 'sample'}:${round}`}
+          // 시세가 붙어도 새로 만들지 않아 직접 넣은 가격이 남는다. 예시 값은 sample일 때 주문 칸에 들어가지 않는다
+          key={`${stock.symbol}:${round}`}
           symbol={stock.symbol}
           name={stock.name}
           price={reference}

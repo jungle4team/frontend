@@ -46,10 +46,12 @@ export function OrderPanel({ symbol, name, price: givenPrice, bestAsk: givenAsk,
   const bestAsk = sample ? null : givenAsk
   const bestBid = sample ? null : givenBid
   const [side, setSide] = useState<Side>(initial?.side ?? 'BUY')
-  // 사람이 넣은 값이 먼저다. 그전에는 처음 받은 참고가를 그대로 두어 시세를 따라 움직이지 않게 하고, 시세가 늦어지면 비운다
+  // 사람이 넣은 값이 먼저다. 그전에는 처음 받은 참고가를 그대로 두어 시세를 따라 움직이지 않게 하고, 시세가 늦어지면 비운다.
+  // 양쪽 호가가 있을 때만 새로 채운다
+  const quoted = bestAsk !== null && bestBid !== null
   const [typed, setTyped] = useState<number | null>(initial?.limitPrice ?? null)
-  const [adopted, setAdopted] = useState(price)
-  if (price === null ? adopted !== null : adopted === null) setAdopted(price)
+  const [adopted, setAdopted] = useState(quoted ? price : null)
+  if (price === null ? adopted !== null : adopted === null && quoted) setAdopted(price)
   const limit = typed ?? adopted ?? 0
   const [quantity, setQuantity] = useState(initial?.quantity ?? 1)
   const [filled, setFilled] = useState(initial !== undefined)

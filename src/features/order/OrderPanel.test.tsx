@@ -21,6 +21,29 @@ const panel = (target: OrderTarget | null, sample = false) => {
 const READY: OrderTarget = { ready: true, accountId: 7, feed: true }
 const DISABLED_BUY = /order-button buy" disabled=""/
 
+describe('지정가를 처음 채우기', () => {
+  const priced = (bestAsk: number | null, bestBid: number | null) => {
+    shown.target = READY
+    return renderToStaticMarkup(<OrderPanel symbol="005930" name="삼성전자" price={70_100} bestAsk={bestAsk} bestBid={bestBid} />)
+  }
+  const filled = /id="order-price"[^>]*value="70,100"/
+
+  it('양쪽 호가가 있으면 현재가를 넣는다', () => {
+    expect(priced(70_200, 70_000)).toMatch(filled)
+  })
+
+  it.each([
+    ['호가가 없으면', null, null],
+    ['살 호가만 있으면', 70_200, null],
+    ['팔 호가만 있으면', null, 70_000],
+  ])('%s 비워 두고 넣어 달라고 한다', (_, bestAsk, bestBid) => {
+    const html = priced(bestAsk, bestBid)
+    expect(html).toMatch(/id="order-price"[^>]*value=""/)
+    expect(html).toContain('가격을 넣어 주세요.')
+    expect(html).toMatch(DISABLED_BUY)
+  })
+})
+
 describe('주문 칸의 주문 상태', () => {
   it('주문할 수 있으면 실전 주문이라고 적고 계좌에서 읽은 값을 보인다', () => {
     const html = panel(READY)
