@@ -42,7 +42,12 @@ const candle = (v: unknown): v is Candle =>
 
 // 종류마다 data에 있어야 하는 것
 const DATA: Record<string, (data: Raw) => boolean> = {
-  subscribed: () => true,
+  subscribed: (d) => {
+    // 최근 체결은 있을 때만 온다. 모양이 다르면 그것만 버리고 구독 답은 받는다
+    const latest = d.latestTrade
+    if (latest !== undefined && !(object(latest) && oneOf(latest.freshness, FRESHNESS) && tick(latest.tick))) delete d.latestTrade
+    return true
+  },
   gap: () => true,
   status: (d) => oneOf(d.trade, FRESHNESS) && oneOf(d.book, BOOK_STATES),
   trade: (d) => oneOf(d.freshness, FRESHNESS) && tick(d.tick),

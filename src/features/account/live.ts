@@ -87,13 +87,19 @@ const KEEP = 15_000
 
 const held = createStore<{ userId?: number; data: LiveAccount; at: number }>(() => ({ data: LOADING, at: 0 }))
 let running: number | undefined
+/** 읽는 동안 다시 읽어 달라는 말이 왔다 */
+let behind = false
 
 async function loadAccount(userId: number, again = false) {
-  if (running === userId) return
+  if (running === userId) {
+    behind ||= again
+    return
+  }
   const last = held.get()
   const same = last.userId === userId
   if (!again && same && last.data.kind === 'live' && Date.now() - last.at < KEEP) return
   running = userId
+  behind = false
   // 다른 사람의 값은 바로 치운다
   if (!same || (again && last.data.kind !== 'live')) held.set({ userId, data: LOADING, at: 0 })
   const result = await fetchAccountOf(userId)
@@ -107,6 +113,7 @@ async function loadAccount(userId: number, again = false) {
   }
   held.set({ userId, data: result === 'signed-out' ? failed(SIGNED_OUT) : result, at: Date.now() })
   if (result === 'signed-out') void refreshSession()
+  else if (behind) void loadAccount(userId, true)
 }
 
 export function reloadAccount() {

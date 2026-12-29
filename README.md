@@ -20,6 +20,8 @@ MARKET_WS_TARGET=ws://127.0.0.1:18080 npm run dev       # PowerShell: $env:MARKE
 
 녹화 시세는 실제 수신 값이라 이 레포에 넣지 않습니다.
 
+백엔드의 합성 시세(한투 키·DB 없음)도 같은 대상으로 씁니다. backend 폴더에서 `./gradlew bootRun --args='--spring.profiles.active=demo --market.websocket.enabled=true'`를 실행합니다.
+
 | 폴더 (`src/`) | 내용 |
 | --- | --- |
 | `pages` | 탭별 화면. `features`를 가져와 배치만 한다 |
@@ -45,6 +47,7 @@ MARKET_WS_TARGET=ws://127.0.0.1:18080 npm run dev       # PowerShell: $env:MARKE
 - `/api`로 시작하는 요청은 개발할 때 `localhost:8080`(backend)으로, `/agent`는 `localhost:8000`(AI 서버, `AGENT_TARGET`으로 바꿈)으로 넘어간다. AI 서버를 켜지 않으면 대화창은 정해 둔 말로만 답한다.
 - AI 응답의 `action`은 `pages/agentActions.ts`에 건 기능만 실행한다. AI는 주문 칸을 채우고 확인 창을 여는 데까지만 하고, 주문은 사용자가 확인 창에서 누른다.
 - 서버에 실전 주문이 켜져 있으면 주문 칸과 확인 창이 `live-orders`를 쓴다(`features/order/target.ts`). 실제 계좌로 나가므로, 결과를 모르는 주문은 다시 보내지 않는다. 시험은 가짜 응답으로만 한다.
+- 실전 주문의 체결·거부는 `live-notifications`(SSE)로 받아 위 줄의 알림함에 보인다. 개인 체결통보는 본인의 시세 연결이 있어야 오므로, 결과를 기다리는 주문이 있으면 그 종목들(최대 3개)의 KRX 시세를 붙여 둔다. 취소도 그 시세를 요구한다(backend `docs/krx-live-frontend.md`).
 - 로그인 상태는 `features/auth/session`의 `useSession()`으로 읽는다. 바꾸는 요청에는 `me.csrfToken`을 `X-CSRF-TOKEN`으로 보내고, 토큰은 저장하지 않는다. 서버가 답하지 않으면(백엔드 없이 띄웠을 때) 로그인 없이 화면을 연다.
 
 ## 협업 기준

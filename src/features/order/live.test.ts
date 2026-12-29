@@ -182,10 +182,17 @@ describe('실전 주문 확인', () => {
     expect(submits(calls)).toEqual([])
   })
 
-  it('주문 가능 금액이 모자라면 초안을 만들지 않는다', async () => {
-    const calls = fakeServer({ cash: 100_000 })
-    expect((await startOrderReview(limit, '삼성전자')).ok).toBe(false)
+  it('팔 수 있는 수량을 넘으면 초안을 만들지 않는다', async () => {
+    const calls = fakeServer()
+    expect((await startOrderReview({ ...limit, side: 'SELL', quantity: 4 }, '삼성전자')).ok).toBe(false)
     expect(calls.filter((call) => call.method === 'POST')).toEqual([])
+  })
+
+  it('시장가 기준 금액이 모자라도 지정가 매수는 서버가 가리게 둔다. 수량도 고치지 않는다', async () => {
+    const calls = fakeServer({ cash: 0 })
+    expect((await startOrderReview(limit, '삼성전자')).ok).toBe(true)
+    expect(calls.find((call) => call.url.endsWith('/drafts'))!.body.quantity).toBe(2)
+    expect(calls.some((call) => call.url.includes('order-capacity?symbol=005930&limitPriceKrw=70000'))).toBe(true)
   })
 
   it('모르는 주문이 남으면 새 주문을 막는다', async () => {

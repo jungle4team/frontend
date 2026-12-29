@@ -91,7 +91,7 @@ export async function startOrderReview({ symbol, side, quantity, orderType, limi
       return fail('주문 서버를 확인하지 못했어요. 다시 눌러 주세요.')
     }
     const live = target.mode === 'live'
-    const capacity = live ? await liveCapacity(target.accountId, symbol) : orderCapacity(symbol)
+    const capacity = live ? await liveCapacity(target.accountId, symbol, limitPrice) : orderCapacity(symbol)
     if (mine !== turn) return fail(STALE)
     const problem = orderProblem(side, limitPrice, quantity, capacity)
     if (problem) {
