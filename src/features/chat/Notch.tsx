@@ -5,7 +5,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type Mous
 import { sideScroll } from '../../shared/ui/sideScroll'
 import { cancelRequests, handleResponse, trackRequest } from '../agent/actions'
 import { askAgent, type AgentResult } from '../agent/api'
+import { VoiceBar } from '../voice/VoiceBar'
 import { before, changed, forAgent, respond, type Answer } from './commands'
+import { voiceChart, type ChartAction } from './voiceChart'
 import { countUse, LIMIT, loadChats, saveChats, usedToday } from './history'
 import './Notch.css'
 import { PastChats } from './PastChats'
@@ -13,7 +15,7 @@ import { nameOf } from './stocks'
 import { Talk } from './Talk'
 import type { Action, Chat, Controls, Message, Reply, Screen, View } from './types'
 
-type Mode = '' | 'peek' | 'msg' | 'open'
+type Mode = '' | 'peek' | 'msg' | 'open' | 'voice'
 type Step = { before: Partial<View>; after: Partial<View> }
 
 /** 되돌리기 단추가 위 줄에 남는 시간 */
@@ -201,15 +203,20 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
       : { text: '바꾸기 전으로 되돌렸어요.', actions: [{ label: '다시 바꾸기', kind: 'redo' }] }
   }
 
-  const run = (text: string) => {
+  const run = (text: string, voice?: ChartAction) => {
+    // 모달이 뒤쪽 클릭을 막아도 이미 연결된 음성 명령은 계속 들어온다.
+    if (voice && document.querySelector('dialog[open]')) return '주문 확인 창을 닫은 뒤 다시 말씀해 주세요.'
     const now = controls.read()
     const asked = !!last?.asks
     stopAsking()
     let answer: Answer = { reply: { text: `오늘 쓸 수 있는 ${LIMIT}번을 모두 썼어요.\n시세와 주문은 그대로 쓸 수 있어요.`, failed: true } }
     if (usedToday() < LIMIT) {
       setUsed(countUse())
-      answer = respond(text, now)
-      if (forAgent(text, now, asked)) return void ask(text, now, answer)
+      answer = voice ? voiceChart(voice, now, text) : respond(text, now)
+      if (!voice && forAgent(text, now, asked)) {
+        void ask(text, now, answer)
+        return ''
+      }
     }
     let reply = answer.back ? stepBack(answer.back === 'redo') : answer.reply
     if (!answer.back && apply(now, answer.change)) reply = { ...reply, actions: [{ label: '되돌리기', kind: 'undo' }, ...(reply.actions ?? [])] }
@@ -217,10 +224,18 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
     if (answer.past) {
       show('open')
       setFocus({ on: 'find' })
-      return
+      return reply.text
     }
     setView({ ...now, ...answer.change })
-    if (mode !== 'open') show('msg')
+    if (mode !== 'open' && !voice) show('msg')
+    return reply.text
+  }
+
+  const applyHistory = (redo: boolean) => {
+    const now = controls.read()
+    const reply = stepBack(redo)
+    add(now, [reply])
+    return reply.text
   }
 
   const act = (action: Action) => {
@@ -230,7 +245,7 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
       controls.apply(action.change)
       return show('')
     }
-    add(controls.read(), [stepBack(action.kind === 'redo')])
+    applyHistory(action.kind === 'redo')
     if (mode !== 'open') show('msg')
   }
 
@@ -255,7 +270,7 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
   }
   // 마우스를 내리면 닫는다. 크게 펼친 것, 적던 글이 있는 것, 골라야 하는 답은 둔다. 80ms는 가장자리를 스쳐도 깜빡이지 않는 틈
   const leave = (event: MouseEvent) => {
-    if (!mode || mode === 'open' || event.buttons || (mode === 'msg' && (waiting || !movedOver.current))) return
+    if (!mode || mode === 'voice' || mode === 'open' || event.buttons || (mode === 'msg' && (waiting || !movedOver.current))) return
     leaving.current = window.setTimeout(() => {
       if (input.current?.value || (mode === 'peek' && document.activeElement === input.current)) return
       setMode('')
@@ -270,7 +285,7 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
   }
 
   useEffect(() => {
-    if (!mode) return
+    if (!mode || mode === 'voice') return
     const away = (event: PointerEvent) => {
       if (!root.current!.contains(event.target as Node)) setMode('')
     }
@@ -285,7 +300,7 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
       if (event.key === 'Escape' && mode) {
         event.preventDefault()
         setMode('')
-      } else if (event.key === '/' && !event.ctrlKey && !event.metaKey && !(event.target as HTMLElement).closest('input, textarea, select')) {
+      } else if (mode !== 'voice' && event.key === '/' && !event.ctrlKey && !event.metaKey && !(event.target as HTMLElement).closest('input, textarea, select')) {
         event.preventDefault()
         if (mode !== 'open') show('peek')
         setFocus({ on: 'input' })
@@ -339,7 +354,10 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
       onMouseLeave={leave}
       onClickCapture={early}
     >
-      <div className="notch-bar" inert={mode === 'msg'}>
+      {mode === 'voice' && (
+        <VoiceBar command={run} close={open} undo={done.length ? () => applyHistory(false) : undefined} />
+      )}
+      <div className="notch-bar" inert={mode === 'msg' || mode === 'voice'}>
         <span className="wave" aria-hidden="true">
           <b />
           <b />
@@ -422,6 +440,15 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
             aria-label="AI에게 말하기"
             autoComplete="off"
           />
+          {import.meta.env.DEV && (
+            <button type="button" className="voice-toggle" onClick={() => show('voice')} aria-label="음성 차트 열기">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <rect x="9" y="2" width="6" height="12" rx="3" />
+                <path d="M5 10a7 7 0 0 0 14 0M12 17v5M9 22h6" />
+              </svg>
+              음성
+            </button>
+          )}
           <button type="submit" className="send">
             보내기
           </button>

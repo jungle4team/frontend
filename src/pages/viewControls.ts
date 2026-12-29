@@ -6,7 +6,7 @@ import { watchList } from '../features/stock/watch'
 import type { ThemeMode } from '../shared/ui/theme'
 import { accountTab, rememberAccountTab } from './accountView'
 import { goPage, pageFromHash, type TabId } from './routes'
-import { rememberStockView, shownFrame, stockView } from './stockView'
+import { isPairShown, rememberStockView, shownFrame, stockView } from './stockView'
 
 export function viewControls(lastTab: TabId, theme: ThemeMode, setTheme: (theme: ThemeMode) => void, account?: AccountData): Controls {
   return {
@@ -16,6 +16,8 @@ export function viewControls(lastTab: TabId, theme: ThemeMode, setTheme: (theme:
       const screen = page === 'login' || page === 'signup' ? 'home' : page
       return {
         screen,
+        isPair: isPairShown(),
+        pair: stockView().pair,
         under: screen === 'stock' ? lastTab : screen,
         accountTab: accountTab(),
         symbol: stockView().symbol,
@@ -28,8 +30,11 @@ export function viewControls(lastTab: TabId, theme: ThemeMode, setTheme: (theme:
         account,
       }
     },
-    apply({ screen, accountTab: tab, symbol, frame, chart, theme: next, watch }) {
-      if (symbol || frame) rememberStockView({ ...(symbol && { symbol }), ...(frame && { frame }) })
+    apply(change) {
+      const { screen, accountTab: tab, symbol, frame, chart, theme: next, watch } = change
+      if (symbol || frame || 'pair' in change) {
+        rememberStockView({ ...(symbol && { symbol }), ...(frame && { frame }), ...('pair' in change && { pair: change.pair }) })
+      }
       if (chart) saveSettings(chart)
       if (watch) watchList.set(watch)
       if (tab) rememberAccountTab(tab)

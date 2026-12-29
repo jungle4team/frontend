@@ -2,6 +2,7 @@
 import type { ThemeMode } from '../../shared/ui/theme'
 import type { AccountData } from '../account/live'
 import type { ChartSettings } from '../chart/settings'
+import type { Selection } from '../market/types'
 import type { MinuteFrame } from '../market/view'
 
 export type Screen = 'home' | 'account' | 'briefing' | 'my' | 'settings' | 'mypage' | 'stock'
@@ -10,6 +11,9 @@ export type View = {
   screen: Screen
   /** 종목 상세 창이 떠 있을 때 그 뒤에 남아 있는 화면 */
   under: Screen
+  isPair: boolean
+  /** 창을 닫아도 남는 오른쪽 차트 설정. 되돌릴 때도 사용한다. */
+  pair?: Selection & { frame?: MinuteFrame }
   accountTab: 'balance' | 'report' | 'portfolio' | 'log'
   symbol: string
   /** 분·시간봉은 대화창이 고르지는 못하지만, 지금 값과 되돌릴 값으로는 알아야 한다 */
