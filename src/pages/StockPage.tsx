@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { recordView } from '../features/analysis/log'
+import { useSession } from '../features/auth/session'
 import { CandleChart } from '../features/chart/CandleChart'
 import { DrawingMenu } from '../features/chart/DrawingMenu'
 import { aggregate, isIntraday } from '../features/chart/frames'
 import { IndicatorMenu } from '../features/chart/IndicatorMenu'
 import { loadSettings, saveSettings, subscribeSettings, tooFew } from '../features/chart/settings'
+import type { Bar } from '../features/chart/types'
 import { useDrawing } from '../features/chart/useDrawing'
 import { FeedStatus } from '../features/market/FeedStatus'
 import { LiveChart } from '../features/market/LiveChart'
@@ -15,6 +17,7 @@ import { useMarket, type Market } from '../features/market/useMarket'
 import { MINUTE_FRAMES, minuteBars, prevCloseOf, VENUES, type MinuteFrame } from '../features/market/view'
 import { OrderPanel } from '../features/order/OrderPanel'
 import { dailyBars, orderBook, quote } from '../features/stock/mock'
+import { useHistory } from '../features/stock/history'
 import { OrderBookTable } from '../features/stock/OrderBookTable'
 import { StockHeader } from '../features/stock/StockHeader'
 import { recentList, remembered, useList, watchList } from '../features/stock/watch'
@@ -32,6 +35,8 @@ const FRAMES = [
 // 분·시간봉은 시세 서버에 붙었을 때만 있다. 자주 보는 것만 늘어놓고 나머지는 고르는 칸에 둔다
 const LIVE_FRAMES = [{ value: '1m', label: '1분' }, { value: '5m', label: '5분' }, ...FRAMES] as const
 const MORE_FRAMES = MINUTE_FRAMES.filter((item) => !LIVE_FRAMES.some((quick) => quick.value === item.value))
+
+const NO_BARS: Bar[] = []
 
 export function StockPage() {
   // 대화창에서 바꿔도 따라 그리도록 구독한다
@@ -65,8 +70,12 @@ export function StockPage() {
     showFrame(frame)
     return () => showFrame(undefined)
   }, [frame])
-  const daily = useMemo(() => dailyBars(view.symbol), [view.symbol])
-  const bars = useMemo(() => (minute ? [] : aggregate(daily, frame)), [daily, frame, minute])
+  // 실시간 시세가 붙었을 때만 실제 일·주·월봉을 부른다. 예시 화면에는 예시 봉을 둔다
+  const session = useSession()
+  const userId = live && session.status === 'member' ? session.me.userId : undefined
+  const { history, retry } = useHistory(userId, view.symbol, view.venue, minute ? null : (frame as 'day' | 'week' | 'month'))
+  const sampleBars = useMemo(() => (minute ? [] : aggregate(dailyBars(view.symbol), frame)), [view.symbol, frame, minute])
+  const bars = history.kind === 'sample' ? sampleBars : history.kind === 'real' ? history.bars : NO_BARS
   const sampleBook = useMemo(() => orderBook(view.symbol), [view.symbol])
 
   const frameLabel = [...MINUTE_FRAMES, ...FRAMES].find((item) => item.value === frame)!.label
@@ -128,7 +137,7 @@ export function StockPage() {
           <div className="stock-note">
             <FeedStatus market={market} />
           </div>
-          {live && !minute && <p className="stock-note sub">일·주·월봉은 예시 값이에요.</p>}
+          {live && !minute && history.kind === 'sample' && <p className="stock-note sub">일·주·월봉은 예시 값이에요.</p>}
           {missing.length > 0 && (
             <p className="stock-note sub" role="status">
               봉이 {count}개라 아직 못 그려요: {missing.join(', ')}
@@ -137,8 +146,17 @@ export function StockPage() {
         </div>
         {minute ? (
           <LiveChart {...chartProps} state={state} frame={frame as MinuteFrame} onOlder={market.loadOlder} label={`${stock.name} ${frameLabel}봉 차트`} drawing={drawing} />
-        ) : (
+        ) : bars.length > 0 ? (
           <CandleChart {...chartProps} label={`${stock.name} ${frameLabel}봉 차트`} bars={bars} frame={frame} drawing={drawing} />
+        ) : (
+          <div className="live-empty sub" role="status">
+            {history.kind === 'loading' ? `${frameLabel}봉을 불러오는 중이에요` : history.kind === 'failed' ? `${frameLabel}봉을 불러오지 못했어요` : `${frameLabel}봉이 없어요`}
+            {history.kind === 'failed' && (
+              <button type="button" onClick={retry}>
+                다시
+              </button>
+            )}
+          </div>
         )}
       </section>
       <div className="stock-order">
