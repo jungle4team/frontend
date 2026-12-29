@@ -24,8 +24,11 @@ export function registerAction(type: string, run: ActionRun, stop?: () => void) 
   runs.set(type, { run, stop })
 }
 
-/** 보내기 전에 적는다. 가장 나중에 적은 요청의 동작만 실행한다 */
+const stopRunning = () => runs.forEach(({ stop }) => stop?.())
+
+/** 보내기 전에 적는다. 가장 나중에 적은 요청의 동작만 실행하고, 앞 요청이 하던 일은 멈춘다 */
 export function trackRequest(requestId: string) {
+  if (requestId !== latest) stopRunning()
   sent.add(requestId)
   latest = requestId
 }
@@ -33,7 +36,7 @@ export function trackRequest(requestId: string) {
 /** 기다리던 요청을 버린다. 늦게 온 답이 화면을 바꾸지 못한다 */
 export function cancelRequests() {
   latest = ''
-  runs.forEach(({ stop }) => stop?.())
+  stopRunning()
 }
 
 /** 사람이 화면에서 같은 일을 직접 시작했다. 기다리던 요청의 그 동작은 하지 않고 까닭을 알린다 */

@@ -80,6 +80,27 @@ describe('직접 시작한 주문과 AI 주문', () => {
     expect(reviewState().review).toBeNull()
   })
 
+  it('새 요청이 되묻기로 끝나도, 앞 요청이 만들던 초안은 뒤늦게 뜨지 않는다', async () => {
+    const server = fakeServer()
+    trackRequest('first')
+    const running = handleResponse(answer('first'))
+    // 음성 순서: 취소를 따로 부르지 않고 다음 요청을 적는다
+    trackRequest('second')
+    await handleResponse({ request_id: 'second', status: 'needs_clarification', answer: '몇 주를 살까요?', action: null })
+    server.release()
+    expect(await running).toEqual({ kind: 'skipped' })
+    expect(reviewState()).toMatchObject({ review: null, busy: null })
+  })
+
+  it('직접 만들던 초안은 새 AI 요청을 적어도 남는다', async () => {
+    const server = fakeServer()
+    const mine = startOrderReview(hynix, 'SK하이닉스')
+    trackRequest('next')
+    server.release()
+    expect(await mine).toEqual({ ok: true })
+    expect(reviewState().review?.draft.terms.symbol).toBe('000660')
+  })
+
   it('직접 만들던 초안이 있을 때 부탁한 AI 주문은, 뒤늦게 와도 확인 창을 바꾸지 않는다', async () => {
     const server = fakeServer()
     const mine = startOrderReview(hynix, 'SK하이닉스')
