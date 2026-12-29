@@ -7,7 +7,8 @@ import type { OrderView } from './types'
 
 const shown = vi.hoisted(() => ({ target: null as object | null }))
 vi.mock('./target', () => ({ useOrderTarget: () => shown.target, orderTarget: vi.fn() }))
-vi.mock('./live', () => ({ useLiveCapacity: () => ({ cash: 1_234_567, sellableQuantity: 3 }) }))
+const held = vi.hoisted(() => ({ at: 70_100 }))
+vi.mock('./live', () => ({ useLiveCapacity: () => ({ cash: 1_234_567, sellableQuantity: 3, reference: true, at: held.at }) }))
 vi.mock('./review', () => ({ useReview: () => ({ review: null, busy: null, refused: null }), startOrderReview: vi.fn(), clearRefused: vi.fn() }))
 vi.mock('./tracked', () => ({ useOrders: () => [], isBlocking: () => false }))
 vi.mock('./TrackedOrders', () => ({ TrackedOrders: () => null }))
@@ -23,7 +24,19 @@ describe('주문 칸의 주문 방식', () => {
     expect(html).toContain('실전 주문')
     expect(html).not.toContain('가상 주문')
     expect(html).toContain('1,234,567원')
+    expect(html).toContain('(참고)')
     expect(html).not.toContain('(예시)')
+  })
+
+  it('다른 가격으로 받은 참고값은 보이지 않고, 보는 화면의 시세 문제를 알린다', () => {
+    held.at = 69_000
+    shown.target = { mode: 'live', accountId: 7 }
+    const html = renderToStaticMarkup(<OrderPanel symbol="005930" name="삼성전자" price={70_100} bestAsk={70_200} bestBid={70_000} quoteProblem="시장을 KRX로 두고 넣어 주세요." />)
+    held.at = 70_100
+    expect(html).not.toContain('1,234,567원')
+    expect(html).toContain('시장을 KRX로 두고 넣어 주세요.')
+    // 시세가 막혀도 주문 단추는 두고 서버가 가린다
+    expect(html).not.toContain('order-button buy" disabled')
   })
 
   it('가상이면 지금처럼 예시 잔고다', () => {

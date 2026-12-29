@@ -12,6 +12,8 @@ const BOOK: Record<BookState, string> = {
   TIMED_OUT: '호가 응답 없음',
 }
 
+const RETRY_BOOK: BookState[] = ['NO_CAPACITY', 'REJECTED', 'TIMED_OUT']
+
 /** 연결과 체결·호가 상태를 따로 적는다 */
 export function FeedStatus({ market }: { market: Market }) {
   const { state } = market
@@ -52,7 +54,11 @@ export function FeedStatus({ market }: { market: Market }) {
   return (
     <p className="feed-status" role="status">
       <span data-tone={state.trade === 'FRESH' ? undefined : 'warn'}>{TRADE[state.trade]}</span>
-      <span data-tone={state.bookState === 'READY' ? undefined : 'warn'}>{BOOK[state.bookState]}</span>
+      <span data-tone={state.bookState === 'READY' ? undefined : 'warn'}>
+        {BOOK[state.bookState]}
+        {/* 공유 구독 자리가 없거나 등록이 안 된 호가는 같은 구독을 다시 보내야 온다 */}
+        {RETRY_BOOK.includes(state.bookState) && <> {button('호가 다시 받기', market.resubscribe)}</>}
+      </span>
       {state.gap && <span data-tone="warn">체결 일부가 빠졌어요</span>}
       {state.historyFailed && <span data-tone="warn">지난 분봉을 못 불러왔어요 {button('다시', market.retryHistory)}</span>}
     </p>

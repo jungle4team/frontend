@@ -57,4 +57,13 @@ export type LiveReview = {
 }
 
 /** 주문 전에 미리 보는 잔고. 최종 확인은 서버가 한다 */
-export type Capacity = { cash: number; sellableQuantity: number }
+export type Capacity = {
+  cash: number
+  sellableQuantity: number
+  /** 그 지정가로 살 수 있다고 서버가 알려 준 참고 수량 */
+  quantity?: number
+  /** 참고로만 쓰는 값. 매수는 이 값으로 막지 않는다 */
+  reference?: true
+  /** 참고값을 물은 지정가. 0은 가격 없이 물은 것 */
+  at?: number
+}

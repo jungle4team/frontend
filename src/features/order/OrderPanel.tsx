@@ -3,7 +3,7 @@ import { formatNumber } from '../../shared/format'
 import { useLiveCapacity } from './live'
 import { orderCapacity } from './mock'
 import { clearRefused, startOrderReview, useReview } from './review'
-import { maxQuantity, orderProblem, parseAmount, SIDE_LABEL, stepPrice } from './rules'
+import { askedPrice, maxQuantity, orderProblem, parseAmount, SIDE_LABEL, stepPrice } from './rules'
 import { useOrderTarget } from './target'
 import { isBlocking, useOrders } from './tracked'
 import { TrackedOrders } from './TrackedOrders'
@@ -21,6 +21,8 @@ type Props = {
   stale?: boolean
   /** 시세 서버에 닿기 전이라 호가와 참고가가 예시 값이다 */
   sample?: boolean
+  /** 지금 화면의 시세로는 실전 주문이 막히는 까닭. 괜찮으면 빈 글 */
+  quoteProblem?: string
   /** 주문 초안의 '주문 칸에 담기'나 AI 요청으로 열었을 때의 처음 값 */
   initial?: { side: Side; quantity: number; limitPrice?: number }
 }
@@ -32,7 +34,7 @@ const PERCENTS = [10, 25, 50, 100]
  * 밖(대화창, 음성)에서는 처음 값을 채우고 확인 창을 여는 데까지만 한다. 종목이 바뀌거나 새로 담으면 key로 새로 만든다.
  * initial은 새로 만들 때의 처음 값일 뿐이고, 만든 뒤에는 밖에서 바꿀 수 없다
  */
-export function OrderPanel({ symbol, name, price: givenPrice, bestAsk: givenAsk, bestBid: givenBid, stale = false, sample = false, initial }: Props) {
+export function OrderPanel({ symbol, name, price: givenPrice, bestAsk: givenAsk, bestBid: givenBid, stale = false, sample = false, quoteProblem = '', initial }: Props) {
   const target = useOrderTarget()
   const orders = useOrders()
   const real = target?.mode === 'live'
@@ -65,10 +67,12 @@ export function OrderPanel({ symbol, name, price: givenPrice, bestAsk: givenAsk,
   }, [reviewing, busy])
 
   // 실전 계좌의 주문 가능 금액은 서버에서 읽는다. 가상 주문만 예시 잔고를 쓴다
-  const liveCapacity = useLiveCapacity(target?.mode === 'live' ? target.accountId : undefined, symbol, orders)
+  const liveCapacity = useLiveCapacity(target?.mode === 'live' ? target.accountId : undefined, symbol, askedPrice(limit), orders)
   const capacity = target?.mode === 'virtual' ? orderCapacity(symbol) : (liveCapacity ?? null)
+  // 실전 매수의 참고값은 지정가마다 다르다. 지금 가격의 것이 오기 전에는 보이지 않는다
+  const shown = real && side === 'BUY' && capacity?.at !== askedPrice(limit) ? null : capacity
   const checking = !target ? '주문 서버를 확인하는 중이에요.' : real && liveCapacity === undefined ? '주문 가능 금액을 확인하는 중이에요.' : ''
-  const max = maxQuantity(side, limit, capacity)
+  const max = maxQuantity(side, limit, shown)
   const problem = orderProblem(side, limit, quantity, capacity)
   const blocked = orders.some(isBlocking)
 
@@ -101,7 +105,7 @@ export function OrderPanel({ symbol, name, price: givenPrice, bestAsk: givenAsk,
       : real && liveCapacity === null
         ? '주문 가능 금액을 확인하지 못했어요. 주문할 때 서버가 다시 확인해요.'
         : ''
-  const notice = warning || checking || unread || (filled ? '초안을 담았어요. 확인하고 직접 넣어 주세요.' : '')
+  const notice = warning || checking || (real ? quoteProblem : '') || unread || (filled ? '초안을 담았어요. 확인하고 직접 넣어 주세요.' : '')
   const quoteButton = (of: Side, label: string, value: number | null) => (
     <button type="button" className={of === 'BUY' ? 'buy' : 'sell'} aria-pressed={side === of} disabled={value === null} onClick={() => edit({ side: of, limit: value! })}>
       <span>{label}</span>
@@ -126,7 +130,7 @@ export function OrderPanel({ symbol, name, price: givenPrice, bestAsk: givenAsk,
         <div className="field">
           <label htmlFor="order-price">지정가</label>
           <div className="stepper">
-            <button type="button" aria-label="가격 한 호가 내리기" onClick={() => edit({ limit: stepPrice(limit, -1) })}>
+            <button type="button" aria-label="가격 한 호가 내리기" disabled={!limit} onClick={() => edit({ limit: stepPrice(limit, -1) })}>
               −
             </button>
             <input
@@ -137,7 +141,7 @@ export function OrderPanel({ symbol, name, price: givenPrice, bestAsk: givenAsk,
               value={limit ? formatNumber(limit) : ''}
               onChange={(event) => edit({ limit: parseAmount(event.target.value) })}
             />
-            <button type="button" aria-label="가격 한 호가 올리기" onClick={() => edit({ limit: stepPrice(limit, 1) })}>
+            <button type="button" aria-label="가격 한 호가 올리기" disabled={!limit} onClick={() => edit({ limit: stepPrice(limit, 1) })}>
               +
             </button>
           </div>
@@ -165,7 +169,7 @@ export function OrderPanel({ symbol, name, price: givenPrice, bestAsk: givenAsk,
 
         <div className="percents">
           {PERCENTS.map((percent) => (
-            <button key={percent} type="button" disabled={!capacity} onClick={() => edit({ quantity: Math.floor((max * percent) / 100) })}>
+            <button key={percent} type="button" disabled={!shown} onClick={() => edit({ quantity: Math.floor((max * percent) / 100) })}>
               {percent === 100 ? '최대' : `${percent}%`}
             </button>
           ))}
@@ -180,8 +184,9 @@ export function OrderPanel({ symbol, name, price: givenPrice, bestAsk: givenAsk,
             <dt>
               {side === 'BUY' ? '쓸 수 있는 돈' : '팔 수 있는 수량'}
               {target?.mode === 'virtual' && ' (예시)'}
+              {real && side === 'BUY' && ' (참고)'}
             </dt>
-            <dd>{!capacity ? '–' : side === 'BUY' ? `${formatNumber(capacity.cash)}원` : `${formatNumber(capacity.sellableQuantity)}주`}</dd>
+            <dd>{!shown ? '–' : side === 'BUY' ? `${formatNumber(shown.cash)}원` : `${formatNumber(shown.sellableQuantity)}주`}</dd>
           </div>
         </dl>
 

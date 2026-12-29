@@ -109,6 +109,15 @@ export function StockPage() {
   const bestAsk = live ? liveBook?.asks[0].price || null : sampleBook.asks[0].price
   const bestBid = live ? liveBook?.bids[0].price || null : sampleBook.bids[0].price
 
+  // 실전 주문은 본인 화면이 KRX 호가를 받고 있어야 서버가 받는다. 다른 시장을 보고 있으면 미리 알린다
+  const quoteProblem = !live
+    ? '실전 주문은 실시간 시세에 연결돼 있어야 나가요.'
+    : view.venue !== 'KRX'
+      ? '실전 주문은 시장을 KRX로 두고 넣어 주세요.'
+      : liveBook
+        ? ''
+        : 'KRX 호가를 받는 중일 때만 실전 주문이 나가요.'
+
   if (live && view.pair) {
     return <Pair market={market} frame={minute ? (frame as MinuteFrame) : '1m'} pair={view.pair} chart={chartProps} />
   }
@@ -182,6 +191,7 @@ export function StockPage() {
           bestBid={bestBid}
           stale={live && reference === null}
           sample={!live}
+          quoteProblem={quoteProblem}
           initial={fill?.symbol === stock.symbol ? fill : undefined}
         />
       </div>

@@ -1,0 +1,104 @@
+.notices {
+  position: relative;
+}
+
+.notices summary {
+  position: relative;
+  list-style: none;
+  cursor: pointer;
+}
+
+.notices summary::-webkit-details-marker {
+  display: none;
+}
+
+.notices[open] summary {
+  background: var(--hover);
+}
+
+/* 안 읽은 알림이 있으면 점 하나 */
+.notices summary[data-unread]::after {
+  content: '';
+  position: absolute;
+  top: 0.45rem;
+  right: 0.45rem;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: var(--warn);
+}
+
+.notices-menu {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  right: 0;
+  z-index: 20;
+  width: min(19rem, calc(100vw - 1.2rem));
+  max-height: min(24rem, calc(100dvh - 5rem));
+  overflow: auto;
+}
+
+.notices-menu header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.3rem 0.55rem;
+}
+
+.notices-menu h2 {
+  font-size: 0.9rem;
+}
+
+.notices-menu header button {
+  background: none;
+  color: var(--sub);
+  font-size: 0.8rem;
+}
+
+.notices-menu > p {
+  padding: 0.3rem 0.55rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.notices-menu ul {
+  list-style: none;
+  padding: 0;
+}
+
+.notices-menu li button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.1rem 0.6rem;
+  width: 100%;
+  padding: 0.45rem 0.55rem;
+  border-radius: 0.45rem;
+  background: none;
+  text-align: left;
+  font-size: 0.85rem;
+  color: var(--sub);
+}
+
+.notices-menu li button:hover {
+  background: var(--hover);
+}
+
+.notices-menu li button[data-unread] {
+  color: var(--ink);
+}
+
+.notices-menu li span {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+.notices-menu .notices-older {
+  width: 100%;
+  padding: 0.4rem;
+  background: none;
+  color: var(--sub);
+  font-size: 0.8rem;
+}
+
+.notices-menu time {
+  font-size: 0.75rem;
+}

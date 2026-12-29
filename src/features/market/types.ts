@@ -51,7 +51,7 @@ export type ServerMessage =
   | (Envelope & { type: 'connected' })
   | (Envelope & { type: 'unsubscribed' })
   | (Envelope & { type: 'error'; market?: Market; data: { code: ErrorCode } })
-  | Selected<'subscribed', unknown>
+  | Selected<'subscribed', { latestTrade?: { freshness: Freshness; tick: Tick } }>
   | Selected<'status', { trade: Freshness; book: BookState }>
   | Selected<'trade', { freshness: Freshness; tick: Tick }>
   | Selected<'book', { book: Book }>

@@ -15,11 +15,14 @@ export function stepPrice(price: number, direction: 1 | -1): number {
   return Math.max((Math.ceil(price / tick) - 1) * tick, 1)
 }
 
+/** 지정가 참고값을 물을 수 있는 가격. 비었거나 호가 단위에 맞지 않으면 0 */
+export const askedPrice = (price: number) => (price > 0 && price % tickSize(price) === 0 ? price : 0)
+
 /** capacity가 null이면 주문 가능 금액을 모른다. 그때 돈과 수량은 서버가 가린다 */
 export function maxQuantity(side: Side, price: number, capacity: Capacity | null): number {
   if (!capacity) return 0
   if (side === 'SELL') return capacity.sellableQuantity
-  return price > 0 ? Math.floor(capacity.cash / price) : 0
+  return price > 0 ? (capacity.quantity ?? Math.floor(capacity.cash / price)) : 0
 }
 
 /** 주문할 수 없는 까닭. 문제가 없으면 null */
@@ -29,7 +32,8 @@ export function orderProblem(side: Side, price: number, quantity: number, capaci
   if (price % tick !== 0) return `이 가격대는 ${formatNumber(tick)}원 단위로 주문해요.`
   if (!Number.isInteger(quantity) || quantity < 1) return '수량을 1주 이상 넣어 주세요.'
   if (!capacity) return null
-  if (side === 'BUY' && price * quantity > capacity.cash) return '쓸 수 있는 돈이 모자라요.'
+  // 실전 계좌의 값은 참고다. 시장가 기준이라 지정가 주문을 막거나 고치지 않고 서버가 가린다
+  if (side === 'BUY' && !capacity.reference && price * quantity > capacity.cash) return '쓸 수 있는 돈이 모자라요.'
   if (side === 'SELL' && quantity > capacity.sellableQuantity) {
     return `팔 수 있는 수량은 ${formatNumber(capacity.sellableQuantity)}주예요.`
   }

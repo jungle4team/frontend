@@ -4,6 +4,7 @@ import { LoginScreen } from './features/auth/LoginScreen'
 import { logOut, refreshSession, useSession } from './features/auth/session'
 import { SignupScreen } from './features/auth/SignupScreen'
 import { Notch } from './features/chat/Notch'
+import { NoticeBell } from './features/order/NoticeBell'
 import { OrderReview } from './features/order/OrderReview'
 import { TabStrip } from './features/workspace/TabStrip'
 import { AccountPage } from './pages/AccountPage'
@@ -16,6 +17,7 @@ import { SettingsPage } from './pages/SettingsPage'
 import { StockPage } from './pages/StockPage'
 import { StockSheet } from './pages/StockSheet'
 import { viewControls } from './pages/viewControls'
+import { rememberStockView } from './pages/stockView'
 import { WorkspacePage } from './pages/WorkspacePage'
 import { Segmented } from './shared/ui/Segmented'
 import { useTheme } from './shared/ui/theme'
@@ -98,6 +100,13 @@ export default function App() {
         }
         right={
           <>
+            <NoticeBell
+              key={owner ?? 'guest'}
+              onOpen={(symbol) => {
+                rememberStockView({ symbol, pair: undefined })
+                goPage('stock')
+              }}
+            />
             <button type="button" className="sq" aria-label="마이페이지" aria-pressed={page === 'mypage'} onClick={() => goPage('mypage')}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
                 <circle cx="12" cy="8" r="3.5" />

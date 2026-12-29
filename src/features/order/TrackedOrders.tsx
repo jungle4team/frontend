@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { formatNumber } from '../../shared/format'
 import { cancelOrder, errorMessage, findOrder } from './api'
-import { findLive } from './live'
+import { refreshLive } from './refresh'
 import { startCancelReview } from './review'
 import { SIDE_LABEL } from './rules'
-import { canCancel, checkOf, isWorking, markCanceling, removeOrder, saveOrder, statusText, useOrders, type Tracked } from './tracked'
+import { canCancel, checkOf, isWorking, removeOrder, saveOrder, statusText, useOrders, type Tracked } from './tracked'
 
 export function TrackedOrders() {
   const orders = useOrders()
@@ -35,16 +35,7 @@ function TrackedOrder({ order }: { order: Tracked }) {
     setMessage('')
     try {
       if (view.live) {
-        const found = await findLive(view)
-        if (!found) setMessage('지금은 확인할 수 없어요.')
-        else {
-          // 취소를 보낸 주문은 끝난 상태가 올 때까지 '취소 확인 중'으로 둔다
-          const next = { ...found.view, cancelPending: view.cancelPending && (found.view.state === 'OPEN' || found.view.state === 'PARTIALLY_FILLED') }
-          const nextCheck = found.manual ? 'manual' : checkOf(next, Date.now())
-          saveOrder({ name, view: next, check: nextCheck })
-          // 취소가 거절됐거나 접수되지 않았으면 원래 주문을 다시 취소할 수 있게 한다
-          if (cancelRequest && (next.state === 'REJECTED' || nextCheck === 'notSent')) markCanceling(next, false)
-        }
+        if (!(await refreshLive(view.id))) setMessage('지금은 확인할 수 없어요.')
         setBusy(false)
         return
       }

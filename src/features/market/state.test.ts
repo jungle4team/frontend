@@ -139,3 +139,23 @@ describe('화면 값', () => {
     expect(prevCloseOf(tick(70200))).toBeNull()
   })
 })
+
+describe('구독 직후의 최근 체결', () => {
+  const start = () => run(initialState({ symbol: '005930', venue: 'KRX' }), { type: 'connected', ...envelope, revision: 0 })
+
+  it('있으면 처음 값으로 보이고 봉에는 더하지 않는다', () => {
+    const state = run(start(), msg('subscribed', { latestTrade: { receivedAt: `${day}T03:30:00Z`, freshness: 'FRESH', tick: tick(70100) } }))
+    expect([state.tick?.price, state.trade, referencePrice({ ...state, link: 'open' }), state.candles]).toEqual([70100, 'FRESH', 70100, []])
+  })
+
+  it('늦은 값이면 참고가로 쓰지 않는다', () => {
+    const state = run(start(), msg('subscribed', { latestTrade: { freshness: 'STALE', tick: tick(70100) } }))
+    expect([state.tick?.price, referencePrice(state)]).toEqual([70100, null])
+  })
+
+  it('모양이 다르면 최근 체결만 버리고 구독 답은 받는다', () => {
+    const message = parseMessage(JSON.stringify({ ...envelope, type: 'subscribed', market: market(), data: { latestTrade: { freshness: 'FRESH', tick: { price: 0 } } } }))
+    expect(message).toMatchObject({ type: 'subscribed', data: {} })
+    expect(run(start(), message!)).toMatchObject({ subscribed: true, tick: null, trade: 'UNAVAILABLE' })
+  })
+})

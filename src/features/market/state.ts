@@ -93,7 +93,18 @@ export function receive(state: MarketState, message: ServerMessage): MarketState
   }
   if (message.type === 'subscribed') {
     if (!same(message.market, state.want)) return state
-    return { ...state, ...EMPTY, subscribed: true, revision: message.revision, source: message.source, tradingDay: message.tradingDay }
+    // 최근 체결은 처음 보여 주는 값이다. 새 체결이 아니라서 봉의 거래량에는 더하지 않는다
+    const latest = message.data.latestTrade
+    return {
+      ...state,
+      ...EMPTY,
+      subscribed: true,
+      revision: message.revision,
+      source: message.source,
+      tradingDay: message.tradingDay,
+      tick: latest?.tick ?? null,
+      trade: latest?.freshness ?? 'UNAVAILABLE',
+    }
   }
 
   // 여기부터는 시세. 지금 고른 것의 것이 아니면 버린다

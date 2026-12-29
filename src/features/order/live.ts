@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { readApiResponse, type ApiError, type ApiResult } from '../../shared/api/response'
 import { currentSession, refreshSession } from '../auth/session'
+import { askedPrice } from './rules'
 import type { SubmitOutcome } from './api'
 import type { Capacity, LiveReview, OrderState, OrderView, Terms } from './types'
 
@@ -10,7 +11,7 @@ type LiveStatus = { review: LiveReview; state: OrderState }
 
 const base = (accountId: number) => `/api/accounts/${accountId}/live-orders`
 /** 주문 거래일. 한국 날짜다 */
-const tradingDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date())
+export const tradingDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date())
 
 const NETWORK: ApiError = { status: 0, code: 'NETWORK', message: '' }
 
@@ -23,7 +24,7 @@ export function liveErrorText(error: ApiError): string {
   return error.message || '주문 서버가 요청을 처리하지 못했어요.'
 }
 
-async function call<T>(path: string, body?: unknown, post = body !== undefined): Promise<ApiResult<T>> {
+export async function call<T>(path: string, body?: unknown, post = body !== undefined): Promise<ApiResult<T>> {
   const session = currentSession()
   const token = session.status === 'member' ? session.me.csrfToken : ''
   try {
@@ -111,8 +112,8 @@ export async function submitLive(order: OrderView): Promise<SubmitOutcome> {
   if (result.ok) return isStatus(result.data) ? { kind: 'done', view: toView(result.data, order.terms.limitPrice) } : { kind: 'unknown' }
   const { status, code } = result.error
   if (code === 'OUTCOME_UNKNOWN' || status === 0 || status === 408 || status >= 500) return { kind: 'unknown' }
-  // 요청을 받기 전에 막은 것들이다
-  if (code === 'ORDER_LOCKED' || code === 'CSRF_INVALID' || status === 400 || status === 401 || status === 404) {
+  // 요청을 받기 전에 막은 것들이다. KRX_로 시작하는 코드는 한투에 보내기 전의 시세·가격 검사다
+  if (code === 'ORDER_LOCKED' || code.startsWith('KRX_') || code === 'CSRF_INVALID' || status === 400 || status === 401 || status === 404) {
     return { kind: 'refused', message: liveErrorText(result.error) }
   }
   return settle(order, result.error)
@@ -135,7 +136,11 @@ export async function findLive(order: OrderView): Promise<Lookup | null> {
   return { view: { ...view, state: recovered.data.state }, manual: recovered.data.manualReviewRequired }
 }
 
-type CapacityData = { buyableAmountKrw: number; sellableQuantity: number }
+type CapacityData = {
+  buyableAmountKrw: number
+  sellableQuantity: number
+  limitReference?: { limitPriceKrw: number; buyableAmountKrw: number; buyableQuantity: number } | null
+}
 
 /** 주문 가능 금액과 수량은 한투를 부른다. 주문과 호출 한도를 나눠 쓰므로 잠깐은 다시 읽지 않는다 */
 const KEEP = 15_000
@@ -143,14 +148,24 @@ const capacities = new Map<string, { at: number; value: Promise<Capacity | null>
 
 export const forgetCapacity = () => capacities.clear()
 
-export function liveCapacity(accountId: number, symbol: string): Promise<Capacity | null> {
-  const key = `${accountId}:${symbol}`
+export function liveCapacity(accountId: number, symbol: string, limitPrice = 0): Promise<Capacity | null> {
+  const price = askedPrice(limitPrice)
+  const key = `${accountId}:${symbol}:${price}`
   const held = capacities.get(key)
   if (held && Date.now() - held.at < KEEP) return held.value
-  const value = call<CapacityData>(`/api/accounts/${accountId}/order-capacity?symbol=${encodeURIComponent(symbol)}`).then((result) => {
+  const query = `symbol=${encodeURIComponent(symbol)}${price ? `&limitPriceKrw=${price}` : ''}`
+  const value = call<CapacityData>(`/api/accounts/${accountId}/order-capacity?${query}`).then((result) => {
     const data = result.ok ? result.data : undefined
     if (typeof data?.buyableAmountKrw === 'number' && typeof data.sellableQuantity === 'number') {
-      return { cash: data.buyableAmountKrw, sellableQuantity: data.sellableQuantity }
+      // 지정가 참고값이 없으면 시장가 기준 금액이다. 어느 쪽이든 승인이 아니라 참고다
+      const limit = price && data.limitReference?.limitPriceKrw === price ? data.limitReference : undefined
+      return {
+        cash: limit?.buyableAmountKrw ?? data.buyableAmountKrw,
+        sellableQuantity: data.sellableQuantity,
+        quantity: limit?.buyableQuantity,
+        reference: true as const,
+        at: price,
+      }
     }
     // 실패는 기억하지 않는다
     capacities.delete(key)
@@ -160,19 +175,27 @@ export function liveCapacity(accountId: number, symbol: string): Promise<Capacit
   return value
 }
 
-/** undefined는 읽는 중, null은 읽지 못함. accountId가 없으면 읽지 않는다 */
-export function useLiveCapacity(accountId: number | undefined, symbol: string, round: unknown): Capacity | null | undefined {
+/** 가격을 치는 동안에는 묻지 않는다 */
+const PAUSE = 600
+
+/** undefined는 읽는 중, null은 읽지 못함. accountId가 없으면 읽지 않는다. 새 가격의 값이 오기 전에는 앞 값을 준다 */
+export function useLiveCapacity(accountId: number | undefined, symbol: string, limitPrice: number, round: unknown): Capacity | null | undefined {
   const [held, setHeld] = useState<{ key: string; value: Capacity | null }>()
   const key = `${accountId}:${symbol}`
+  const [price, setPrice] = useState(limitPrice)
+  useEffect(() => {
+    const timer = setTimeout(() => setPrice(limitPrice), PAUSE)
+    return () => clearTimeout(timer)
+  }, [limitPrice])
   useEffect(() => {
     if (accountId === undefined) return
     let gone = false
-    void liveCapacity(accountId, symbol).then((value) => {
+    void liveCapacity(accountId, symbol, price).then((value) => {
       if (!gone) setHeld({ key, value })
     })
     return () => {
       gone = true
     }
-  }, [accountId, symbol, key, round])
+  }, [accountId, symbol, price, key, round])
   return accountId !== undefined && held?.key === key ? held.value : undefined
 }
