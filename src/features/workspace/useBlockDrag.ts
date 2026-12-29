@@ -1,7 +1,7 @@
 // 블록을 끌어 옮기거나 크기를 바꾼다. 끄는 동안에는 놓으면 될 배치만 보여 주고, 손을 뗄 때 한 번에 바꾼다
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import { dragTo, resizeTo, type Edge } from './edit'
-import { GX, GY, type Item } from './layout'
+import { absOf, areaOf, GX, GY, type Item } from './layout'
 
 export type Drag = {
   id: string
@@ -36,9 +36,12 @@ export function useBlockDrag(plane: RefObject<HTMLDivElement | null>, onDrop: (i
     }
     const isNew = !items.some((item) => item.id === moving.id)
     const first = measure()
+    // 영역 안의 블록은 화면 격자의 자리로 바꿔 잡는다
+    const area = areaOf(items, moving)
+    const spot = isNew ? moving : absOf(items, moving)
     // 누른 자리가 블록의 왼쪽 위(크기를 바꿀 때는 끄는 변)에서 떨어진 만큼
-    const offX = isNew ? (moving.w * first.cw) / 2 : event.clientX - first.rect.left - (edge?.includes('e') ? moving.x + moving.w : moving.x) * first.cw
-    const offY = isNew ? first.ch / 2 : event.clientY - first.rect.top - (edge?.includes('s') ? moving.y + moving.h : moving.y) * first.ch
+    const offX = isNew ? (moving.w * first.cw) / 2 : event.clientX - first.rect.left - (edge?.includes('e') ? spot.x + spot.w : spot.x) * first.cw
+    const offY = isNew ? first.ch / 2 : event.clientY - first.rect.top - (edge?.includes('s') ? spot.y + spot.h : spot.y) * first.ch
     const { clientX: fromX, clientY: fromY } = event
     let last: Drag | null = null
 
@@ -51,7 +54,7 @@ export function useBlockDrag(plane: RefObject<HTMLDivElement | null>, onDrop: (i
       const grid = board.parentElement!
       const view = grid.getBoundingClientRect()
       if (edge) {
-        const next = resizeTo(items, moving.id, edge, Math.round((px - offX) / cw), Math.round((py - offY) / ch))
+        const next = resizeTo(items, moving.id, edge, Math.round((px - offX) / cw) - (area?.x ?? 0), Math.round((py - offY) / ch) - (area?.y ?? 0))
         const sized = next.find((item) => item.id === moving.id)!
         last = { ...at, items: next, hint: `${sized.w} × ${sized.h}` }
       } else {

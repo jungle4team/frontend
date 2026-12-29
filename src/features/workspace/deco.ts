@@ -30,7 +30,7 @@ export const INKS = [
   { value: 'dn', label: '파랑' },
 ]
 
-export const isDeco = (type: BlockType) => type === 'txt' || type === 'line'
+export const isDeco = (type: BlockType) => type === 'txt' || type === 'line' || type === 'tabs'
 
 const between = (value: unknown, { min, max }: { min: number; max: number }): value is number => Number.isInteger(value) && (value as number) >= min && (value as number) <= max
 

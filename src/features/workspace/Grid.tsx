@@ -8,10 +8,10 @@ import { quote } from '../stock/mock'
 import { useList, watchList } from '../stock/watch'
 import { Block } from './Blocks'
 import { isDeco, type Deco } from './deco'
-import { DecoTools } from './DecoTools'
+import { DecoTools, type PaneActions } from './DecoTools'
 import { EDGES, type Edge } from './edit'
 import { CLOSE, COPY, GRIP } from './icons'
-import { blockInfo, inReadingOrder, rowsOf, type Item, type Rect } from './layout'
+import { absOf, blockInfo, childrenOf, inReadingOrder, isShown, rowsOf, type Item, type Rect } from './layout'
 import type { Drag } from './useBlockDrag'
 
 export type Editor = {
@@ -28,6 +28,8 @@ export type Editor = {
   onSelect: (id: string) => void
   onDeco: (id: string, patch: Partial<Deco>) => void
   onTurn: (id: string, dir: 'h' | 'v') => void
+  /** 고른 탭 나누기의 도구 줄에 건네는 것 */
+  pane: (area: Item) => PaneActions
 }
 
 export type GridProps = {
@@ -38,6 +40,7 @@ export type GridProps = {
   /** 편집 중일 때만 */
   editor?: Editor
   onFrame: (id: string, frame: string) => void
+  onPane: (id: string, pane: number) => void
   onOpenStock: (symbol: string) => void
 }
 
@@ -77,17 +80,18 @@ function Head({ item, editor }: { item: Item; editor: Editor }) {
 /** 누른 자리에서 이만큼 안에서 뗐으면 끌지 않고 누른 것 */
 const CLICK = 4
 
-export function Grid({ items, market, account, plane, editor, onFrame, onOpenStock }: GridProps) {
+export function Grid({ items, market, account, plane, editor, onFrame, onPane, onOpenStock }: GridProps) {
   const followed = useSyncExternalStore(subscribeStockView, stockView).symbol
   const pressed = useRef({ x: 0, y: 0 })
-  const ordered = inReadingOrder(items)
+  const drag = editor?.drag
+  const next = drag?.items
+  // 끄는 동안에도 순서를 바꾸지 않는다. 블록이 다시 만들어지지 않게
+  const ordered = inReadingOrder(items).filter((item) => isShown(items, item))
   // 그림은 종목마다 첫 차트에서만 그린다
   const drawn = new Map<string, string>()
   for (const item of ordered) {
     if (item.type === 'chart' && !drawn.has(item.symbol ?? followed)) drawn.set(item.symbol ?? followed, item.id)
   }
-  const drag = editor?.drag
-  const next = drag?.items
   const drop = drag && !items.some((item) => item.id === drag.id && !drag.free) ? next?.find((item) => item.id === drag.id) : undefined
 
   const chosen = editor && !drag ? items.find((item) => item.id === editor.selected && isDeco(item.type)) : undefined
@@ -95,10 +99,11 @@ export function Grid({ items, market, account, plane, editor, onFrame, onOpenSto
   return (
     <div className="my-grid" onPointerDown={editor && ((event) => !(event.target as Element).closest('.my-cell,.my-tools') && editor.onSelect(''))}>
       <div className="my-plane" ref={plane} style={{ '--rows': rowsOf(next ?? items) } as CSSProperties}>
-        {/* 끄는 동안에도 순서를 바꾸지 않는다. 블록이 다시 만들어지지 않게 */}
         {ordered.map((item) => {
           const held = drag?.id === item.id ? drag.free : undefined
-          const shown = held ? item : (next?.find((each) => each.id === item.id) ?? item)
+          const moved = !held && next?.find((each) => each.id === item.id)
+          const shown = moved ? absOf(next!, moved) : absOf(items, item)
+          const inner = item.inside ? (moved ? moved.inside : item.inside) : undefined
           return (
             <div
               key={item.id}
@@ -107,6 +112,7 @@ export function Grid({ items, market, account, plane, editor, onFrame, onOpenSto
               data-held={held ? true : undefined}
               data-fresh={editor?.fresh === item.id || undefined}
               data-selected={chosen?.id === item.id || undefined}
+              data-inside={inner ? true : undefined}
               role="group"
               aria-label={blockInfo(item.type).name}
               tabIndex={editor ? 0 : undefined}
@@ -133,8 +139,8 @@ export function Grid({ items, market, account, plane, editor, onFrame, onOpenSto
                 })
               }
             >
-              <div className="my-block" data-type={item.type} inert={editor !== undefined && item.type !== 'txt'}>
-                <Block item={item} selected={editor?.selected === item.id} onText={editor && ((text) => editor.onDeco(item.id, { text: text || undefined }))} market={market} account={account} drawable={drawn.get(item.symbol ?? followed) === item.id} onOpenStock={onOpenStock} onFrame={(frame) => onFrame(item.id, frame)} />
+              <div className="my-block" data-type={item.type} inert={editor !== undefined && item.type !== 'txt' && item.type !== 'tabs'}>
+                <Block item={item} selected={editor?.selected === item.id} onText={editor && ((text) => editor.onDeco(item.id, { text: text || undefined }))} market={market} account={account} drawable={drawn.get(item.symbol ?? followed) === item.id} empty={editor !== undefined && !childrenOf(items, item.id).some((child) => child.inside!.pane === item.panes?.current)} onPane={(pane) => onPane(item.id, pane)} onTake={editor && (() => editor.pane(item).onTaking(true))} onOpenStock={onOpenStock} onFrame={(frame) => onFrame(item.id, frame)} />
               </div>
               {editor && (
                 <>
@@ -159,7 +165,8 @@ export function Grid({ items, market, account, plane, editor, onFrame, onOpenSto
         {chosen && (
           <DecoTools
             key={chosen.id}
-            item={chosen}
+            item={{ ...chosen, ...absOf(items, chosen) }}
+            pane={editor!.pane(chosen)}
             onDeco={(patch) => editor!.onDeco(chosen.id, patch)}
             onTurn={(dir) => editor!.onTurn(chosen.id, dir)}
             onCopy={() => editor!.onCopy(chosen.id)}
@@ -167,7 +174,7 @@ export function Grid({ items, market, account, plane, editor, onFrame, onOpenSto
           />
         )}
         {drop && (
-          <div className="my-cell my-drop" style={place(drop)} aria-hidden="true">
+          <div className="my-cell my-drop" style={place(absOf(next!, drop))} aria-hidden="true">
             <i />
           </div>
         )}

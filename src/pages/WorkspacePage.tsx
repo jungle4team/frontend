@@ -2,13 +2,14 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type PointerEvent } from 'react'
 import { useAccount } from '../features/account/live'
 import { useMarket } from '../features/market/useMarket'
+import { quote } from '../features/stock/mock'
 import { recentList, remembered, useList, watchList } from '../features/stock/watch'
 import { readDeco } from '../features/workspace/deco'
-import { addBlock, copyBlock, grow, nudge, removeBlock, turnLine, type Edge } from '../features/workspace/edit'
+import { addBlock, addPane, colorPane, copyBlock, grow, movable, moveInto, nudge, openPane, removeBlock, removePane, renamePane, turnLine, type Edge } from '../features/workspace/edit'
 import { EditBar } from '../features/workspace/EditBar'
 import { Grid, type Editor, type GridProps } from '../features/workspace/Grid'
 import { PLUS } from '../features/workspace/icons'
-import { blockInfo, follows, presetItems, PRESETS, type BlockType, type Item, type PresetId } from '../features/workspace/layout'
+import { absOf, blockInfo, follows, isShown, presetItems, PRESETS, type BlockType, type Item, type PresetId } from '../features/workspace/layout'
 import { Palette } from '../features/workspace/Palette'
 import { addTab, changeTab, clearPicked, commitItems, currentTab, getTabs, MAX_TABS, NAME_LENGTH, openedPicked, setTabs, stepItems, useTabs } from '../features/workspace/tabs'
 import { useBlockDrag } from '../features/workspace/useBlockDrag'
@@ -28,9 +29,12 @@ function Thumb({ items }: { items: readonly Item[] }) {
   return (
     <svg viewBox="0 0 48 24" preserveAspectRatio="none" aria-hidden="true">
       {items.length === 0 && <rect className="none" x="0.5" y="0.5" width="47" height="23" rx="0.8" vectorEffect="non-scaling-stroke" />}
-      {items.map((item) => (
-        <rect key={item.id} x={item.x + 0.5} y={item.y + 0.5} width={item.w - 1} height={item.h - 1} rx="0.8" />
-      ))}
+      {items
+        .filter((item) => isShown([...items], item))
+        .map((item) => {
+          const { x, y, w, h } = absOf([...items], item)
+          return <rect key={item.id} x={x + 0.5} y={y + 0.5} width={w - 1} height={Math.max(0.5, h - 1)} rx="0.8" />
+        })}
     </svg>
   )
 }
@@ -106,6 +110,7 @@ export function WorkspacePage() {
   const [listOpen, setListOpen] = useState(true)
   const [fresh, setFresh] = useState('')
   const [selected, setSelected] = useState('')
+  const [taking, setTaking] = useState('')
   const plane = useRef<HTMLDivElement>(null)
   const editing = tab !== undefined && editingId === tab.id
   const tabId = tab?.id
@@ -208,9 +213,31 @@ export function WorkspacePage() {
     const next = make(now.items)
     if (next !== now.items) commitItems(now.id, next)
   }
+  const select = (id: string) => {
+    setSelected(id)
+    // 넣기 단추를 누르면 열기와 고르기가 한 번에 온다. 지금 값을 보고 정한다
+    setTaking((open) => (open === id ? open : ''))
+  }
   const editor: Editor = {
     selected,
-    onSelect: setSelected,
+    onSelect: select,
+    pane: (area) => ({
+      inner: tab.items.filter((item) => item.inside?.id === area.id && item.inside.pane === area.panes?.current).length,
+      outside: movable(tab.items, area.id).map((item) => ({ id: item.id, name: item.type === 'txt' && item.deco?.text ? `글 · ${item.deco.text.slice(0, 12)}` : item.symbol ? `${blockInfo(item.type).name} · ${quote(item.symbol).name}` : blockInfo(item.type).name })),
+      taking: taking === area.id,
+      onTaking: (open) => {
+        setSelected(area.id)
+        setTaking(open ? area.id : '')
+      },
+      onTake: (ids) => {
+        change((items) => moveInto(items, area.id, ids))
+        setTaking('')
+      },
+      onRename: (name) => change((items) => renamePane(items, area.id, name)),
+      onAdd: () => change((items) => addPane(items, area.id)),
+      onRemove: () => change((items) => removePane(items, area.id)),
+      onColor: (color) => change((items) => colorPane(items, area.id, color)),
+    }),
     onDeco: (id, patch) => change((items) => items.map((item) => (item.id === id ? { ...item, deco: readDeco({ ...item.deco, ...patch }) } : item))),
     onTurn: (id, dir) => change((items) => turnLine(items, id, dir)),
     drag,
@@ -236,6 +263,8 @@ export function WorkspacePage() {
     account,
     plane,
     editor: editing ? editor : undefined,
+    // 안쪽 탭을 여는 것은 되돌리기에 남기지 않는다
+    onPane: (id: string, pane: number) => setTabs(changeTab(getTabs(), tab.id, { items: openPane(currentTab(getTabs())!.items, id, pane) })),
     onFrame: (id: string, frame: string) => setTabs(changeTab(getTabs(), tab.id, { items: tab.items.map((item) => (item.id === id ? { ...item, frame } : item)) })),
     onOpenStock: openStock,
   }
@@ -278,7 +307,7 @@ export function WorkspacePage() {
           <Palette
             items={tab.items}
             open={listOpen}
-            onAdd={(type: BlockType) => put(addBlock(tab.items, type, seen))}
+            onAdd={(type: BlockType) => put(addBlock(tab.items, type, seen, selected))}
             onRemove={(type) => commitItems(tab.id, tab.items.filter((item) => item.type !== type))}
             onPress={(event, type) => {
               const made = addBlock(tab.items, type, seen)
