@@ -60,7 +60,7 @@ export function StockPage() {
       setOrderFill(undefined)
     })
   }, [])
-  if (fill && fill.symbol !== view.symbol) setFill(undefined)
+  if (fill && (fill.symbol !== view.symbol || fill.venue !== view.venue)) setFill(undefined)
   // 시세를 다시 받기 시작하면 주문 상태도 다시 묻는다. 개인 체결통보는 시세 연결과 함께 붙는다
   useEffect(() => {
     if (state.subscribed) void orderTarget()
@@ -178,8 +178,9 @@ export function StockPage() {
       </section>
       <div className="stock-order">
         <OrderPanel
-          // 시세가 붙어도 새로 만들지 않아 직접 넣은 가격이 남는다. 예시 값은 sample일 때 주문 칸에 들어가지 않는다
-          key={`${stock.symbol}:${round}`}
+          // 시세가 붙어도 새로 만들지 않아 직접 넣은 가격이 남는다. 예시 값은 sample일 때 주문 칸에 들어가지 않는다.
+          // 종목이나 거래소를 바꾸면 새로 만들어 앞의 지정가와 수량을 비운다
+          key={`${stock.symbol}:${view.venue}:${round}`}
           symbol={stock.symbol}
           name={stock.name}
           price={reference}

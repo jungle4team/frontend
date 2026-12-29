@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createLiveCancel, createLiveDraft, findLive, forgetCapacity, submitLive } from './live'
-import { cancelReview, confirmReview, resetReview, reviewState, startCancelReview, startOrderReview, type ReviewParams } from './review'
-import { orderTarget, readStatus } from './target'
+import { cancelReview, confirmReview, dropOtherDraft, resetReview, reviewState, startCancelReview, startOrderReview, type ReviewParams } from './review'
+import { orderTarget, permitProblem, readStatus } from './target'
 import { canCancel, currentOrders, noteFill, removeOrder, setOrderAccount, statusText, type Tracked } from './tracked'
 import type { OrderState, OrderView } from './types'
 
@@ -19,7 +19,7 @@ type Reply = { status: number; code: string; message: string; reason?: string } 
 const READY = { mode: 'LIVE', accountId: 7, accountConnected: true, orderEnabled: true, orderLocked: false, executionFeedConnected: true, reason: 'READY' }
 
 /** 실전 주문 서버 흉내. 어떤 요청도 밖으로 나가지 않는다 */
-function fakeServer(options: { submit?: Reply; draft?: Reply; echo?: (review: any) => object; lookup?: () => Reply; stored?: OrderState; recovered?: { state: OrderState; manualReviewRequired: boolean }; cash?: number; status?: () => object } = {}) {
+function fakeServer(options: { submit?: Reply; draft?: Reply; echo?: (review: any) => object; lookup?: () => Reply; instrument?: object | null; stored?: OrderState; recovered?: { state: OrderState; manualReviewRequired: boolean }; cash?: number; status?: () => object } = {}) {
   const calls: Call[] = []
   const drafts = new Map<string, any>()
   let stored: OrderState = options.stored ?? 'DRAFT'
@@ -31,7 +31,7 @@ function fakeServer(options: { submit?: Reply; draft?: Reply; echo?: (review: an
       const method = init?.method ?? 'GET'
       const body = init?.body ? JSON.parse(String(init.body)) : undefined
       calls.push({ url, method, headers: (init?.headers ?? {}) as Record<string, string>, body })
-      if (url === '/api/trading/status') return data(options.status?.() ?? READY)
+      if (url.startsWith('/api/trading/status')) return data({ ...(options.status?.() ?? READY), ...(url.includes('?') && options.instrument !== undefined && { instrument: options.instrument }) })
       if (url.startsWith('/api/accounts/7/order-capacity')) return data({ buyableAmountKrw: options.cash ?? 1_000_000, sellableQuantity: 3 })
       if (url === `${BASE}/drafts`) {
         if (options.draft && options.draft !== 'down') return error(options.draft.status, options.draft.code, options.draft.message, options.draft.reason)
@@ -215,6 +215,47 @@ describe('실전 주문 확인', () => {
     expect(await startOrderReview(limit, '삼성전자', 'agent')).toEqual({ ok: true })
     expect(submits(calls)).toEqual([])
     await Promise.all([confirmReview(), confirmReview()])
+    expect(submits(calls)).toHaveLength(1)
+    expect(currentOrders()[0]).toMatchObject({ check: 'ok', view: { state: 'OPEN' } })
+  })
+
+  it('초안을 만들기 전에 그 종목과 거래소의 권한을 묻고, 없거나 수량을 넘으면 초안을 만들지 않는다', async () => {
+    const drafts = (calls: Call[]) => calls.filter((call) => call.url.endsWith('/drafts')).length
+    const calls = fakeServer({ instrument: { symbol: '005930', venue: 'NXT', permitted: true, maxQuantity: 2 } })
+    expect((await startOrderReview({ ...limit, venue: 'NXT' }, '삼성전자')).ok).toBe(true)
+    expect(calls.some((call) => call.url === '/api/trading/status?symbol=005930&venue=NXT')).toBe(true)
+    cancelReview()
+    expect(await startOrderReview({ ...limit, venue: 'NXT', quantity: 3 }, '삼성전자')).toEqual({ ok: false, message: expect.stringContaining('2주까지') })
+    expect(drafts(calls)).toBe(1)
+    // 권한이 없거나, 묻지 않은 거래소의 답이면 막는다
+    for (const instrument of [{ symbol: '005930', venue: 'KRX', permitted: false, maxQuantity: 0 }, { symbol: '005930', venue: 'NXT', permitted: true, maxQuantity: 9 }]) {
+      const refused = fakeServer({ instrument })
+      expect(await startOrderReview(limit, '삼성전자')).toEqual({ ok: false, message: expect.stringContaining('KRX에 주문할 수 없어요') })
+      expect(drafts(refused)).toBe(0)
+    }
+    // 이 필드가 없는 서버는 초안에서 가린다
+    fakeServer()
+    expect((await startOrderReview(limit, '삼성전자')).ok).toBe(true)
+    expect(permitProblem(undefined, 'KRX', 100)).toBe('')
+  })
+
+  it('거래소나 종목을 바꾸면 만들던 초안과 확인 창을 버리고, 보내는 중인 주문은 둔다', async () => {
+    const calls = fakeServer()
+    await startOrderReview(limit, '삼성전자')
+    dropOtherDraft('005930', 'KRX')
+    expect(reviewState().review).not.toBeNull()
+    dropOtherDraft('005930', 'NXT')
+    expect(reviewState().review).toBeNull()
+
+    const making = startOrderReview(limit, '삼성전자')
+    dropOtherDraft('000660', 'KRX')
+    expect((await making).ok).toBe(false)
+    expect(reviewState()).toMatchObject({ review: null, busy: null })
+
+    await startOrderReview(limit, '삼성전자')
+    const sending = confirmReview()
+    dropOtherDraft('005930', 'NXT')
+    await sending
     expect(submits(calls)).toHaveLength(1)
     expect(currentOrders()[0]).toMatchObject({ check: 'ok', view: { state: 'OPEN' } })
   })

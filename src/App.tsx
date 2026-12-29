@@ -104,8 +104,9 @@ export default function App() {
           <>
             <NoticeBell
               key={owner ?? 'guest'}
-              onOpen={(symbol) => {
-                rememberStockView({ symbol, pair: undefined })
+              onOpen={(symbol, venue) => {
+                // 체결된 거래소의 차트를 연다. 거래소를 모르는 알림이면 보던 시장을 둔다
+                rememberStockView({ symbol, pair: undefined, ...(venue && { venue }) })
                 goPage('stock')
               }}
             />

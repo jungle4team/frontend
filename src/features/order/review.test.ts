@@ -15,7 +15,7 @@ function fakeServer() {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
-      if (url === '/api/trading/status') return data({ mode: 'LIVE', accountId: 7, accountConnected: true, orderEnabled: true, orderLocked: false, executionFeedConnected: true, reason: 'READY' })
+      if (url.startsWith('/api/trading/status')) return data({ mode: 'LIVE', accountId: 7, accountConnected: true, orderEnabled: true, orderLocked: false, executionFeedConnected: true, reason: 'READY' })
       if (url.includes('/order-capacity')) return data({ buyableAmountKrw: 1_000_000, sellableQuantity: 3 })
       if (!init?.body) throw new Error(url)
       calls.push(url)
