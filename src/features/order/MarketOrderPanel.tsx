@@ -27,6 +27,7 @@ export function MarketOrderPanel({ market, symbol, ...rest }: Props) {
       bestAsk={book?.asks[0].price || null}
       bestBid={book?.bids[0].price || null}
       stale={live && price === null}
+      sample={!live}
       {...rest}
     />
   )
