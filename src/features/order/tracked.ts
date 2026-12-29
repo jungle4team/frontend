@@ -161,17 +161,39 @@ export function currentOrders(): Tracked[] {
 /** 실전 취소 요청의 원래 주문에 '취소 확인 중'을 적거나 지운다 */
 export function markCanceling(cancel: OrderView, pending: boolean) {
   const original = orders.find((item) => item.view.terms.clientOrderId === cancel.live?.terms.originalClientOrderId)
-  if (original) saveOrder({ ...original, view: { ...original.view, cancelPending: pending } })
+  // 그사이 끝난 주문은 늦게 온 취소 접수 때문에 다시 '취소 확인 중'이 되지 않는다
+  if (original && !(pending && FINAL.includes(original.view.state))) saveOrder({ ...original, view: { ...original.view, cancelPending: pending } })
 }
 const FINAL: OrderState[] = ['FILLED', 'CANCELED', 'REJECTED']
 
-/** 체결 알림의 누적 수량을 적는다. 누계라서 더하지 않고, 늦게 온 작은 값으로 줄이지 않는다 */
+/** 주문이 어디까지 갔는지. 큰 값에서 작은 값으로는 되돌아가지 않는다 */
+const reached = (state: OrderState) => (FINAL.includes(state) ? 3 : state === 'PARTIALLY_FILLED' ? 2 : state === 'OPEN' ? 1 : 0)
+
+/** 체결 알림의 누적 수량을 적는다. 누계라서 더하지 않고, 늦게 온 작은 값으로 줄이지 않는다.
+ *  체결됐다면 접수된 주문이므로 상태도 함께 앞으로 옮긴다 */
 export function noteFill(id: string, cumulative: number) {
   const held = orders.find((item) => item.view.id === id)
   if (!held) return
   const { quantity } = held.view.terms
   const filledQuantity = Math.min(Math.max(held.view.filledQuantity, cumulative), quantity)
-  if (filledQuantity !== held.view.filledQuantity) saveOrder({ ...held, view: { ...held.view, filledQuantity, remainingQuantity: quantity - filledQuantity } })
+  if (filledQuantity === held.view.filledQuantity) return
+  const filled: OrderState = filledQuantity === quantity ? 'FILLED' : 'PARTIALLY_FILLED'
+  const state = reached(filled) > reached(held.view.state) ? filled : held.view.state
+  const view = { ...held.view, state, filledQuantity, remainingQuantity: quantity - filledQuantity, cancelPending: state !== 'FILLED' && held.view.cancelPending }
+  saveOrder({ ...held, view, check: 'ok' })
+}
+
+/** 제출 응답을 적는다. 응답은 알림과 조회보다 늦게 올 수 있어, 이미 확인한 상태와 체결 수량은 되돌리지 않는다.
+ *  view가 null이면 응답을 받지 못한 것이다 */
+export function settleSubmit(id: string, view: OrderView | null) {
+  const held = orders.find((item) => item.view.id === id)
+  if (!held) return
+  if (!view) {
+    if (held.check === 'sending') saveOrder({ ...held, check: 'unknown' })
+    return
+  }
+  if (held.check !== 'sending' && reached(view.state) <= reached(held.view.state)) return
+  applyLookup(id, { view, manual: false })
 }
 
 /** 서버에서 다시 읽은 실전 주문을 적는다. 끝난 상태는 되돌리지 않고, 조회에 없는 체결 수량은 둔다 */
@@ -179,9 +201,11 @@ export function applyLookup(id: string, { view, manual }: { view: OrderView; man
   const held = orders.find((item) => item.view.id === id)
   if (!held || (FINAL.includes(held.view.state) && !FINAL.includes(view.state))) return
   const filledQuantity = view.state === 'FILLED' ? view.terms.quantity : held.view.filledQuantity
+  // 일부 체결을 이미 알면, 조회가 아직 접수 상태라고 해도 되돌리지 않는다
+  const state = held.view.state === 'PARTIALLY_FILLED' && view.state === 'OPEN' ? held.view.state : view.state
   // 취소를 보낸 주문은 끝난 상태가 올 때까지 '취소 확인 중'으로 둔다
-  const cancelPending = held.view.cancelPending && (view.state === 'OPEN' || view.state === 'PARTIALLY_FILLED')
-  const next = { ...view, filledQuantity, remainingQuantity: view.terms.quantity - filledQuantity, cancelPending }
+  const cancelPending = held.view.cancelPending && (state === 'OPEN' || state === 'PARTIALLY_FILLED')
+  const next = { ...view, state, filledQuantity, remainingQuantity: view.terms.quantity - filledQuantity, cancelPending }
   const check = manual ? 'manual' : checkOf(next, Date.now())
   saveOrder({ name: held.name, view: next, check })
   // 취소가 거절됐거나 접수되지 않았으면 원래 주문을 다시 취소할 수 있게 한다

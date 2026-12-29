@@ -8,7 +8,7 @@ import { createLiveCancel, createLiveDraft, forgetCapacity, liveCapacity, liveEr
 import { orderCapacity } from './mock'
 import { orderProblem } from './rules'
 import { orderTarget } from './target'
-import { checkOf, currentOrders, isBlocking, markCanceling, removeOrder, saveOrder, type Tracked } from './tracked'
+import { checkOf, currentOrders, isBlocking, markCanceling, removeOrder, saveOrder, settleSubmit, type Tracked } from './tracked'
 import type { OrderView, Side } from './types'
 
 export type ReviewParams = {
@@ -153,9 +153,11 @@ export async function confirmReview() {
     removeOrder(draft.id)
     markCanceling(draft, true)
   } else if (outcome.kind === 'done') {
-    saveOrder({ name, view: outcome.view, check: checkOf(outcome.view, Date.now()) })
+    // 실전 주문은 보내는 동안 체결 알림이 먼저 올 수 있다
+    if (draft.live) settleSubmit(draft.id, outcome.view)
+    else saveOrder({ name, view: outcome.view, check: checkOf(outcome.view, Date.now()) })
   } else if (outcome.kind === 'unknown') {
-    saveOrder({ name, view: draft, check: 'unknown' })
+    settleSubmit(draft.id, null)
     if (cancel) markCanceling(draft, true)
   } else {
     removeOrder(draft.id)

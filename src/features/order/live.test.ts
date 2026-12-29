@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createLiveCancel, createLiveDraft, findLive, forgetCapacity, submitLive } from './live'
 import { cancelReview, confirmReview, resetReview, reviewState, startCancelReview, startOrderReview, type ReviewParams } from './review'
 import { orderTarget } from './target'
-import { canCancel, currentOrders, removeOrder, setOrderAccount, statusText, type Tracked } from './tracked'
+import { canCancel, currentOrders, noteFill, removeOrder, setOrderAccount, statusText, type Tracked } from './tracked'
 import type { OrderState, OrderView } from './types'
 
 const session = vi.hoisted(() => ({ value: { status: 'member', me: { userId: 1, csrfToken: 'token-1' } } as object }))
@@ -252,6 +252,24 @@ describe('실전 주문 확인', () => {
     expect(reviewState().refused).toBeNull()
     expect(currentOrders()).toEqual([])
     session.value = { status: 'member', me: { userId: 1, csrfToken: 'token-1' } }
+  })
+
+  it('제출 응답보다 체결 알림이 먼저 오면 응답이 늦게 와도 체결로 남는다', async () => {
+    let answer: (() => void) | undefined
+    fakeServer()
+    const server = globalThis.fetch
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/submit')) await new Promise<void>((resolve) => (answer = resolve))
+      return server(url, init)
+    })
+    await startOrderReview(limit, '삼성전자')
+    const sending = confirmReview()
+    await vi.waitFor(() => expect(answer).toBeDefined())
+    noteFill('id-1', 2)
+    answer!()
+    await sending
+    expect(currentOrders()[0].view).toMatchObject({ state: 'FILLED', filledQuantity: 2, remainingQuantity: 0 })
+    expect(canCancel(currentOrders()[0])).toBe(false)
   })
 
   it('취소도 확인 창에서 눌러야 나가고, 원래 주문에 취소 확인 중으로 적는다', async () => {
