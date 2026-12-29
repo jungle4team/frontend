@@ -92,8 +92,6 @@
   display: flex;
   gap: 2px;
   overflow-x: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--sel) transparent;
   margin-top: 0.5rem;
   padding-bottom: 0.25rem;
 }

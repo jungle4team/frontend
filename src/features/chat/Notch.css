@@ -344,8 +344,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0.2rem 1.1rem 0.6rem;
-  scrollbar-width: thin;
-  scrollbar-color: var(--edge) transparent;
+  --sb: var(--edge);
 }
 
 .talk {
@@ -469,8 +468,7 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--edge) transparent;
+  --sb: var(--edge);
 }
 
 .past {
