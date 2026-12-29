@@ -61,6 +61,12 @@ export function onUserReview(listener: () => void) {
   userStarts.add(listener)
 }
 
+/** 사람이 연 확인이 진행 중인가(초안 만드는 중, 확인 창, 보내는 중). AI 주문은 이때 화면을 바꾸지 않는다 */
+export function userReviewing() {
+  const { busy, review, byAgent } = store.get()
+  return !byAgent && (busy !== null || review !== null)
+}
+
 /** 초안을 만들고 확인 창을 띄운다. 주문은 나가지 않는다 */
 export async function startOrderReview({ symbol, side, quantity, orderType, limitPrice }: ReviewParams, name: string, by: 'user' | 'agent' = 'user'): Promise<ReviewResult> {
   const byAgent = by === 'agent'

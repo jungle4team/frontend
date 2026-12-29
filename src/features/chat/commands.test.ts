@@ -241,4 +241,20 @@ describe('AI 서버에 묻는 말', () => {
     expect(forAgent('보유한 거 전부', home, true)).toBe(true)
     expect(forAgent('삼성전자 10주 사줘', home, true)).toBe(true)
   })
+
+  it.each(['내 예수금 확인해 줘', '내 잔고 조회', '삼성전자 10주 보유 중인지 확인해 줘', '내 계좌 좀', '예수금에 얼마 있어?', '보유한 거 전부?', '내 수익 얼만큼이야?'])(
+    '계좌를 말하면 말투와 상관없이 AI에게 보내지 않는다: %s',
+    (text) => {
+      expect(forAgent(text, home)).toBe(false)
+      expect(forAgent(text, home, true)).toBe(false)
+    },
+  )
+
+  it.each(['갖고 있는 거 다', '보유 수량만큼', '평단에', '예수금으로 10주', '10주'])('되물은 수량과 가격에 하는 답은 AI에게 보낸다: %s', (text) => {
+    expect(forAgent(text, home, true)).toBe(true)
+  })
+
+  it.each(['보유한 삼성전자 10주 팔래', '갖고 있는 삼성전자 10주 팔아줘', '삼성전자 10주 손절', '보유한 삼성전자 5주 더 담아줘', '갖고 있는 삼성전자 3주 정리해'])('계좌 말이 섞여도 사고팔자는 말은 AI에게 보낸다: %s', (text) => {
+    expect(forAgent(text, home)).toBe(true)
+  })
 })

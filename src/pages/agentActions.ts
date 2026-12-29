@@ -1,6 +1,6 @@
 // AI의 action.type마다 화면에서 할 일을 건다. 새 동작(차트 변경, 화면 이동)은 여기에 더한다
 import { holdPending, registerAction } from '../features/agent/actions'
-import { cancelAgentDraft, onUserReview, readOrderParams, startOrderReview } from '../features/order/review'
+import { cancelAgentDraft, onUserReview, readOrderParams, startOrderReview, userReviewing } from '../features/order/review'
 import { STOCKS } from '../features/stock/mock'
 import { goPage } from './routes'
 import { rememberStockView, setOrderFill } from './stockView'
@@ -12,6 +12,8 @@ registerAction('open_order_review', async (raw) => {
   const { symbol, side, quantity, limitPrice } = params
   const stock = STOCKS.find((item) => item.symbol === symbol)
   if (!stock) return '이 종목은 아직 주문 칸이 없어요.'
+  // 종목과 입력값을 바꾸기 전에 본다. 사람이 확인하던 주문이 AI 답으로 바뀌면 안 된다
+  if (userReviewing()) return '직접 주문을 확인하는 중이라 말씀하신 주문은 열지 않았어요. 확인을 마친 뒤 다시 말씀해 주세요.'
   // 시장가는 지정가 칸에 담지 않는다. 현재가를 넣은 지정가 주문으로 바뀌지 않게 한다
   if (limitPrice !== null) {
     // 종목을 먼저 바꿔야 상세 창이 새로 담은 값을 버리지 않는다

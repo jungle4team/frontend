@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cancelRequests, handleResponse, trackRequest } from '../features/agent/actions'
 import type { AgentResponse } from '../features/agent/api'
-import { resetReview, reviewState, startOrderReview, type ReviewParams } from '../features/order/review'
+import { cancelReview, resetReview, reviewState, startOrderReview, type ReviewParams } from '../features/order/review'
 import './agentActions'
 import { orderFill, rememberStockView, setOrderFill, stockView } from './stockView'
 
@@ -80,10 +80,32 @@ describe('직접 시작한 주문과 AI 주문', () => {
     expect(reviewState().review).toBeNull()
   })
 
+  it('직접 만들던 초안이 있을 때 부탁한 AI 주문은, 뒤늦게 와도 확인 창을 바꾸지 않는다', async () => {
+    const server = fakeServer()
+    const mine = startOrderReview(hynix, 'SK하이닉스')
+    trackRequest('during')
+    server.release()
+    await mine
+    const draft = reviewState().review?.draft.id
+
+    expect(await handleResponse(answer('during'))).toMatchObject({ kind: 'failed' })
+    expect(stockView().symbol).toBe('000660')
+    expect(orderFill()).toBeUndefined()
+    expect(reviewState().review?.draft.id).toBe(draft)
+    expect(server.calls).toHaveLength(1)
+
+    // 확인 창을 닫고 새로 부탁하면 연다
+    cancelReview()
+    trackRequest('after')
+    expect(await handleResponse(answer('after'))).toEqual({ kind: 'done' })
+    expect(reviewState().review?.draft.terms.symbol).toBe('005930')
+  })
+
   it('직접 확인한 뒤에 새로 부탁한 AI 주문은 연다', async () => {
     const server = fakeServer()
     server.release()
     await startOrderReview(hynix, 'SK하이닉스')
+    cancelReview()
     trackRequest('next')
     expect(await handleResponse(answer('next'))).toEqual({ kind: 'done' })
     expect(reviewState().review?.draft.terms).toMatchObject({ symbol: '005930', quantity: 2 })
