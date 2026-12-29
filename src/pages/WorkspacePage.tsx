@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type
 import { useAccount } from '../features/account/live'
 import { useMarket } from '../features/market/useMarket'
 import { recentList, remembered, useList, watchList } from '../features/stock/watch'
-import { addBlock, copyBlock, grow, nudge, removeBlock, type Edge } from '../features/workspace/edit'
+import { readDeco } from '../features/workspace/deco'
+import { addBlock, copyBlock, grow, nudge, removeBlock, turnLine, type Edge } from '../features/workspace/edit'
 import { EditBar } from '../features/workspace/EditBar'
 import { Grid, type Editor, type GridProps } from '../features/workspace/Grid'
 import { PLUS } from '../features/workspace/icons'
@@ -104,6 +105,7 @@ export function WorkspacePage() {
   const [editingId, setEditingId] = useState<number | null>(null)
   const [listOpen, setListOpen] = useState(true)
   const [fresh, setFresh] = useState('')
+  const [selected, setSelected] = useState('')
   const plane = useRef<HTMLDivElement>(null)
   const editing = tab !== undefined && editingId === tab.id
   const tabId = tab?.id
@@ -111,7 +113,10 @@ export function WorkspacePage() {
 
   const { drag, start } = useBlockDrag(plane, (items, id) => {
     commitItems(tab!.id, items)
-    if (!tab!.items.some((item) => item.id === id)) setFresh(id)
+    if (!tab!.items.some((item) => item.id === id)) {
+      setFresh(id)
+      setSelected(id)
+    }
   })
 
   // 시작 종목을 정한 탭은 열 때 그 종목을 띄운다
@@ -137,7 +142,11 @@ export function WorkspacePage() {
       const target = event.target as Element
       if (event.defaultPrevented || target.closest?.('input,textarea,dialog')) return
       // 고르는 상자의 Esc는 펼친 목록만 닫는다
-      if (event.key === 'Escape') return target.closest?.('select,option') ? undefined : setEditingId(null)
+      if (event.key === 'Escape') {
+        if (target.closest?.('select,option')) return
+        // 고른 블록이 있으면 먼저 고르기를 푼다
+        return selected ? setSelected('') : setEditingId(null)
+      }
       // 한글 상태에서도 되게 자판 자리로 본다
       if (!(event.ctrlKey || event.metaKey) || event.altKey || (event.code !== 'KeyZ' && event.code !== 'KeyY')) return
       event.preventDefault()
@@ -145,12 +154,13 @@ export function WorkspacePage() {
     }
     window.addEventListener('keydown', press)
     return () => window.removeEventListener('keydown', press)
-  }, [editing, tabId])
+  }, [editing, tabId, selected])
 
   // 편집을 시작할 때마다 블록 목록을 펼쳐 둔다
   const edit = (id: number | null) => {
     setEditingId(id)
     setListOpen(true)
+    setSelected('')
   }
   const createAndEdit = (preset: PresetId, name?: string) => {
     edit(create(preset, name))
@@ -180,6 +190,7 @@ export function WorkspacePage() {
     if (!made) return
     commitItems(tab.id, made.items)
     setFresh(made.added.id)
+    setSelected(made.added.id)
   }
   const remove = (id: string) => commitItems(tab.id, removeBlock(tab.items, id))
   const press = (event: PointerEvent, item: Item, edge?: Edge) => start(event, tab.items, item, edge)
@@ -191,7 +202,17 @@ export function WorkspacePage() {
     event.preventDefault()
     commitItems(tab.id, (event.shiftKey ? grow : nudge)(tab.items, id, ...step))
   }
+  // 글 칸을 벗어나며 저장한 바로 뒤에도 눌린 단추가 이어서 바꾸므로, 저장한 값을 다시 읽는다
+  const change = (make: (items: Item[]) => Item[]) => {
+    const now = currentTab(getTabs())!
+    const next = make(now.items)
+    if (next !== now.items) commitItems(now.id, next)
+  }
   const editor: Editor = {
+    selected,
+    onSelect: setSelected,
+    onDeco: (id, patch) => change((items) => items.map((item) => (item.id === id ? { ...item, deco: readDeco({ ...item.deco, ...patch }) } : item))),
+    onTurn: (id, dir) => change((items) => turnLine(items, id, dir)),
     drag,
     fresh,
     onPress: press,

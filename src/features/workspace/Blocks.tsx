@@ -32,6 +32,7 @@ import { dailyBars, orderBook, quote } from '../stock/mock'
 import { OrderBookTable } from '../stock/OrderBookTable'
 import { useList, watchList } from '../stock/watch'
 import type { Item } from './layout'
+import { LineBlock, TextBlock } from './DecoBlock'
 import { WatchBlock } from './WatchBlock'
 
 type Props = {
@@ -43,6 +44,9 @@ type Props = {
   onFrame: (frame: Frame) => void
   /** 그림은 종목마다 한 차트에서만 그린다. 두 곳에서 그리면 서로 덮어쓴다 */
   drawable: boolean
+  /** 편집 중에 고른 블록인지, 그리고 글을 적으면 저장할 곳 */
+  selected?: boolean
+  onText?: (text: string) => void
 }
 
 const DAY_FRAMES = [
@@ -207,6 +211,10 @@ export function Block(props: Props) {
   const { item, market } = props
   const feed = (render: (feed: Market) => ReactNode) => (item.symbol ? <OwnFeed symbol={item.symbol}>{render}</OwnFeed> : market && render(market))
   switch (item.type) {
+    case 'txt':
+      return <TextBlock deco={item.deco ?? {}} onText={props.onText} focused={props.selected} />
+    case 'line':
+      return <LineBlock deco={item.deco ?? {}} />
     case 'chart':
       return feed((own) => <ChartBlock key={String(props.drawable)} {...props} market={own} />)
     case 'book':

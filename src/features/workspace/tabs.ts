@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from 'react'
 import { createStore } from '../../shared/store'
 import { STOCKS } from '../stock/mock'
+import { isDeco, readDeco } from './deco'
 import { follows, GX, isBlockType, type Item } from './layout'
 
 export type Tab = {
@@ -34,7 +35,8 @@ function readItem(value: unknown): Item | null {
   if (!item || typeof item.id !== 'string' || !isBlockType(item.type)) return null
   if (!count(item.w, 1, GX) || !count(item.x, 0, GX - item.w!) || !count(item.y, 0, 999) || !count(item.h, 1, 999)) return null
   const { id, type, x, y, w, h, frame, symbol } = item as Item
-  return { id, type, x, y, w, h, ...(typeof frame === 'string' && { frame }), ...(known(symbol) && { symbol }) }
+  const deco = isDeco(type) ? readDeco(item.deco) : undefined
+  return { id, type, x, y, w, h, ...(typeof frame === 'string' && { frame }), ...(known(symbol) && { symbol }), ...(deco && { deco }) }
 }
 
 /** 저장한 값이 깨졌으면 그 블록이나 탭만 버린다 */

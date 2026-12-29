@@ -1,5 +1,5 @@
 // 탭의 블록을 놓은 격자. 편집할 때는 블록 안을 잠그고 이름 줄과 손잡이를 얹는다
-import { useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
+import { useRef, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
 import { stockView, subscribeStockView } from '../../pages/stockView'
 import { Icon } from '../../shared/ui/Icon'
 import type { AccountData } from '../account/live'
@@ -7,6 +7,8 @@ import type { Market } from '../market/useMarket'
 import { quote } from '../stock/mock'
 import { useList, watchList } from '../stock/watch'
 import { Block } from './Blocks'
+import { isDeco, type Deco } from './deco'
+import { DecoTools } from './DecoTools'
 import { EDGES, type Edge } from './edit'
 import { CLOSE, COPY, GRIP } from './icons'
 import { blockInfo, inReadingOrder, rowsOf, type Item, type Rect } from './layout'
@@ -21,6 +23,11 @@ export type Editor = {
   onCopy: (id: string) => void
   onRemove: (id: string) => void
   onSymbol: (id: string, symbol: string | undefined) => void
+  /** 고른 글·구분선. 도구 줄이 붙는다 */
+  selected: string
+  onSelect: (id: string) => void
+  onDeco: (id: string, patch: Partial<Deco>) => void
+  onTurn: (id: string, dir: 'h' | 'v') => void
 }
 
 export type GridProps = {
@@ -67,8 +74,12 @@ function Head({ item, editor }: { item: Item; editor: Editor }) {
   )
 }
 
+/** 누른 자리에서 이만큼 안에서 뗐으면 끌지 않고 누른 것 */
+const CLICK = 4
+
 export function Grid({ items, market, account, plane, editor, onFrame, onOpenStock }: GridProps) {
   const followed = useSyncExternalStore(subscribeStockView, stockView).symbol
+  const pressed = useRef({ x: 0, y: 0 })
   const ordered = inReadingOrder(items)
   // 그림은 종목마다 첫 차트에서만 그린다
   const drawn = new Map<string, string>()
@@ -79,8 +90,10 @@ export function Grid({ items, market, account, plane, editor, onFrame, onOpenSto
   const next = drag?.items
   const drop = drag && !items.some((item) => item.id === drag.id && !drag.free) ? next?.find((item) => item.id === drag.id) : undefined
 
+  const chosen = editor && !drag ? items.find((item) => item.id === editor.selected && isDeco(item.type)) : undefined
+
   return (
-    <div className="my-grid">
+    <div className="my-grid" onPointerDown={editor && ((event) => !(event.target as Element).closest('.my-cell,.my-tools') && editor.onSelect(''))}>
       <div className="my-plane" ref={plane} style={{ '--rows': rowsOf(next ?? items) } as CSSProperties}>
         {/* 끄는 동안에도 순서를 바꾸지 않는다. 블록이 다시 만들어지지 않게 */}
         {ordered.map((item) => {
@@ -93,6 +106,7 @@ export function Grid({ items, market, account, plane, editor, onFrame, onOpenSto
               data-id={item.id}
               data-held={held ? true : undefined}
               data-fresh={editor?.fresh === item.id || undefined}
+              data-selected={chosen?.id === item.id || undefined}
               role="group"
               aria-label={blockInfo(item.type).name}
               tabIndex={editor ? 0 : undefined}
@@ -100,19 +114,31 @@ export function Grid({ items, market, account, plane, editor, onFrame, onOpenSto
               onPointerDown={
                 editor &&
                 ((event) => {
-                  if ((event.target as Element).closest('button,select')) return
+                  const target = event.target as Element
+                  pressed.current = { x: event.clientX, y: event.clientY }
+                  // 적고 있는 글 칸 안에서는 커서를 옮긴다
+                  if (target.closest('button,select') || (target.tagName === 'TEXTAREA' && target === document.activeElement)) return
                   event.currentTarget.focus({ preventScroll: true })
                   editor.onPress(event, item)
                 })
               }
               onKeyDown={editor && ((event) => editor.onKey(event, item.id))}
+              onFocus={editor && ((event) => event.target === event.currentTarget && editor.onSelect(item.id))}
+              onClick={
+                editor &&
+                ((event) => {
+                  if (Math.hypot(event.clientX - pressed.current.x, event.clientY - pressed.current.y) >= CLICK) return
+                  editor.onSelect(item.id)
+                  event.currentTarget.querySelector('textarea')?.focus({ preventScroll: true })
+                })
+              }
             >
-              <div className="my-block" data-type={item.type} inert={editor !== undefined}>
-                <Block item={item} market={market} account={account} drawable={drawn.get(item.symbol ?? followed) === item.id} onOpenStock={onOpenStock} onFrame={(frame) => onFrame(item.id, frame)} />
+              <div className="my-block" data-type={item.type} inert={editor !== undefined && item.type !== 'txt'}>
+                <Block item={item} selected={editor?.selected === item.id} onText={editor && ((text) => editor.onDeco(item.id, { text: text || undefined }))} market={market} account={account} drawable={drawn.get(item.symbol ?? followed) === item.id} onOpenStock={onOpenStock} onFrame={(frame) => onFrame(item.id, frame)} />
               </div>
               {editor && (
                 <>
-                  <Head item={item} editor={editor} />
+                  {!isDeco(item.type) && <Head item={item} editor={editor} />}
                   {EDGES.map((edge) => (
                     <i
                       key={edge}
@@ -130,6 +156,16 @@ export function Grid({ items, market, account, plane, editor, onFrame, onOpenSto
             </div>
           )
         })}
+        {chosen && (
+          <DecoTools
+            key={chosen.id}
+            item={chosen}
+            onDeco={(patch) => editor!.onDeco(chosen.id, patch)}
+            onTurn={(dir) => editor!.onTurn(chosen.id, dir)}
+            onCopy={() => editor!.onCopy(chosen.id)}
+            onRemove={() => editor!.onRemove(chosen.id)}
+          />
+        )}
         {drop && (
           <div className="my-cell my-drop" style={place(drop)} aria-hidden="true">
             <i />
