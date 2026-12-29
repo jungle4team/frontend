@@ -57,6 +57,8 @@ export function voiceChart(action: ChartAction, view: View, transcript: string):
   }
   if (frame) {
     change.frame = frame
+    // 시세가 다시 연결될 때 저장된 두 종목 보기가 일·주·월봉을 분봉으로 덮지 않도록 한다.
+    if (view.pair) change.pair = undefined
     did.push(frames[frame])
   }
 

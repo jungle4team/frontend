@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { pairDisplay, rememberStockView, showFrame, stockView } from '../../pages/stockView'
 import { viewControls } from '../../pages/viewControls'
+import { before, changed } from './commands'
 import { voiceChart, type ChartAction } from './voiceChart'
 
 const initial = stockView()
@@ -76,6 +77,28 @@ function setupPair(live = true) {
   showFrame(display?.frame ?? 'day', Boolean(display))
   return controls
 }
+
+it.each([
+  ['day', '일봉'],
+  ['week', '주봉'],
+  ['month', '월봉'],
+] as const)('두 종목 보기를 닫고 홈에서 %s 요청 후 시세가 연결돼도 요청한 주기를 유지한다', (frame, label) => {
+  const controls = setupPair()
+  const previous = stockView()
+  controls.apply({ screen: 'home' })
+  showFrame(undefined)
+  const now = controls.read()
+  expect(now.screen).toBe('home')
+  const result = voiceChart(action({ stock_name: '하닉', frame }), now, '하닉 ' + label + ' 보여줘')
+  const change = changed(now, result.change)!
+  controls.apply(change)
+
+  expect(stockView()).toMatchObject({ symbol: '000660', frame })
+  expect(pairDisplay(stockView(), true)).toBeUndefined()
+
+  controls.apply(before(now, change))
+  expect(stockView()).toEqual(previous)
+})
 
 it.each(['day', 'week', 'month'] as const)('두 종목 보기에서 %s 요청은 양쪽 5분봉과 지표를 그대로 둔다', frame => {
   const controls = setupPair()

@@ -17,6 +17,7 @@ export function viewControls(lastTab: TabId, theme: ThemeMode, setTheme: (theme:
       return {
         screen,
         isPair: isPairShown(),
+        pair: stockView().pair,
         under: screen === 'stock' ? lastTab : screen,
         accountTab: accountTab(),
         symbol: stockView().symbol,
@@ -29,8 +30,11 @@ export function viewControls(lastTab: TabId, theme: ThemeMode, setTheme: (theme:
         account,
       }
     },
-    apply({ screen, accountTab: tab, symbol, frame, chart, theme: next, watch }) {
-      if (symbol || frame) rememberStockView({ ...(symbol && { symbol }), ...(frame && { frame }) })
+    apply(change) {
+      const { screen, accountTab: tab, symbol, frame, chart, theme: next, watch } = change
+      if (symbol || frame || 'pair' in change) {
+        rememberStockView({ ...(symbol && { symbol }), ...(frame && { frame }), ...('pair' in change && { pair: change.pair }) })
+      }
       if (chart) saveSettings(chart)
       if (watch) watchList.set(watch)
       if (tab) rememberAccountTab(tab)
