@@ -365,8 +365,13 @@ export function answer(text: string, view: View): Answer {
   }
 }
 
-// 주문 조건을 말한 것. "20주선"은 이동평균이고 "주문 내역"은 조회라 뺀다
-const TRADE = /사\s*줘|사\s*주|사고\s*싶|팔고\s*싶|팔아|매수(?!\s*이유)|매도|시장가|지정가|\d+\s*주(?!봉|선|일|간)|주문\s*(넣|해|걸)/
+// 사거나 팔라는 말. "매수 이유"와 "매수 가능 금액"은 조회라 뺀다
+const ORDER_WORD = /사\s*줘|사\s*주|사고\s*싶|팔고\s*싶|팔아|매수(?!\s*(이유|가능))|매도(?!\s*가능)|시장가|지정가|주문\s*(넣|해|걸)/
+// 주문 조건을 말한 것. 수량만 말해도 조건이고, "20주선"은 이동평균이다
+const TRADE = new RegExp(`${ORDER_WORD.source}|\\d+\\s*주(?!봉|선|일|간)`)
+// 계좌를 묻는 말. "삼성전자 10주 있어?"처럼 수량이 있어도 주문이 아니다
+const MINE = new RegExp(`${CASH.source}|${HOLDINGS.source}|${TOTAL.source}|갖고|가지고|들고|평단|평균\\s*단가|수익|손익|(매수|매도)\\s*가능|주\\s*있(어|나|니|지|는지)`)
+const ASKING = /\?|얼마|있(어|나|니|지|는지)|알려|보여|몇\s*(주|개|종목)|어때|뭐/
 const SCREEN_VERB = /(보여|열어|바꿔|켜|꺼|닫아|빼|지워|가)\s*(줘|주세요|줄래)?[.!?]?$/
 
 /**
@@ -376,6 +381,8 @@ const SCREEN_VERB = /(보여|열어|바꿔|켜|꺼|닫아|빼|지워|가)\s*(줘
 export function forAgent(text: string, view: View, asked = false) {
   const t = text.trim()
   if (AMEND.test(t) || ADVICE.test(t) || MONEY.test(t) || REDO.test(t) || UNDO.test(t) || /내역|현황|기록|대화/.test(t)) return false
+  // 계좌 조회는 AI 서버로 보내지 않는다. 되묻는 중이어도 여기에서 답한다
+  if (MINE.test(t) && ASKING.test(t) && !ORDER_WORD.test(t)) return false
   if (TRADE.test(t)) return true
   const local = respond(t, view)
   // 되묻는 중이면 "삼성전자" 같은 짧은 답이 화면 말로 읽히므로, 화면을 시키는 말만 여기에서 한다

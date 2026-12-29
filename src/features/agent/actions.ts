@@ -17,6 +17,7 @@ const runs = new Map<string, { run: ActionRun; stop?: () => void }>()
 const sent = new Set<string>()
 const handled = new Set<string>()
 let latest = ''
+let held: { id: string; type: string; message: string } | null = null
 
 /** stop은 하던 일을 새 요청에 밀려 그만둘 때 부른다 */
 export function registerAction(type: string, run: ActionRun, stop?: () => void) {
@@ -35,11 +36,17 @@ export function cancelRequests() {
   runs.forEach(({ stop }) => stop?.())
 }
 
+/** 사람이 화면에서 같은 일을 직접 시작했다. 기다리던 요청의 그 동작은 하지 않고 까닭을 알린다 */
+export function holdPending(type: string, message: string) {
+  if (latest && !handled.has(latest)) held = { id: latest, type, message }
+}
+
 export async function handleResponse({ request_id, status, action }: AgentResponse): Promise<Outcome> {
   if (status !== 'success' || !action) return { kind: 'none' }
   if (!sent.has(request_id) || handled.has(request_id) || request_id !== latest) return { kind: 'skipped' }
   // 기다리는 동안 같은 답이 또 와도 두 번 하지 않게 먼저 적는다
   handled.add(request_id)
+  if (held?.id === request_id && held.type === action.type) return { kind: 'failed', message: held.message }
   const run = runs.get(action.type)?.run
   if (!run) return { kind: 'failed', message: '이 동작은 아직 화면에서 할 수 없어요.' }
   let message: string | null

@@ -20,6 +20,8 @@ export type ReviewParams = {
 export type ReviewState = {
   review: { name: string; draft: OrderView } | null
   busy: 'draft' | 'send' | null
+  /** 지금 검토를 AI 요청이 열었다. 새 말이 왔을 때 사람이 연 것은 멈추지 않는다 */
+  byAgent: boolean
   /** 서버가 받지 않은 주문. 그 종목의 주문 칸에 보인다 */
   refused: { symbol: string; message: string } | null
 }
@@ -40,7 +42,7 @@ export function readOrderParams(value: unknown): ReviewParams | null {
   return null
 }
 
-const IDLE: ReviewState = { review: null, busy: null, refused: null }
+const IDLE: ReviewState = { review: null, busy: null, byAgent: false, refused: null }
 const store = createStore<ReviewState>(() => IDLE)
 
 export const reviewState = store.get
@@ -52,8 +54,17 @@ let turn = 0
 const STALE = '새 요청이 있어 앞의 주문 확인은 멈췄어요.'
 const fail = (message: string): ReviewResult => ({ ok: false, message })
 
+const userStarts = new Set<() => void>()
+
+/** 사람이 주문 확인을 직접 시작할 때 알린다. 기다리던 AI 주문을 버리는 데 쓴다 */
+export function onUserReview(listener: () => void) {
+  userStarts.add(listener)
+}
+
 /** 초안을 만들고 확인 창을 띄운다. 주문은 나가지 않는다 */
-export async function startOrderReview({ symbol, side, quantity, orderType, limitPrice }: ReviewParams, name: string): Promise<ReviewResult> {
+export async function startOrderReview({ symbol, side, quantity, orderType, limitPrice }: ReviewParams, name: string, by: 'user' | 'agent' = 'user'): Promise<ReviewResult> {
+  const byAgent = by === 'agent'
+  if (!byAgent) userStarts.forEach((listener) => listener())
   if (store.get().busy === 'send') return fail('앞의 주문을 보내는 중이에요.')
   if (currentOrders().some(isBlocking)) return fail('접수 여부를 모르는 주문부터 확인해 주세요.')
   const mine = ++turn
@@ -63,13 +74,13 @@ export async function startOrderReview({ symbol, side, quantity, orderType, limi
   const problem = orderProblem(side, limitPrice, quantity, orderCapacity(symbol))
   if (problem) return fail(problem)
 
-  store.set({ ...IDLE, busy: 'draft' })
+  store.set({ ...IDLE, busy: 'draft', byAgent })
   let message: string
   try {
     const result = await createDraft({ clientOrderId: crypto.randomUUID(), symbol, side, limitPrice, quantity })
     if (mine !== turn) return fail(STALE)
     if (result.ok && result.data) {
-      store.set({ ...IDLE, review: { name, draft: result.data } })
+      store.set({ ...IDLE, byAgent, review: { name, draft: result.data } })
       return { ok: true }
     }
     message = result.ok ? '주문 서버의 응답을 확인할 수 없어요.' : errorMessage(result.error)
@@ -105,6 +116,12 @@ export function cancelReview() {
   if (store.get().busy === 'send') return
   turn++
   store.set(IDLE)
+}
+
+/** AI가 만들던 초안만 그만둔다. 사람이 만들던 것과 이미 뜬 확인 창은 둔다 */
+export function cancelAgentDraft() {
+  const { busy, byAgent } = store.get()
+  if (busy === 'draft' && byAgent) cancelReview()
 }
 
 /** 로그아웃이나 계정이 바뀔 때 앞 사람의 확인 창을 비운다 */

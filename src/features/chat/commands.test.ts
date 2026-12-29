@@ -224,6 +224,10 @@ describe('AI 서버에 묻는 말', () => {
     '매수 이유 보여줘',
     '돈 이체해줘',
     '되돌려 줘',
+    '삼성전자 10주 보유하고 있어?',
+    '삼성전자 10주 있어?',
+    '내 예수금 얼마야?',
+    '매수 가능 금액 얼마야?',
   ])('"%s"는 여기에서 답한다', (text) => {
     expect(forAgent(text, home)).toBe(false)
   })
@@ -232,5 +236,9 @@ describe('AI 서버에 묻는 말', () => {
     expect(forAgent('10주', home, true)).toBe(true)
     expect(forAgent('삼성전자', home, true)).toBe(true)
     expect(forAgent('어두운 화면으로 바꿔줘', home, true)).toBe(false)
+    expect(forAgent('내 예수금 얼마야?', home, true)).toBe(false)
+    expect(forAgent('내 계좌 어때?', home, true)).toBe(false)
+    expect(forAgent('보유한 거 전부', home, true)).toBe(true)
+    expect(forAgent('삼성전자 10주 사줘', home, true)).toBe(true)
   })
 })

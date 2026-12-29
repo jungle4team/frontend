@@ -1,6 +1,6 @@
 // AI의 action.type마다 화면에서 할 일을 건다. 새 동작(차트 변경, 화면 이동)은 여기에 더한다
-import { registerAction } from '../features/agent/actions'
-import { cancelReview, readOrderParams, reviewState, startOrderReview } from '../features/order/review'
+import { holdPending, registerAction } from '../features/agent/actions'
+import { cancelAgentDraft, onUserReview, readOrderParams, startOrderReview } from '../features/order/review'
 import { STOCKS } from '../features/stock/mock'
 import { goPage } from './routes'
 import { rememberStockView, setOrderFill } from './stockView'
@@ -19,9 +19,10 @@ registerAction('open_order_review', async (raw) => {
     setOrderFill({ symbol, side, quantity, limitPrice })
     goPage('stock')
   }
-  const result = await startOrderReview(params, stock.name)
+  const result = await startOrderReview(params, stock.name, 'agent')
   return result.ok ? null : result.message
-}, () => {
-  // 초안을 만드는 중에 새 말을 하면 옛 조건의 확인 창을 띄우지 않는다. 이미 뜬 창은 사람이 닫는다
-  if (reviewState().busy === 'draft') cancelReview()
-})
+  // 초안을 만드는 중에 새 말을 하면 옛 조건의 확인 창을 띄우지 않는다
+}, cancelAgentDraft)
+
+// 직접 주문 확인을 시작하면, 늦게 온 AI 답이 보던 종목과 조건을 바꾸지 못하게 한다
+onUserReview(() => holdPending('open_order_review', '직접 주문을 확인하셔서, 앞에서 말한 주문은 열지 않았어요.'))
