@@ -308,6 +308,31 @@ describe('실전 주문 확인', () => {
     expect(canCancel(currentOrders()[0])).toBe(false)
   })
 
+  it.each([
+    ['새 답이 먼저 오면', [1, 0]],
+    ['옛 답이 먼저 오면', [0, 1]],
+  ])('제출 전 확인 뒤에 잠금 상태를 새로 받았으면 %s 보내지 않는다', async (_, order) => {
+    const calls = fakeServer()
+    await startOrderReview(limit, '삼성전자')
+    const server = globalThis.fetch
+    const waiting: ((value: object) => void)[] = []
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+      url === '/api/trading/status'
+        ? new Promise<Response>((resolve) => waiting.push((value) => resolve(new Response(JSON.stringify({ data: value })))))
+        : server(url, init),
+    )
+    const sending = confirmReview()
+    const newer = orderTarget()
+    const answers = [READY, { ...READY, orderLocked: true, reason: 'ORDER_LOCKED' }]
+    for (const index of order) {
+      waiting[index](answers[index])
+      await new Promise((resolve) => setTimeout(resolve))
+    }
+    await Promise.all([sending, newer])
+    expect(submits(calls)).toEqual([])
+    expect(reviewState().refused?.message).toContain('잠겼어요')
+  })
+
   it('취소도 확인 창에서 눌러야 나가고, 원래 주문에 취소 확인 중으로 적는다', async () => {
     const calls = fakeServer()
     await startOrderReview(limit, '삼성전자')

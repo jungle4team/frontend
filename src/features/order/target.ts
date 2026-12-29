@@ -85,8 +85,16 @@ async function ask(): Promise<OrderTarget> {
   }
 }
 
+/** 가장 나중에 물은 것의 답 */
+let latest: Promise<OrderTarget>
+
 /** 서버에 지금 상태를 묻는다. 주문 검토를 열기 전과 보내기 전에는 이 값을 쓴다 */
-export async function orderTarget(): Promise<OrderTarget> {
+export function orderTarget(): Promise<OrderTarget> {
+  latest = lookUp()
+  return latest
+}
+
+async function lookUp(): Promise<OrderTarget> {
   const session = currentSession()
   if (session.status === 'guest') return block('LOGIN_REQUIRED')
   if (session.status === 'pending') return block('CONSENT_REQUIRED')
@@ -95,7 +103,8 @@ export async function orderTarget(): Promise<OrderTarget> {
   const target = await ask()
   // 기다리는 사이에 로그인한 사람이 바뀌었다
   if (signedInId() !== userId) return block('UNKNOWN')
-  if (mine !== turn) return target
+  // 기다리는 사이에 더 새로 물었으면 옛 답은 쓰지 않는다. 늦게 온 READY로 주문이 나가지 않게 새 답을 따른다
+  if (mine !== turn) return latest
   store.set({ userId, target })
   // 세션이 끝났거나 동의가 필요하면 로그인 상태를 다시 읽어 그 화면으로 보낸다
   if (!target.ready && (target.reason === 'LOGIN_REQUIRED' || target.reason === 'CONSENT_REQUIRED') && userId !== undefined) void refreshSession()
