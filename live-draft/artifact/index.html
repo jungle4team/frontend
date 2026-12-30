@@ -503,17 +503,45 @@ button.line{display:block;width:100%;margin-top:.35em;padding:.3em;background:va
 .dark #cv.detail>#stage{box-shadow:-3.5px -3.5px 0 10px var(--ground),0 22px 70px 14px rgba(0,0,0,.6)}
 #cv.detail>.sheet-x{display:grid;place-items:center;position:absolute;z-index:6;top:1.1rem;right:.6rem;width:2.15rem;height:2.15rem;border-radius:50%;background:var(--float);color:var(--ink);font-size:1.3rem;line-height:1;box-shadow:0 4px 14px rgba(0,0,0,.2)}
 /* ───────── 홈: 시장 지표, 내 종목, 순위와 조건검색, 뜨는 섹터와 소식 ───────── */
-.home-page{position:absolute;inset:0;z-index:2;display:grid;grid-template-columns:minmax(0,1fr) minmax(16rem,20rem);grid-template-rows:minmax(0,1fr);grid-template-areas:"rank recent";gap:.5rem;padding-bottom:.4rem}
-.home-page .pn{min-height:0}.home-page.solo{grid-template-columns:minmax(0,1fr);grid-template-areas:"rank"}.home-page.solo .hm-recent{display:none}
-.hm-recent{grid-area:recent;overflow:hidden}
-.hm-recent .wl{flex:1;min-height:0;overflow:auto}
-.hm-recent .wl .none{color:var(--sub);padding:.4em}
+.home-page{position:absolute;inset:0;z-index:2;display:grid;grid-template-columns:minmax(14rem,18rem) minmax(0,1fr) minmax(16rem,21rem);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"idx idx idx" "mine rank side";gap:.5rem;padding-bottom:.4rem}
+.home-page .pn{min-height:0}
+.hm-idx{grid-area:idx;flex-direction:row!important;gap:.15em;padding:.3em .4em!important;overflow-x:auto;scrollbar-width:none}
+.hm-ix{flex:1 0 12.6em;min-width:0;display:grid;grid-template-columns:auto minmax(2.6em,1fr);grid-template-areas:"n g" "v g";align-items:center;column-gap:.65em;text-align:left;padding:.3em .55em;line-height:1.35}
+.hm-ix:hover{background:var(--hover)}
+.hm-ix>.sub{grid-area:n;font-size:.9em;white-space:nowrap}
+.hm-ix>.v{grid-area:v;display:flex;align-items:baseline;gap:.45em;white-space:nowrap}
+.hm-ix b{font-weight:650}
+.hm-ix small{font-size:.9em}
+.hm-ix>svg{grid-area:g;width:100%;min-width:0;height:2.4em}
+.hm-left{grid-area:mine;display:flex;flex-direction:column;gap:.5rem;min-height:0}
+.hm-left>.pn{min-height:0;overflow:hidden}
+.hm-mine{flex:0 1 auto;max-height:62%}
+.hm-recent{flex:1 1 0}
+.hm-left .wl{flex:1;min-height:0;overflow:auto}
+.hm-left .wl .none{color:var(--sub);padding:.4em}
 .hm-rank{grid-area:rank;overflow:hidden;padding-bottom:.35em!important;container:rank/inline-size}
 .hm-top{display:flex;flex-wrap:wrap;align-items:center;gap:.8em}
 .hm-top>[data-hm=head]{flex:1 1 auto;min-width:0}
 .hm-top h2{margin:0}
 .hm-open{display:flex;align-items:center;gap:.5em;margin:0;color:var(--sub);font-size:.92em;white-space:nowrap}.hm-open:empty{display:none}.pn .hm-open select{width:auto;max-width:15em;color:var(--ink)}
 .hm-top .find{flex:0 1 19rem;margin:0;padding:0 .7em}
+.hm-say{color:var(--sub);font-size:.94em}
+.hm-tag{background:var(--well);border-radius:.35rem;padding:.05em .75em;font-size:.9em}
+.hm-bar{display:flex;flex-direction:column;gap:.45em;padding:.55em 0 .1em}
+.hm-presets{display:flex;flex-wrap:wrap;align-items:center;gap:.2em .9em}
+.hm-presets .tx{flex-wrap:wrap}
+.hm-saved{display:inline-flex;flex-wrap:wrap;gap:.3em}
+.hm-saved>span{display:inline-flex;align-items:center;background:var(--well);border-radius:.5rem}
+.hm-saved button{padding:.08em .55em;border-radius:.4rem;color:var(--sub)}
+.hm-saved button[aria-pressed=true]{color:var(--ink);font-weight:600}
+.hm-conds{display:flex;flex-wrap:wrap;align-items:center;gap:.4em}
+.hm-cond{display:inline-flex;align-items:center;gap:.35em;background:var(--well);border-radius:.5rem;padding:.12em .3em .12em .85em;white-space:nowrap}
+.pn .hm-cond input{width:5.4em;height:1.8em;border-radius:.4rem;background:var(--float);text-align:right;padding:0 .7em}
+.hm-cond button{padding:0 .45em;border-radius:.35rem}
+.pn .hm-conds select{width:auto;padding:0 .6em}
+.hm-gap{flex:1}
+.hm-opt{padding:.1em .75em;border-radius:.35rem;color:var(--sub)}
+.hm-opt[aria-pressed=true]{background:var(--well);color:var(--ink)}
 .hm-scroll{flex:1;min-height:0;margin-top:.45em;overflow:auto;overscroll-behavior:contain}
 .hm-tb{width:100%;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
 .hm-tb th{position:sticky;top:0;z-index:1;background:var(--panel);font-weight:400;text-align:right;white-space:nowrap;padding:.15em .45em .35em;border-bottom:1px solid var(--line)}
@@ -522,34 +550,63 @@ button.line{display:block;width:100%;margin-top:.35em;padding:.3em;background:va
 .hm-tb th[aria-sort=descending]>button[data-h=sort]::after{content:"▼";margin-left:.35em;font-size:.6em;vertical-align:.2em}
 .hm-tb th[aria-sort=ascending]>button[data-h=sort]::after{content:"▲";margin-left:.35em;font-size:.6em;vertical-align:.2em}
 .hm-tb th.c-name,.hm-tb td.c-name{text-align:left}
+.hm-tb th.c-name .tx{margin-left:.9em}
+.hm-hide{margin-left:.5em;border-radius:.35rem;padding:.1em .7em!important}
+.hm-hide[aria-pressed=true]{background:var(--well);color:var(--ink)!important}
+.hm-tb th.c-sp{color:var(--sub);text-align:center}
 .hm-tb td{padding:.34em .55em;text-align:right;white-space:nowrap}
 .hm-tb td:first-child{border-radius:.4rem 0 0 .4rem}
 .hm-tb td:last-child{border-radius:0 .4rem .4rem 0}
 .hm-tb tbody tr[data-code]{cursor:pointer}
 .hm-tb tbody tr[data-code]:hover td{background:var(--hover)}
+.hm-tb .c-n{width:2.4em;color:var(--sub);text-align:center}
 .hm-tb th.c-name{width:28%}
 .hm-tb td.c-name{max-width:0}
 .hm-nm{display:flex;align-items:center;gap:.35em;min-width:0}
 .hm-nm>button[data-act=sym]{display:flex;align-items:baseline;gap:.5em;min-width:0;padding:0;text-align:left}
 .hm-nm b{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600}
 .hm-nm small{color:var(--sub);font-size:.86em}
-.hm-nm em,.hm-recent .wl em{font-style:normal;font-size:.8em;color:var(--warn)}
+.hm-nm em,.hm-left .wl em{font-style:normal;font-size:.8em;color:var(--warn)}
 .hm-nm .star{flex:none;width:1.7em;height:1.7em;color:var(--sub)}
 .hm-nm .star:hover{background:var(--sel)}
 .hm-nm .star[aria-pressed=true]{color:var(--ink)}
+.hm-tb .c-sp{width:5em;text-align:center}
+.hm-tb .sp{width:4.6em;height:1.45em;margin:0;vertical-align:middle}
 .hm-tb tbody tr.none{display:table-row}.hm-tb tbody tr.none td{display:table-cell;padding:4.5em 2.6em;text-align:center;color:var(--sub)}
+.hm-side{grid-area:side;display:flex;flex-direction:column;gap:.5rem;min-height:0}
+.hm-side>.pn{min-height:0;overflow:hidden}
+.hm-side>.pn:first-child{flex:1.25 1 0}
+.hm-side>.pn:last-child{flex:1 1 0}
+.hm-side .list{flex:1;min-height:0;overflow:auto}
+/* 다른 화면의 .pn .list는 줄어들지 않게 고정돼 있어서, 넓은 화면의 홈에서는 목록이 칸 안에서 넘어가도록 다시 풀어 줌 */
 @media (min-width:1181px){.home-page .pn .list{flex:1 1 auto!important}}
-@container rank (max-width:56rem){.hm-tb .c-lo52,.hm-tb .c-hi52{display:none}}
-@container rank (max-width:46rem){.hm-tb .c-volume{display:none}}
-@container rank (max-width:38rem){.hm-tb .c-cap,.hm-nm small{display:none}.hm-tb th.c-name{width:42%}.hm-tb th,.hm-tb td{padding-inline:.3em}}
+.hm-sec span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hm-sec button{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(3.6em,auto) minmax(4.4em,auto);align-items:baseline;gap:.7em;width:100%;text-align:left;padding:.27em .4em;border-radius:.4rem}
+.hm-sec button:hover{background:var(--hover)}
+.hm-sec button[aria-pressed=true]{background:var(--well)}
+.hm-sec small{color:var(--sub);font-size:.86em;text-align:right;white-space:nowrap}
+.hm-sec b{font-weight:600;text-align:right}
+.hm-mv button{display:grid;grid-template-columns:minmax(0,1fr) minmax(4.6em,auto) minmax(4.6em,auto);align-items:baseline;gap:.7em;width:100%;padding:.27em .4em;border-radius:.4rem;text-align:left}
+.hm-mv button:hover{background:var(--hover)}
+.hm-mv span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hm-mv .n,.hm-mv b{text-align:right}
+.hm-mv b{font-weight:600}
+@container rank (max-width:64rem){.hm-tb .c-lo52{display:none}}
+@container rank (max-width:58rem){.hm-tb .c-hi52{display:none}}
+@container rank (max-width:52rem){.hm-tb .c-volume{display:none}}
+@container rank (max-width:46rem){.hm-tb .c-sp{display:none}}
+@container rank (max-width:38rem){.hm-tb .c-cap,.hm-tb .c-n,.hm-nm small,.hm-tb th.c-name .tx,.hm-hide{display:none}.hm-tb th.c-name{width:42%}.hm-tb th,.hm-tb td{padding-inline:.3em}}
 @media (max-width:1180px){
 #stage{display:contents}
 #cv.detail>#stage{display:contents}
 #cv.detail>#scrim,#cv.detail>:not(#stage):not(.sheet-x){display:none!important}
 #cv.detail>.sheet-x{position:static;align-self:flex-end;margin:.3rem 0 0}
-.home-page{position:static;grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-template-areas:"rank" "recent";padding-bottom:1rem}
+.home-page{position:static;grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-template-areas:"idx" "rank" "mine" "side";padding-bottom:1rem}
 .hm-scroll{max-height:70vh}
-.hm-recent .wl{max-height:22rem}
+.hm-left .wl,.hm-side .list{max-height:22rem}
+.hm-mine{max-height:none}
+.hm-recent{flex:0 0 auto}
+.hm-side>.pn:first-child,.hm-side>.pn:last-child{flex:none}
 }
 /* ───────── 시장 고르기와 두 종목 보기 ───────── */
 .pair-back{background:var(--well);border-radius:.5rem;padding:.22em .8em;white-space:nowrap;color:var(--sub)}.ctl .tools>.pairbtn{display:none}#cv.detail .ctl .tools>.pairbtn{display:flex}.pair-back:hover{color:var(--ink)}

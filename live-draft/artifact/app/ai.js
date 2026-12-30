@@ -333,8 +333,8 @@ async function answer(t) {
   if (/수수료|세금|정산|실현 ?(손익|수익)/.test(t)) { need(); go.tab('account'); glow($('.pn[data-p=ord]')); return { t: "수수료와 세금, 매매손익은 주문마다 볼 수 있어요.\n'오늘 주문'에서 체결된 주문의 정산을 눌러 주세요." } }
   if (/예수금|주문 ?가능|현금|쓸 ?수 ?있는 ?돈/.test(t)) { need(); return { t: `예수금은 ${won(A.now.cash)}원이에요.`, note: '이틀 뒤 정산까지 반영한 값이에요. 종목마다 실제로 살 수 있는 돈은 주문 블록에 나와요.' } }
   if (/순위|상위|(많이|크게) ?(오른|내린|거래된) ?종목|급등주|급락주|등락률 ?순|거래량 ?순|시가 ?총액 ?순/.test(t)) {
-    const k = /거래량|거래 ?대금/.test(t) ? 'volume' : /시가 ?총액|시총/.test(t) ? 'cap' : 'pct', down = !/내린|하락|급락|적은|작은/.test(t); if (S.tab !== 'home') go.tab('home'); go.homeSort(k, down); const L5 = go.homeFirst(5);
-    return { t: `시장 전체의 순위는 백엔드에 아직 없어요.\n대신 내 종목 표를 ${go.homeKeys().say} 순으로 세웠어요.`, kv: L5.map((c, i) => [`${i + 1}. ${sym(c).name}`, pct(p(c)), cls(p(c))]) };
+    const k = /거래 ?대금/.test(t) ? 'value' : /거래량/.test(t) ? 'volume' : /시가 ?총액|시총/.test(t) ? 'cap' : 'pct', down = !/내린|하락|급락|적은|작은/.test(t); if (S.tab !== 'home') go.tab('home'); go.homeSort(k, down); const L5 = go.homeFirst(5);
+    return { t: `주요 종목을 ${go.homeKeys().say.replace(/ ?순$/, '')} 순으로 세웠어요.\n시장 전체의 순위는 백엔드에 아직 없어요.`, kv: L5.map((c, i) => [`${i + 1}. ${sym(c).name}`, pct(p(c)), cls(p(c))]) };
   }
   if (/잔고|보유 ?(종목|주식|현황)|내 ?(종목|주식)|뭐 ?(갖고|들고)|가진 ?(종목|주식)/.test(t) && !/공매도|신용|대차|융자|찾|골라/.test(t)) { need(); const R = Object.entries(A.now.holdings).map(([c, h]) => [c, h, h.qty * (q(c).price || h.avg)]).sort((a, b) => b[2] - a[2]), v = R.reduce((s, x) => s + x[2], 0); if (S.tab !== 'account') { S.watch.tab = '보유'; S.watch.q = ''; show('watch'); go.redraw('watch') } return R.length ? { t: `${R.length}종목을 갖고 있고, 모두 ${won(v)}원이에요.`, kv: R.slice(0, 6).map(([c, h]) => { const g = q(c).price ? (q(c).price / h.avg - 1) * 100 : 0; return [sym(c).name, `${h.qty}주, ${pct(g, 1)}`, cls(g)] }), note: R.length > 6 ? (S.tab === 'account' ? '나머지는 보유 종목 칸에 있어요.' : '나머지는 관심종목의 보유에서 볼 수 있어요.') : undefined } : { t: '가진 종목이 없어요.' } }
   /* 지난 사례 */

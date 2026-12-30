@@ -140,6 +140,8 @@ export class Feed {
   });
   load(code, p = 0) {
     const v = this.of(code);
+    // 목록에서 미리 받아 둔 현재가가 오래됐으면 화면은 바로 열고 뒤에서 새로 받음
+    if (live() && v.quote.price && Date.now() - (Date.parse(v.quote.at) || 0) > 15_000) void this.once(`fresh ${code}`, () => this.detail(code, p).then(() => this.tell([code])));
     if (v.days.length && v.quote.price) return Promise.resolve();
     return this.once(`load ${code}`, async () => {
       await Promise.all([v.quote.price ? null : this.detail(code, p), v.days.length ? null : this.moreDays(code, p)]);
