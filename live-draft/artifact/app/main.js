@@ -157,10 +157,17 @@ const page = t => PAGE[t] && goTab(PAGE[t]);
 Object.assign(go, { bars, note, look: () => look(), follow: () => follow(), sym: setSym, pick, theme, tab: goTab, state,
   venue: v => { if (S.venue === v) return; S.venue = v; orderVenue(); M.feed.look(S.sym, venueOf()); look(true); redraw('book', 'trades', 'order'); syncPair(); syncCharts() } });
 
+/* 관심종목의 별: 백엔드에 저장하고, 백엔드가 돌려준 목록으로 바꿈. 못 바꿨으면 까닭을 돌려줌. quiet면 말하지 않음 */
+go.star = async (v, quiet) => {
+  const on = !S.list.includes(v), show = L => { S.list = L; follow(); redraw('watch'); go.home() }, was = S.list, bad = (t, why) => { if (!quiet) say({ t, note: why }); return why ? `${t}\n${why}` : t };
+  if (!BANK.userId) return bad('로그인하면 관심종목을 쓸 수 있어요.'); if (sym(v).id == null) return bad('백엔드의 종목 목록에 없어서 관심종목에 넣을 수 없어요.');
+  show(on ? [v, ...was] : was.filter(x => x !== v)); const r = await setWatch(sym(v).id, on); if (r.ok) return show(r.codes); show(was); return bad(`관심종목을 ${on ? '넣지' : '빼지'} 못했어요.`, r.why);
+};
+
 /* ───────── 누르기 ───────── */
 const DO = {
   pair: () => { S.pair = { sym: S.sym === '000660' ? '005930' : '000660', venue: 'KRX' }; follow(); bars() }, unpair: () => { S.pair = null; follow(); bars(); tick() },
-  sym: v => { S.watch.q = ''; const same = v === S.sym; showSym(v); if (same) touch('chart'); redraw('watch'); go.home() }, closeSheet: v => { if (v === 'out' && $('#scrim').dataset.hold) return; hush(); goTab(S.opener) }, on: v => { toggle(v) }, big: v => enlarge(v), ev: v => pick(v), ask: v => run(v), tab: v => { hush(); openBox(false); goTab(v) }, back: () => goTab(!S.linked && LOCKED[from] ? 'home' : from), inbox: () => openBox(), stop: askStop,
+  sym: v => { S.watch.q = ''; const same = v === S.sym; showSym(v); if (same) touch('chart'); redraw('watch'); go.home() }, closeSheet: v => { if (v === 'out' && $('#scrim').dataset.hold) return; hush(); goTab(S.opener) }, on: v => { toggle(v) }, big: v => enlarge(v), ev: v => pick(v), ask: v => run(v, null), tab: v => { hush(); openBox(false); goTab(v) }, back: () => goTab(!S.linked && LOCKED[from] ? 'home' : from), inbox: () => openBox(), stop: askStop,
   stopno: () => { ST.hidden = true }, stopyes: () => {
     const L = $$('.picks input[value]:checked', ST).map(i => +i.value), first = !A.now.stopped; ST.hidden = true; if (first) setAccount({ ...A.now, stopped: true }); cancelOrders(L);
     const done = L.length ? `주문 ${L.length}건의 취소를 보냈어요` : ''; note('정지', first ? `알림을 멈췄어요${done && `. ${done}`}` : done); levels(); state(); redraw('order', 'book'); drawAccount(true);
@@ -171,11 +178,7 @@ const DO = {
   alertOne: v => { const a = drafts.get(v); if (!a) return; drafts.delete(v); go.showDraft({ ...a, sym: S.sym }) }, alertNo: v => { drafts.delete(v); talkSoon({ t: '알림을 만들지 않았어요.' }) },
   unalert: v => { alerts = alerts.filter(a => a.id !== +v); keepBox(); drawBox(); levels() }, note: v => { const b = box.find(x => String(x.id) === v); if (b?.sym) showSym(b.sym) },
   watchTab: v => { S.watch.tab = v; S.watch.q = ''; redraw('watch') },
-  /* 별: 백엔드에 저장하고, 백엔드가 돌려준 목록으로 바꿈 */
-  star: async v => {
-    const on = !S.list.includes(v), show = L => { S.list = L; follow(); redraw('watch'); go.home() }, was = S.list; if (!BANK.userId) return say({ t: '로그인하면 관심종목을 쓸 수 있어요.' }); if (sym(v).id == null) return say({ t: '백엔드의 종목 목록에 없어서 관심종목에 넣을 수 없어요.' });
-    show(on ? [v, ...was] : was.filter(x => x !== v)); const r = await setWatch(sym(v).id, on); if (r.ok) return show(r.codes); show(was); say({ t: `관심종목을 ${on ? '넣지' : '빼지'} 못했어요.`, note: r.why });
-  },
+  star: v => go.star(v),
   flow: v => { S.flow = v; redraw('flow') }, retry: () => { M.feed.retry(); look(true); repaintAll() },
 };
 /* 주문과 관련된 곳은 사람이 직접 한 입력만 받음. 스크립트가 만든 누르기와 적기는 여기서 버림 */

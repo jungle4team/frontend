@@ -3,11 +3,12 @@
 import { S, $, cv, esc, go, BANK } from './core.js';
 import * as team from './team.js';
 import { morph } from './layout.js';
+import { logOn, logCount, setLog, clearLog } from './log.js';
 
 /* 계좌를 연결해야 쓸 수 있는 탭. 연결 전에 누르면 main.js가 화면을 넘기지 않고 노치로 알림 */
 export const LOCKED = { account: '내 계좌', my: '내 탭' };
 const viewOf = () => S.tab === 'mypage' || S.tab === 'settings' ? S.tab : '';
-let el = null, shown = '', said = '', busy = false; // said: 계좌를 연결한 결과
+let el = null, shown = '', said = '', busy = false, sure = false; // said: 계좌를 연결한 결과
 const row = (name, body, tag = 'div') => `<${tag} class="me-row"><span>${name}</span>${body}</${tag}>`;
 const head = (name, on) => `<h3>${name} <em class="me-badge${on ? ' on' : ''}">${on ? '연결됨' : '연결 안 됨'}</em></h3>`;
 
@@ -23,7 +24,10 @@ ${BANK.userId ? row('이름', `<p>${esc(BANK.nick || '투자자')}</p>`) : '<p c
 <section class="pn" aria-label="KIS API 연결">${head('KIS API 연결', BANK.ready)}
 ${card()}
 </section>`,
-  settings: () => `<h1>설정</h1><section class="pn"><h3 id="me-mode">색상 모드</h3><div class="me-modes" role="radiogroup" aria-labelledby="me-mode">${MODES.map(([v, name, pic]) => `<label><input type="radio" name="mode" data-m="mode" value="${v}"${S.mode === v ? ' checked' : ''}><span class="me-art">${pic}</span><span>${name}</span></label>`).join('')}</div></section>`,
+  settings: () => `<h1>설정</h1><section class="pn"><h3 id="me-mode">색상 모드</h3><div class="me-modes" role="radiogroup" aria-labelledby="me-mode">${MODES.map(([v, name, pic]) => `<label><input type="radio" name="mode" data-m="mode" value="${v}"${S.mode === v ? ' checked' : ''}><span class="me-art">${pic}</span><span>${name}</span></label>`).join('')}</div></section>
+<section class="pn" aria-label="행동 기록"><h3>행동 기록 <em class="me-badge${logOn() ? ' on' : ''}">${logOn() ? '켜짐' : '꺼짐'}</em></h3>
+<p>자주 쓰는 화면과 블록을 기록해서 맞춤 탭을 만들 때 써요.</p><p class="sub">이 브라우저에만 90일 동안 남겨요. 적은 글, 가격, 수량은 기록하지 않아요. 지금 ${logCount()}개가 있어요.</p>
+<div class="me-btns"><button class="me-sub" data-m="log">${logOn() ? '기록 끄기' : '기록 켜기'}</button><button class="me-sub" data-m="logClear">${sure ? '한 번 더 누르면 지워요' : '기록 지우기'}</button></div></section>`,
 };
 
 const FIELDS = [['appKey', '앱키'], ['appSecret', '앱시크릿', true], ['account', '계좌번호 (12345678-01)'], ['htsId', 'HTS 아이디']];
@@ -39,12 +43,12 @@ async function link() {
 const draw = () => morph(el, VIEW[viewOf()]());
 function build() {
   el = document.createElement('div'); el.className = 'me-page'; el.hidden = true; el.dataset.agent = 'off-limits'; cv.append(el);
-  el.addEventListener('click', e => { const m = e.target.closest('button[data-m]')?.dataset.m; if (m === 'link') void link(); else if (m === 'login') team.login() });
+  el.addEventListener('click', e => { const m = e.target.closest('button[data-m]')?.dataset.m; if (m === 'link') void link(); else if (m === 'login') team.login(); else if (m === 'log') { setLog(!logOn()); draw() } else if (m === 'logClear') { if (sure) clearLog(); sure = !sure; draw() } });
   el.addEventListener('change', e => { if (e.target.dataset.m === 'mode') go.theme(e.target.value) });
 }
 /* 탭이 바뀔 때마다 부름 */
 export function syncPages() {
   const v = viewOf(); if (!el) { if (!v) return; build() }
-  if (shown !== S.tab) { shown = S.tab; said = ''; el.scrollTop = 0 }
+  if (shown !== S.tab) { shown = S.tab; said = ''; sure = false; el.scrollTop = 0 }
   el.hidden = !v; el.dataset.view = v; if (v) draw();
 }

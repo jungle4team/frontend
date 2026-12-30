@@ -1,5 +1,5 @@
 // 위쪽 가운데 노치에서 펼쳐지는 AI 대화. 크게 펼치면 왼쪽에 새 대화, 지난 대화, 오늘 쓴 횟수가 있음. 크게 펼친 것은 밖을 눌러야 닫힘(접기, Esc 포함).
-// 화면을 바꾸는 말은 정해 둔 규칙으로 알아들음. 화면은 단추와 똑같은 함수로만 바꾸고, 바꾼 것은 되돌리기 단추로 되돌림.
+// 화면을 바꾸는 말은 정해 둔 규칙으로 알아듣고, 못 알아들은 말은 AI 서버가 화면 조작으로 바꿔 줌 (control.js). 화면은 단추와 똑같은 함수로만 바꾸고, 바꾼 것은 되돌리기 단추로 되돌림.
 // 마이크와 주문하는 말은 localhost에서 AI 서버를 켰을 때만 진짜 AI가 들음 (voice.js). 주문은 칸을 채우고 확인 단계를 여는 데까지만 하고, 넣는 것은 사람이 누름
 import { account, findSyms, missedSym, search, sym } from '../src/market/index.js';
 import { EXAMPLES } from '../src/chart/extras.js';
@@ -10,6 +10,8 @@ import { TERMS } from './blocks.js';
 import { watch } from './slide.js';
 import { LOCAL, askServer, listen } from './voice.js';
 import { BUSY, confirming, orderByAI, orderByReference } from './order.js';
+import { control, usageTab } from './control.js';
+import { saw } from './log.js';
 
 const N = $('#notch'), KEY = store0('draft4-chats'), wave = '<i class="wv" aria-hidden="true"><b></b><b></b><b></b><b></b></i>', ic = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 N.innerHTML = `<div class="nbar">${wave}<button class="ntx" data-n="open">AI에게 말하기</button><button class="nundo" data-act="aiundo" hidden>되돌리기</button><button class="nend" data-n="micEnd" title="마이크를 끄고 음성 대화를 마쳐요" hidden>말하기 종료</button><span class="nact"><button data-n="close" aria-label="AI 접기">접기</button></span></div><aside class="nside" aria-label="지난 대화"><button class="nnew" data-n="new">새 대화</button><label class="nfind"><input data-n="find" placeholder="지난 대화에서 찾기" aria-label="지난 대화에서 찾기" autocomplete="off"></label><div class="nlist"></div><small class="nuse" title="오늘 AI를 쓴 횟수예요. 한도는 예시예요"></small></aside><div class="nmsg" role="status"><button data-n="open"><b></b><small></small></button><span></span></div><div class="nbody"></div><div class="nfoot"><div class="nqs"></div><form><input id="q" autocomplete="off" aria-label="AI에게 말하기" placeholder="차트나 화면에 대해 물어보세요"><button type="button" class="mic" data-n="mic" aria-label="음성으로 말하기">${ic('M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3')}</button><button class="send">보내기</button></form></div>`;
@@ -58,7 +60,7 @@ N.addEventListener('click', e => {
   switch (b.dataset.n) {
     case 'open': set('open'); draw(); X.inp.focus(); break;
     case 'new': cur = null; X.tx.textContent = `AI 대화, ${sym(S.sym).name}`; draw(); X.inp.focus(); break;
-    case 'close': set(''); break; case 'ask': run(v); break; case 'mic': mic(); break; case 'micEnd': V?.stop(); break;
+    case 'close': set(''); break; case 'ask': run(v, null); break; case 'mic': mic(); break; case 'micEnd': V?.stop(); break;
     case 'load': cur = chats.find(c => c.id === v) ?? null; X.tx.textContent = `AI 대화, ${sym(cur?.sym ?? S.sym).name}`; draw(); break;
     case 'del': chats = chats.filter(c => c.id !== v); if (cur?.id === v) cur = null; store(); draw();
   }
@@ -86,16 +88,14 @@ function mic() {
         if (confirming() && !ask && !order && !bare) { heard(); return done({ t: BUSY, own: 1, stay: 1, fail: 1 }) } // 확인하던 주문을 두고 화면을 바꾸지 않음
         if (bare) { heard(); return done(await noPrice(bare, text, live)) }
         if (order || ask) { heard(); return done(order ? await openOrder(m, text, live) : { t: m.answer, stay: 1, own: 1 }) }
-        let r = await run(text); if (r.fail && m.action?.type === 'update_chart' && live()) { const w = chartWords(m.action.params ?? {}); if (w) r = await run(w) } // 규칙이 못 알아들은 말은 AI가 읽은 대로 바꿈
+        const r = await run(text, m.action ?? null, live);
         return !live() ? null : r.fail && !m.action && m.answer ? { t: m.answer, fail: 1 } : r;
       } finally { if (live()) { N.classList.remove('busy'); put('듣고 있어요') } }
     },
     end(why) { if (V !== v) return; V = null; N.classList.remove('hear', 'busy'); $('.nend', N).hidden = true; title(); if (why) say({ t: why, fail: 1 }) },
   }).stop;
 }
-/* AI가 읽은 차트 조건(ai 레포의 ChartParams)을 규칙이 알아듣는 말로 */
-const chartWords = p => [p.stock_name, { day: '일봉으로 바꾸고', week: '주봉으로 바꾸고', month: '월봉으로 바꾸고' }[p.frame], p.clear_all && '지표 모두 꺼 줘', p.periods?.length && `이평선 ${p.periods.join(', ')} ${{ add: '넣어 줘', remove: '빼 줘', replace: '으로 바꿔 줘' }[p.ma_mode] ?? '넣어 줘'}`, p.enable?.length && `${p.enable.join(', ')} 켜 줘`, p.disable?.length && `${p.disable.join(', ')} 꺼 줘`].filter(Boolean).join(' ').replace(/고$/, ' 줘');
-const notFound = w => ({ t: `${josa(w, '을')} 찾지 못했어요.\n종목 이름이나 여섯 자리 코드로 다시 말해 주세요.`, own: 1, fail: 1, stay: 1 });
+export const notFound = w => ({ t: `${josa(w, '을')} 찾지 못했어요.\n종목 이름이나 여섯 자리 코드로 다시 말해 주세요.`, own: 1, fail: 1, stay: 1 });
 /* AI 서버가 읽은 주문 조건으로 확인 단계를 엶. 그사이 새로 말했으면(live가 거짓) 아무것도 하지 않음 */
 /* 가격 없이 말한 가장 단순한 주문: "(종목) 1주 사 줘". 문장 전체가 이 모양일 때만 읽고, 부정하거나 다른 말이 섞이면 읽지 않음 */
 const COUNT = { 한: 1, 하나: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10 };
@@ -133,8 +133,8 @@ export function say(m) {
   const L = m.t.split('\n'); $('b', X.msg).textContent = L[0]; $('small', X.msg).textContent = L[1] ?? (m.kv ? m.kv.slice(0, 3).map(r => r[0] + ' ' + r[1]).join(', ') : m.note ?? '누르면 대화 전체를 볼 수 있어요'); $('span', X.msg).innerHTML = (m.acts ?? []).slice(0, m.stay && m.acts?.map(a => a[2]).join('').length < 24 ? 4 : 2).map(a => `<button data-act="${a[0]}" data-v="${esc(a[1] ?? '')}">${esc(a[2])}</button>`).join('') || '<button data-n="open">자세히</button>';
   seen = stay = false; st = ''; set('msg'); undoBar(); stay = !!m.stay; const end = () => { if (N.matches(':hover')) return later(900, end); set('') }; if (!stay) later(6500, end);
 }
-export const touch = (...ks) => { if (S.pair) { S.pair = null; go.follow(); go.bars() } /* 두 종목 보기에서는 블록이 가려짐 */ if (S.tab !== 'stock' && S.tab !== 'my') go.tab('stock'); /* 블록이 바뀐 것이 보이게 */ for (const k of ks) glow($(`.block[data-b=${k}]`)) };
-const glow = n => { if (!n) return; n.classList.add('touched'); clearTimeout(n.tt); n.tt = setTimeout(() => n.classList.remove('touched'), 2400) };
+export const touch = (...ks) => { if (go.byAI) for (const k of ks) if (k !== 'chart') saw(k, 'show', 'ai'); /* 종목을 열면 저절로 보이는 차트는 본 것으로 치지 않음 */ if (S.pair) { S.pair = null; go.follow(); go.bars() } /* 두 종목 보기에서는 블록이 가려짐 */ if (S.tab !== 'stock' && S.tab !== 'my') go.tab('stock'); /* 블록이 바뀐 것이 보이게 */ for (const k of ks) glow($(`.block[data-b=${k}]`)) };
+export const glow = n => { if (!n) return; n.classList.add('touched'); clearTimeout(n.tt); n.tt = setTimeout(() => n.classList.remove('touched'), 2400) };
 
 /* ───────── 되돌리기 ─────────
    AI가 바꾼 것은 바로 적용하고, 단추 하나로 되돌림. 말하기 전과 뒤의 모습을 견줘서 AI가 바꾼 것만 되돌림.
@@ -150,7 +150,7 @@ export async function takeBack(redo, quiet) {
   if ('on' in P || 'my' in P) { const Q = redo ? h.before : h.after; arrange(P.on && JSON.parse(P.on), P.my && JSON.parse(P.my), Q.my && JSON.parse(Q.my)) } if ('tab' in P) go.tab(P.tab); if ('dark' in P) go.theme(P.dark); go.redraw('flow');
   if (redo) DONE.push({ ...h, at: Date.now(), hist: [histLen() - 1, histLen()] }); else UNDONE.push(h); if (!quiet) talkSoon(BACK(redo)); else undoBar(); return true;
 }
-const BACK = redo => redo ? { t: '다시 바꿨어요.', own: 1, acts: [['aiundo', '', '되돌리기']] } : { t: '바꾸기 전으로 되돌렸어요.', own: 1, acts: [['airedo', '', '다시 바꾸기']] };
+export const BACK = redo => redo ? { t: '다시 바꿨어요.', own: 1, acts: [['aiundo', '', '되돌리기']] } : { t: '바꾸기 전으로 되돌렸어요.', own: 1, acts: [['airedo', '', '다시 바꾸기']] };
 /* 노치가 접혀 있어도 2분 동안은 되돌리기 단추가 보임 */
 function undoBar() { const z = DONE[DONE.length - 1], on = !!z && Date.now() - z.at < 12e4; $('.nundo', N).hidden = !on }
 setInterval(undoBar, 5000);
@@ -159,19 +159,21 @@ setInterval(undoBar, 5000);
 const IND = [['ichimoku', /일목|구름대/], ['bb', /볼린저|볼밴/], ['macd', /macd|맥디/i], ['rsi', /rsi|알에스아이/i], ['stoch', /스토캐스틱|스토/], ['vol', /거래량(?!\s*(비율|순위|많|상위))/], ['vp', /매물대/], ['obv', /obv/i], ['env', /엔벨로프/], ['sar', /sar|파라볼릭/i], ['adx', /adx|dmi/i], ['cci', /cci/i], ['atr', /atr/i]];
 const NONE = /vwap|브이왑|켈트너|keltner|돈치안|donchian|슈퍼 ?트렌드|super ?trend|윌리엄스|williams|\bmfi\b|\btrix\b|트릭스|피벗|pivot|투자 ?심리|심리도|\bvr\b|모멘텀|\broc\b|채널|렌코|renko|삼선 ?전환|카기|p&f|이격 ?과리|엘리어트|파동|프랙탈|갭 ?표시/i;
 const FRAMES = [[/(\d+)\s*분(?!기|석|할)/, m => m[1] + 'm'], [/(\d+)\s*시간/, m => m[1] + 'h'], [/일봉|날봉/, () => 'day'], [/주봉/, () => 'week'], [/월봉/, () => 'month'], [/년봉|연봉/, () => 'year']];
-const FNAME = { day: '일봉', week: '주봉', month: '월봉' }, fn = f => FNAME[f] ?? f.replace('m', '분봉').replace('h', '시간봉');
+const FNAME = { day: '일봉', week: '주봉', month: '월봉' }; export const fn = f => FNAME[f] ?? f.replace('m', '분봉').replace('h', '시간봉');
 const WORDS = [[/per/i, 'PER은 주가가 한 주가 번 이익의 몇 배인지예요. 이익이 회계 처리로 부풀려지면 낮아 보일 수 있어요.'], [/pbr/i, 'PBR은 주가가 한 주가 가진 순자산의 몇 배인지예요.'], [/rsi/i, 'RSI는 최근 오른 폭과 내린 폭을 견줘 0에서 100으로 나타내요. 70 위면 많이 올랐고 30 아래면 많이 내렸다는 뜻이지, 사고팔 신호는 아니에요.'], [/macd/i, 'MACD는 짧은 평균과 긴 평균의 차이예요. 흐름의 방향과 세기를 볼 때 써요.'], [/볼린저/, '볼린저밴드는 20일 평균에서 보통 벗어나는 폭을 위아래로 그린 띠예요.'], [/공매도/, '공매도는 주식을 빌려서 먼저 판 뒤, 나중에 사서 갚는 거래예요.'], [/호가/, '호가는 사고팔려고 걸어 둔 가격이에요. 가격대마다 움직이는 한 단계가 정해져 있어요.'], [/체결강도/, '체결강도는 산 주문이 판 주문의 몇 %인지예요. 100보다 크면 산 쪽이 많았다는 뜻이에요.'], [/vi|변동성 ?완화/i, 'VI(변동성완화장치)는 가격이 갑자기 크게 움직일 때 2분쯤 거래를 모았다가 한꺼번에 체결하는 장치예요. 그동안은 시장가로 주문할 수 없어요.'], [/상한가|하한가/, '하루에 움직일 수 있는 가장 높은 가격과 가장 낮은 가격이에요. 어제 종가에서 위아래로 30%까지예요.'], [/fok/i, 'FOK는 한 번에 전부 체결되지 않으면 주문을 취소하는 조건이에요.'], [/ioc/i, 'IOC는 바로 체결되는 만큼만 체결하고 나머지는 취소하는 조건이에요.']];
 const BLK = [['book', /호가/], ['trades', /체결(?!강도)/], ['watch', /관심/], ['cmp', /업종.*비교|업종 ?블록|비교 ?블록/], ['acct', /계좌 줄|계좌 블록/], ['why', /이유 블록|왜 블록/], ['flow', /투자자 블록|수급 블록/], ['info', /정보 블록/]];
 /* 내 탭에 넣고 빼는 말. 앞의 것부터 가져가고, 가져간 글자는 지워서 겹쳐 잡지 않음 */
 const WANT = [['acSum', /(자산|계좌) ?요약|총 ?자산|내 ?자산/], ['acOrd', /(주문|매매|거래) ?내역/], ['order', /주문( ?(창|블록))?/], ['acHold', /보유( ?(종목|주식|현황))?|잔고/], ['info', /(종목 ?)?정보/],
   ['chart', /차트/], ['book', /호가/], ['trades', /체결(?!강도)( ?내역)?/], ['watch', /관심( ?종목)?/], ['why', /이유|왜( ?움직\S*)?/], ['flow', /수급|투자자|누가 ?샀\S*/], ['cmp', /업종 ?비교|비교/], ['acct', /계좌 ?(줄|블록)/]];
 const wanted = t => { let s = t; const K = []; for (const [k, r] of WANT) { const m = s.match(r); if (!m) continue; K.push([m.index, k]); s = s.slice(0, m.index) + ' '.repeat(m[0].length) + s.slice(m.index + m[0].length) } return K.sort((a, b) => a[0] - b[0]).map(x => x[1]) };
-const names = K => K.map(k => NAME[k]).join(', ');
+export const names = K => K.map(k => NAME[k]).join(', ');
 /* 내 탭을 열고 보여 줌 */
-const toMy = () => { if (S.tab === 'my') go.apply(); else go.tab('my') };
-const openTab = name => { const z = myTabs().find(x => x.name === name); if (z && !z.on) myOpen(z.id); return !!z };
+export const toMy = () => { if (S.tab === 'my') go.apply(); else go.tab('my') };
+export const openTab = name => { const z = myTabs().find(x => x.name === name); if (z && !z.on) myOpen(z.id); return !!z };
+const FIT = /(나|내|저)(한테|에게|게)? ?(잘 ?|딱 ?)?맞(는|게|춰|춘)|맞춤|자주 ?(쓰|보)|행동 ?(패턴|기록|로그)|사용 ?(습관|패턴|기록)|내 ?(습관|패턴|스타일)/; // 행동 기록으로 만드는 탭
 /* 말 한마디로 탭 만들기. 블록을 말하면 그것만 정해진 배치에 담고, 아니면 처음 모습 가운데에서 고름 */
 function newTab(t) {
+  if (FIT.test(t)) return usageTab(t.match(/["'“‘]([^"'”’]{1,14})["'”’]/)?.[1]);
   need(); const all = wanted(t), K = all.filter(k => !HANDS.has(k));
   const P = K.length > 1 ? null : /내 ?계좌/.test(t) ? 'account' : /주식 ?현황|종목 ?상세/.test(t) ? 'stock' : null;
   if (!P && !all.length && !/빈 ?탭|새 ?탭/.test(t)) return { t: '어떤 블록을 담을까요?\n"차트랑 호가, 수급 탭 만들어 줘"처럼 말해 주세요.', stay: 1 };
@@ -213,27 +215,33 @@ function which(t) {
   const L = search(w).filter(s => s.sector !== 'ETF' && s.name.toLowerCase().replace(/\s/g, '').startsWith(k) && !/우[ABC]?$|스팩/.test(s.name)).slice(0, 5); return L.length ? { L, rest: t.slice(t.indexOf(m[1]) + m[1].length).replace(/^(은|는|이|가|을|를|도|의)(?=\s|$)/, '').trim() } : null;
 }
 let pend = null, lastQ = ''; // 되물은 것과, 마지막으로 알아들은 물음
-export const choose = c => { const z = pend; pend = null; run(`${sym(c).name} ${z?.rest || '보여줘'}`) };
+export const choose = c => { const z = pend; pend = null; run(`${sym(c).name} ${z?.rest || '보여줘'}`, null) };
 
-const show = k => { const was = isOn(k); if (!was && go.toggle(k, true, true) === false) return null; touch(k); return was };
+export const show = k => { const was = isOn(k); if (!was && go.toggle(k, true, true) === false) return null; touch(k); return was };
 /* AI를 쓴 횟수. 한도를 넘으면 AI만 쉬고 시세와 주문은 그대로 됨. 한도 숫자는 예시이고 팀에서 정하면 바꿈 */
 const LIMIT = 200, day = () => kst().toISOString().slice(0, 10), used = () => { const v = load('draft4-ai-use', {}); return v.day === day() ? v.n : 0 };
 
 const WISH = /사 ?줘|사줘|매수 ?해|매입 ?해|팔아|매도 ?해|주문 ?(넣|해)|\d+\s*주(?!봉).*(사|팔)/; // 주문해 달라는 말
 const ORDER = /사 ?줘|사줘|매수|매입|매도|팔아|주문 ?(넣|해)|\d+\s*주(?!봉).*(사|팔)/;
-/* 답을 돌려줌 */
-export function run(t) {
+/* AI 서버가 고른 일을 화면 조작의 목록으로. 차트만 바꾸는 일도 같은 길로 함 */
+const planOf = a => a?.type === 'control_screen' ? a.params?.steps : a?.type === 'update_chart' ? [{ ...a.params, kind: 'set_chart' }] : null;
+/* 답을 돌려줌. AI 서버가 화면 조작으로 읽었으면 그대로 하고, 자료를 묻는 말이거나 서버가 없거나 그대로 할 수 없으면 정해 둔 규칙이 답함.
+   heard: 음성에서 AI 서버가 이미 읽은 일. null이면 서버에 묻지 않음(정해 둔 문장의 단추). live가 거짓이 되면 그사이 새로 말한 것이라 더 하지 않음 */
+const MORE = /^\S+(은|는|도)\s*(요|어때|어떤데|어때요)?\s*[?.]?$/; // "하이닉스는?"처럼 앞의 물음을 이어받는 말은 규칙만 앎
+export function run(t, heard, live = () => true) {
   return new Promise(ok => { const done = m => { say(m); ok(m) };
   talk().msgs.push({ me: 1, t, at: Date.now() }); if (st === 'open') draw(); const n = used(); if (n >= LIMIT) return done({ t: `오늘 쓸 수 있는 ${LIMIT}번을 모두 썼어요.\n시세와 주문은 그대로 쓸 수 있고, AI는 내일 다시 쓸 수 있어요.` });
   save('draft4-ai-use', { day: day(), n: n + 1 }); N.classList.add('busy');
   setTimeout(async () => {
-    const L = steps(tidy(t)), first = shot(), h0 = histLen(); let end = first, m = null; const said = [];
+    const read = heard !== undefined || pend || WISH.test(t) || lastQ && MORE.test(t.trim()) ? heard : (await askServer(t, talk().id, 6000))?.action, plan = planOf(read);
+    let L = plan?.length ? plan : steps(tidy(t)), byPlan = L === plan, m = null, back = null; const first = shot(), h0 = histLen(), said = []; let end = first; go.byAI = true;
     for (let i = 0; i < L.length; i++) {
-      const a = shot(); mid = null; try { m = L.length === 1 && await orderTalk(t) || await answer(L[i]) } catch (e) { m = e === NEED ? needKis() : { t: '자료를 받지 못했어요. 잠시 뒤에 다시 물어봐 주세요.', note: e.message, fail: 1 } }
+      const a = shot(); mid = null; try { m = byPlan ? await control(L[i], t) : L.length === 1 && await orderTalk(t) || await answer(L[i]) } catch (e) { m = e === NEED ? needKis() : { t: '자료를 받지 못했어요. 잠시 뒤에 다시 물어봐 주세요.', note: e.message, fail: 1 } }
+      if (byPlan && !i && m.next && live()) { back = m; byPlan = false; L = steps(tidy(t)); i = -1; continue } if (back && m.lost) m = back; // 규칙도 모르면 AI가 읽은 쪽의 까닭을 알림
       const b = mid ?? shot(); end = { ...end, ...some(b, Object.keys(a).filter(k => k in b && a[k] !== b[k])) }; if (L.length > 1) said.push(i === L.length - 1 ? m.t : m.t.split('\n')[0]);
-      if (m.fail && i < L.length - 1) { said.push(`그래서 "${L.slice(i + 1).join(', ')}"는 하지 않았어요.`); break }
+      if (i < L.length - 1 && (m.fail || !live())) { if (m.fail) said.push(byPlan ? `그래서 뒤의 ${L.length - i - 1}가지는 하지 않았어요.` : `그래서 "${L.slice(i + 1).join(', ')}"는 하지 않았어요.`); break }
     }
-    if (said.length > 1) m = { ...m, t: said.join('\n') }; if (!m.own && remember(first, end, h0)) m = { ...m, acts: [['aiundo', '', '되돌리기'], ...(m.acts ?? [])] }; if (!V) N.classList.remove('busy'); done(m); if (!m.fail && L.length === 1) lastQ = L[0];
+    go.byAI = false; if (said.length > 1) m = { ...m, t: said.join('\n') }; if (!m.own && remember(first, end, h0)) m = { ...m, acts: [['aiundo', '', '되돌리기'], ...(m.acts ?? [])] }; if (!V) N.classList.remove('busy'); done(m); if (!m.fail && L.length === 1) lastQ = byPlan ? t : L[0];
   }, 180) });
 }
 /* 글로 적은 주문. AI 서버가 있으면 거기서 조건을 읽음. 없거나 주문하는 말이 아니면 null이고, 정해 둔 규칙이 답함 */
@@ -245,9 +253,9 @@ export const talkSoon = m => { say(m); undoBar() };
 go.showDraft = a => talkSoon(card(a));
 /* 받는 중인 자료는 몇 초까지 기다림. 기다리는 동안 사람이 바꾼 것은 AI가 바꾼 것으로 치지 않음 */
 const wait = async (f, ms = 7000) => { mid ??= shot(); let g = f(); for (const end = Date.now() + ms; g.state === 'load' && Date.now() < end; g = f()) await new Promise(r => setTimeout(r, 150)); return g.state === 'load' ? { state: 'fail', why: '자료가 늦어지고 있어요. 잠시 뒤에 다시 물어봐 주세요.' } : g };
-const no = (t, more = {}) => ({ t, fail: 1, ...more });
+export const no = (t, more = {}) => ({ t, fail: 1, ...more });
 /* 계좌, 알림, 내 탭이 필요한 답은 맨 앞에서 need()를 부름. KIS API를 연결하기 전이면 거기서 멈추고 연결을 안내함 */
-const NEED = new Error('kis'), need = () => { if (!S.linked) throw NEED }, toLink = [['tab', 'mypage', '연결하기']];
+const NEED = new Error('kis'); export const need = () => { if (!S.linked) throw NEED }; const toLink = [['tab', 'mypage', '연결하기']];
 const needKis = () => no('그건 KIS API를 연결하면 쓸 수 있어요.\n마이페이지에서 연결할 수 있어요.', { acts: toLink });
 /* 알림: 무엇을 지켜볼지 보여 주고, 저장을 눌러야 시작함 */
 function card(a) {
@@ -269,15 +277,16 @@ const WHOKEY = { 외국인: 'foreign', 기관: 'institutional', 개인: 'individ
 const termOf = t => { const n = /오늘|어제|하루/.test(t) ? 1 : /한 ?달|1 ?(달|개월)/.test(t) ? 20 : /일주일|한 ?주/.test(t) ? 5 : +(t.match(/(\d+) ?(일|거래일)/)?.[1] ?? 5); return TERMS[n + '일'] ? n + '일' : null }, qty = v => `${mark(v)}${shares(Math.abs(v))}주`;
 const GONE = [[/뉴스|공시|기사|소식|근황/, '뉴스와 공시'], [/재무|실적|매출|영업이익|순이익|부채|(^|[^a-z])(per|pbr|roe|eps)([^a-z]|$)/i, '재무 자료'], [/증권사|리포트|목표가|컨센서스/, '증권사 의견'], [/프로그램 ?(매매|수급|순매수)?/, '프로그램 매매'], [/공매도|대차/, '공매도 자료'], [/신용|융자/, '신용 자료'], [/배당/, '배당 자료'], [/총 ?자산 ?(추이|기록|흐름|변화)/, '총자산 기록'], [/투자 ?성향|성과|수익률.*(이번|지난|올해)|(이번|지난|올해).*(수익|벌었|손익)|포트폴리오/, '계좌 분석'], [/브리핑|시장 ?(어때|상황|요약)|장 ?마감|코스피|코스닥|나스닥|환율|금리|지수/, '시장 지표'], [/(주요 ?|이번 ?주 ?|경제 ?)일정|캘린더/, '일정'], [/조건 ?검색|(저평가|저per|고배당).*(종목|주식)/i, '조건검색']];
 
-async function answer(t) {
+export async function answer(t) {
   if (pend) { const z = pend; pend = null; if (z.make && Date.now() - z.at < 18e4) { const s = z.make(t); if (s) return answer(tidy(s)) } }
-  const L = findSyms(t), k0 = L[0] ?? S.sym, off = /꺼|숨겨|닫아|빼|없애|지워/.test(t), lost = missedSym(t);
+  const L = findSyms(t), k0 = L[0] ?? S.sym, off = /꺼|숨겨|닫아|빼|없애|지워|치워/.test(t), lost = missedSym(t);
   if (lost) return notFound(lost); // 비슷한 다른 종목으로 짐작하지 않음
   /* "하이닉스는?"처럼 종목만 바꿔 물으면 앞의 물음을 이어받음 */
   if (L.length === 1 && lastQ && /^\S+(은|는|도)\s*(요|어때|어떤데|어때요)?\s*[?.]?$/.test(t.replace(/\s+(?=(은|는|도)\b)/g, '').trim()) && t.replace(/\s/g, '').length <= sym(L[0]).name.length + 7) { let s = lastQ; for (const c of findSyms(lastQ)) for (const a of [sym(c).name, ...sym(c).alias]) s = s.replace(new RegExp(a.split('').map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*'), 'gi'), ''); return answer(`${sym(L[0]).name} ${s.replace(/^\s*(은|는|이|가|을|를|의|랑|하고)\s/, '').trim()}`) }
   if (/지난 ?대화|대화 ?기록|전에 ?(물|한)/.test(t)) { setTimeout(() => { set('open'); draw(); X.find.focus() }, 30); return { t: '지난 대화는 왼쪽에 있어요. 누르면 다시 볼 수 있어요.' } }
   if (/되돌려|되돌리|원래대로|방금.*취소/.test(t)) { if (await takeBack(false, true)) return BACK(false); return undo() ? { t: '차트를 바꾸기 전으로 되돌렸어요.', own: 1 } : no('되돌릴 것이 없어요.') }
   if (/(자동|알림|전부|모두|다).*(멈|정지|중지)|전체 ?정지/.test(t)) return need(), { t: '멈추는 단추를 눌러 주세요.\n알림이 멈추고, 접수된 주문은 골라서 취소할 수 있어요. 멈출지는 직접 정하셔야 해요.', acts: [['stop', '', '멈춤 창 열기']], stay: 1 };
+  if (/탭(을|를|은|들|도)? ?(다 ?|모두 ?|좀 ?)?(지워|지우|없애|삭제)/.test(t)) return no('탭은 제가 지우지 않아요.\n그 탭을 열고 "배치 바꾸기"에서 직접 지울 수 있어요.', { stay: 1 });
   if (/탭(을|를|도)? ?(하나 ?|새로 ?){0,2}(만들|생성|구성|꾸며|꾸려|짜 ?줘|추가)|새 ?탭/.test(t) && !/급락 ?점검/.test(t)) return newTab(t);
   if (/탭/.test(t) && /열|가 ?줘|보여|바꿔|옮겨|이동/.test(t)) { const z = myTabs().find(x => !/^(홈|종목 상세|주식현황|내 계좌)$/.test(x.name) && t.replace(/\s/g, '').includes(x.name.replace(/\s/g, ''))); if (z && !/급락 ?점검/.test(z.name)) { need(); if (!z.on) myOpen(z.id); toMy(); return { t: `'${z.name}' 탭을 열었어요.` } } }
   { const a = blockAsk(t); if (a) return a }
@@ -399,12 +408,12 @@ async function answer(t) {
   if (/주문 ?창|주문 블록/.test(t)) return no('주문 블록은 제가 만지지 않아요.\n켜고 끄는 단추를 직접 눌러 주세요.', { acts: [['on', 'order', isOn('order') ? '주문 블록 끄기' : '주문 블록 켜기']] });
   const b = BLK.find(x => x[1].test(t)); if (b) { if (/내 ?탭/.test(t)) { need(); go.tab('my') } if (off) { if (!isOn(b[0])) return { t: `${NAME[b[0]]} 블록은 꺼져 있어요.` }; go.toggle(b[0], false, true); return { t: `${NAME[b[0]]} 블록을 껐어요.` } } const was = show(b[0]); return was == null ? no('자리가 없어서 넣지 못했어요. 다른 블록을 줄이거나 꺼 주세요.') : was ? { t: `${NAME[b[0]]} 블록은 여기 있어요.` } : { t: `${NAME[b[0]]} 블록을 켰어요.` } }
   if (/얼마|가격|시세|현재가/.test(t) || L.length) { const x = q(), m = times(); touch('chart'); return x.price ? { t: `${josa(nm, '은')} 지금 ${josa(money(S.sym, x.price), '이에요')}.\n어제보다 ${pct(p())} 움직였어요.`, kv: [['고가', fp(S.sym, x.high)], ['저가', fp(S.sym, x.low)], ['거래량', shares(x.volume) + '주'], ...(m == null || m < .05 ? [] : [['평소 하루 움직임의', m.toFixed(1) + '배']])] } : no(`${nm}의 현재가를 아직 받지 못했어요.`) }
-  return no('잘 못 알아들었어요. 다시 말해 주세요.\n이런 말을 알아들어요.', { kv: [['차트', '"일봉으로 바꾸고 20일선 넣어줘"'], ['움직임', '"가장 많이 내린 때는?"'], ['자료', '"외국인 수급 어때?"'], ['알림', '"3% 넘게 빠지면 알려줘"']] });
+  return no('잘 못 알아들었어요. 다시 말해 주세요.\n이런 말을 알아들어요.', { lost: 1, kv: [['차트', '"일봉으로 바꾸고 20일선 넣어줘"'], ['움직임', '"가장 많이 내린 때는?"'], ['자료', '"외국인 수급 어때?"'], ['알림', '"3% 넘게 빠지면 알려줘"']] });
 }
 /* 내 탭에 차트가 없으면 차트부터 켬 */
-const chartOn = () => { if (!isOn('chart')) go.toggle('chart', true, true) };
+export const chartOn = () => { if (!isOn('chart')) go.toggle('chart', true, true) };
 /* 두 종목 견주기. 백엔드 현재가에 있는 값만 */
-async function versus(a, b) {
+export async function versus(a, b) {
   await Promise.all([a, b].map(c => M.feed.load(c).catch(() => {}))); const bad = [a, b].find(c => !q(c).price); if (bad) return no(`${sym(bad).name}의 현재가를 받지 못해서 견줄 수 없어요.`);
   const two = f => `${f(q(a), a)} / ${f(q(b), b)}`, na = sym(a).name, nb = sym(b).name, o = b === S.sym ? a : b;
   return { t: `${josa(na, '과')} ${josa(nb, '을')} 견줬어요.\n앞이 ${na}, 뒤가 ${josa(nb, '이에요')}.`, kv: [['오늘', two((x, c) => pct(p(c)))], ['시가총액', two(x => x.cap ? big(x.cap) : '–')], ['52주 최고 대비', two(x => x.high52 ? pct((x.price / x.high52 - 1) * 100, 1) : '–')], ['업종', two((x, c) => x.industry || sym(c).sector)]], note: '사실만 견줬어요. 어느 쪽을 사라는 뜻이 아니에요.', acts: [['sym', o, `${sym(o).name} 열기`]] };

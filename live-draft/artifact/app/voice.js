@@ -12,10 +12,10 @@ async function session(signal, sdp, link) {
 }
 
 /* 글로 적은 말을 AI 서버에 물음. 서버가 없으면 null */
-export async function askServer(text, talk) {
+export async function askServer(text, talk, limit = 30000) {
   if (!LOCAL) return null; const id = crypto.randomUUID();
   try {
-    const r = await fetch('/agent/requests', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ request_id: id, conversation_id: talk, input_type: 'text', text }), signal: AbortSignal.timeout(30000) }), d = await r.json();
+    const r = await fetch('/agent/requests', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ request_id: id, conversation_id: talk, input_type: 'text', text }), signal: AbortSignal.timeout(limit) }), d = await r.json();
     return r.ok && d.request_id === id && d.answer ? d : null;
   } catch { return null }
 }
