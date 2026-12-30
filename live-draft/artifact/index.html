@@ -504,7 +504,7 @@ button.line{display:block;width:100%;margin-top:.35em;padding:.3em;background:va
 #cv.detail>.sheet-x{display:grid;place-items:center;position:absolute;z-index:6;top:1.1rem;right:.6rem;width:2.15rem;height:2.15rem;border-radius:50%;background:var(--float);color:var(--ink);font-size:1.3rem;line-height:1;box-shadow:0 4px 14px rgba(0,0,0,.2)}
 /* ───────── 홈: 시장 지표, 내 종목, 순위와 조건검색, 뜨는 섹터와 소식 ───────── */
 .home-page{position:absolute;inset:0;z-index:2;display:grid;grid-template-columns:minmax(0,1fr) minmax(16rem,20rem);grid-template-rows:minmax(0,1fr);grid-template-areas:"rank recent";gap:.5rem;padding-bottom:.4rem}
-.home-page .pn{min-height:0}
+.home-page .pn{min-height:0}.home-page.solo{grid-template-columns:minmax(0,1fr);grid-template-areas:"rank"}.home-page.solo .hm-recent{display:none}
 .hm-recent{grid-area:recent;overflow:hidden}
 .hm-recent .wl{flex:1;min-height:0;overflow:auto}
 .hm-recent .wl .none{color:var(--sub);padding:.4em}
@@ -537,7 +537,7 @@ button.line{display:block;width:100%;margin-top:.35em;padding:.3em;background:va
 .hm-nm .star{flex:none;width:1.7em;height:1.7em;color:var(--sub)}
 .hm-nm .star:hover{background:var(--sel)}
 .hm-nm .star[aria-pressed=true]{color:var(--ink)}
-.hm-tb .none td{padding:2.6em;text-align:center;color:var(--sub)}
+.hm-tb tbody tr.none{display:table-row}.hm-tb tbody tr.none td{display:table-cell;padding:4.5em 2.6em;text-align:center;color:var(--sub)}
 @media (min-width:1181px){.home-page .pn .list{flex:1 1 auto!important}}
 @container rank (max-width:56rem){.hm-tb .c-lo52,.hm-tb .c-hi52{display:none}}
 @container rank (max-width:46rem){.hm-tb .c-volume{display:none}}

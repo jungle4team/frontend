@@ -27,7 +27,9 @@ const cols = () => V.list === '보유' && !V.q ? ['price', 'pct', 'qty', 'gain',
 const SAY = { price: ['비싼', '싼'], pct: ['많이 오른', '많이 내린'], qty: ['수량이 많은', '수량이 적은'], gain: ['이익이 큰', '손실이 큰'], volume: ['거래량이 많은', '거래량이 적은'], cap: ['시가총액이 큰', '시가총액이 작은'], hi52: ['52주 최고에 가까운', '52주 최고에서 먼'], lo52: ['52주 최저에서 먼', '52주 최저에 가까운'], name: ['이름 거꾸로', '이름'] };
 
 /* 표에 보일 종목과 차례 */
-const picked = () => V.q.trim() ? search(V.q).map(s => s.code) : V.list === '보유' ? S.linked ? Object.keys(A.now.holdings) : [] : [...S.list];
+/* 관심종목이 하나도 없으면 빈 표 대신 최근 본 종목을 보여 줌. 여기서 바로 ☆을 눌러 넣을 수 있게. 그동안 옆의 최근 본 칸은 접음 */
+const instead = () => !V.q.trim() && V.list === '관심' && !!BANK.userId && !S.listWhy && !S.list.length && S.recent.length > 0;
+const picked = () => V.q.trim() ? search(V.q).map(s => s.code) : V.list === '보유' ? S.linked ? Object.keys(A.now.holdings) : [] : instead() ? [...S.recent] : [...S.list];
 function ordered() {
   const L = picked(), k = V.sort; if (!k) return L; const val = c => k === 'name' ? sym(c).name : COL[k][1](c);
   return L.sort((a, b) => {
@@ -40,7 +42,7 @@ function ordered() {
 const star = c => { const on = S.list.includes(c), n = sym(c).name, t = on ? '관심에서 빼기' : '관심에 넣기'; return `<button class="star" data-act="star" data-v="${c}" aria-pressed="${on}" aria-label="${n} ${t}" title="${t}">${on ? '★' : '☆'}</button>` };
 const badge = c => badges(sym(c)).slice(0, 1).map(b => `<em>${b[0].replace('투자', '')}</em>`).join('');
 let ORDER = [], sortedAt = 0;
-const head = () => `<h2>${`<span class="tx" role="group" aria-label="내 종목 고르기">${['관심', '보유'].map(x => `<button data-h="list" data-v="${x}" aria-pressed="${!V.q && x === V.list}">${x}</button>`).join('')}</span>`}<span class="meta">${V.q ? `검색 결과 ${ORDER.length}종목` : ORDER.length ? `${ORDER.length}종목` : ''}</span></h2>`;
+const head = () => `<h2>${`<span class="tx" role="group" aria-label="내 종목 고르기">${['관심', '보유'].map(x => `<button data-h="list" data-v="${x}" aria-pressed="${!V.q && x === V.list}">${x}</button>`).join('')}</span>`}<span class="meta">${V.q ? `검색 결과 ${ORDER.length}종목` : instead() ? '최근 본 종목이에요. ☆을 누르면 관심종목에 들어가요' : ORDER.length ? `${ORDER.length}종목` : ''}</span></h2>`;
 const th = (k, name) => `<th class="c-${k}"${V.sort === k ? ` aria-sort="${V.dir < 0 ? 'descending' : 'ascending'}"` : ''}><button data-h="sort" data-v="${k}">${name}</button></th>`;
 const thead = () => ORDER.length ? `<tr>${th('name', '종목')}${cols().map(k => th(k, COL[k][0])).join('')}</tr>` : '';
 const empty = () => V.q ? '찾는 종목이 없어요' : V.list === '보유' ? S.linked ? BANK.fail ? esc(BANK.fail) : '가진 종목이 없어요' : '계좌를 연결하면 보유 종목이 보여요.<br><button class="tlink" data-act="tab" data-v="mypage">연결하기</button>' : !BANK.userId ? '로그인하면 관심종목을 쓸 수 있어요.' : S.listWhy ? esc(S.listWhy) : '관심종목이 없어요.<br>위에서 종목을 찾아 ☆을 눌러 넣어 주세요.';
@@ -71,7 +73,8 @@ let opened = '', ask = 0;
 export function draw(live) {
   if (!el || el.hidden) return;
   const now = performance.now(); if (!live || now - sortedAt > 5000 && !el.querySelector('.hm-scroll:hover')) { ORDER = ordered(); sortedAt = now }
-  if (!live) { const h = openSel(); if (h !== opened) cell.open.innerHTML = opened = h; clearTimeout(ask); ask = setTimeout(() => M.feed.peek(V.q ? ORDER.slice(0, 12) : ORDER), V.q ? 400 : 0) } // 검색은 다 적은 뒤에, 앞의 몇 종목만 현재가를 물음
+  if (!live) { const h = openSel(); if (h !== opened) cell.open.innerHTML = opened = h; clearTimeout(ask); ask = setTimeout(() => M.feed.peek(V.q ? ORDER.slice(0, 12) : [...new Set([...ORDER, ...S.recent])]), V.q ? 400 : 0) } // 검색은 다 적은 뒤에, 앞의 몇 종목만 현재가를 물음
+  el.classList.toggle('solo', instead());
   morph(cell.head, head()); morph(cell.th, thead()); morph(cell.rows, rows()); morph(cell.recent, recent());
 }
 function click(e) {
