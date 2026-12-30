@@ -22,7 +22,7 @@
 | `app/real.js`, `app/team.js`, `app/bank.js` | 백엔드 연결. 켜졌는지와 계좌(real), 로그인·관심종목·계좌·주문·알림 요청(team), 화면의 계좌로 옮기기(bank) |
 | `src/market/feed.js` | 백엔드의 시세. 현재가, 봉, 투자자, 업종, VI는 REST, 체결·호가·오늘 분봉은 `/ws/market` |
 | `src/market/symbols.js`, `rules.js`, `calendar.js`, `account.js`, `venue.js` | 종목 마스터와 이름 찾기, 호가 단위, 장 시간, 주문 칸의 셈, 거래소 |
-| `app/home.js` | 홈. 관심·보유 종목 표와 최근 본 종목 |
+| `app/home.js` | 홈. 지수 ETF, 내 종목, 주요 종목 순위와 조건검색, 뜨는 섹터 |
 | `app/layout.js`, `app/blocks.js` | 블록 배치(내 탭 포함)와 블록 그리기 |
 | `app/chart.js`, `src/chart/` | 차트 블록과 직접 만든 Canvas 차트 엔진 |
 | `app/pair.js` | 두 종목 보기 |
