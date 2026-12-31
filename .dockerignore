@@ -1,0 +1,5 @@
+*
+!nginx.conf
+!dist/
+**/.env*
+**/*.map
