@@ -17,6 +17,15 @@ export const TERMS = [
 export type TermKey = (typeof TERMS)[number]['key']
 export type Agreed = Partial<Record<TermKey, boolean>>
 
+// 게시가 확정된 버전의 전문만 추가한다. 버전이 다른 문서를 재사용하지 않는다.
+const published: ReadonlyMap<string, Partial<Record<TermKey, string>>> = new Map()
+export const termText = (version: string, term: (typeof TERMS)[number]) =>
+  published.get(version)?.[term.key] ?? `요약 · ${term.summary}`
+
+// backend#57 SignupTerms에서 허용하는 식별자만 그대로 사용한다.
+export const termsVersionOf = (value: unknown) =>
+  typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/.test(value) ? value : ''
+
 export const STYLES = [
   { value: '단타', note: '짧은 기간 보유' },
   { value: '스윙', note: '중간 기간 보유' },
@@ -27,15 +36,16 @@ export const INTERESTS = ['반도체', 'AI', '바이오', '이차전지', '자�
 
 export type SignupDraft = {
   step: 'terms' | 'profile'
+  termsVersion: string
   agreed: Agreed
   nickname: string
   style: string
   interests: string[]
 }
 
-export const EMPTY_DRAFT: SignupDraft = { step: 'terms', agreed: {}, nickname: '', style: '', interests: [] }
+export const EMPTY_DRAFT: SignupDraft = { step: 'terms', termsVersion: '', agreed: {}, nickname: '', style: '', interests: [] }
 
-export const hasRequired = (agreed: Agreed) => TERMS.every((term) => !term.required || agreed[term.key])
+export const hasRequired = (agreed: Agreed) => TERMS.every((term) => !term.required || agreed[term.key] === true)
 
 export const agreeAll = (value: boolean): Agreed => Object.fromEntries(TERMS.map((term) => [term.key, value]))
 
@@ -57,12 +67,20 @@ export function readDraft(saved: string | null): SignupDraft {
   }
 }
 
-// 백엔드가 받는 약관 판. 지금은 로컬 시험용 요약 약관이다(backend#26)
-const TERMS_VERSION = 'local-v1'
+export const TERMS_CHANGED = '약관이 변경됐어요. 새 버전을 확인하고 다시 동의해 주세요.'
+
+/** 같은 회원의 프로필만 유지하고, 버전을 알 수 없거나 바뀐 동의는 모두 버린다. */
+export function startSignup(saved: SignupDraft, version: string) {
+  const termsVersion = termsVersionOf(version)
+  if (termsVersion && saved.termsVersion === termsVersion) return { draft: saved, notice: '' }
+  const hadConsent = saved.termsVersion || Object.values(saved.agreed ?? {}).some(Boolean)
+  const draft: SignupDraft = { ...saved, termsVersion, step: 'terms', agreed: {} }
+  return { draft, notice: hadConsent && termsVersion ? TERMS_CHANGED : '' }
+}
 
 /** POST /api/auth/signup 본문. 동의는 true/false만 보내고, 고르지 않은 것은 false다 */
-export const signupBody = ({ agreed, nickname, style, interests }: SignupDraft) => ({
-  termsVersion: TERMS_VERSION,
+export const signupBody = ({ termsVersion, agreed, nickname, style, interests }: SignupDraft) => ({
+  termsVersion,
   agreed: Object.fromEntries(TERMS.map(({ key }) => [key, agreed[key] === true])),
   nickname: nickname.trim(),
   style,

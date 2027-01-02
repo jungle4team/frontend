@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import './auth.css'
-import { signUp } from './session'
+import { refreshSession, signUp } from './session'
 import {
   agreeAll,
   allState,
@@ -9,27 +9,33 @@ import {
   isProfileReady,
   loadDraft,
   saveDraft,
+  startSignup,
   STYLES,
   TERMS,
+  termText,
   type SignupDraft,
   type TermKey,
 } from './signup'
 
 type Props = {
   userId?: number
+  version: string
   /** 첫 단계의 이전. 나가지 못했으면 화면에 보일 말을 돌려준다 */
   onCancel: () => Promise<string | void>
 }
 
 /** 약관 → 프로필. 처음 로그인한 사람이 거치는 두 단계 */
-export function SignupFlow({ userId, onCancel }: Props) {
-  const [draft, setDraft] = useState(() => loadDraft(userId))
+export function SignupFlow({ userId, version, onCancel }: Props) {
+  const [initial] = useState(() => startSignup(loadDraft(userId), version))
+  const [draft, setDraft] = useState(initial.draft)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(initial.notice)
   const change = (next: Partial<SignupDraft>) => setDraft((current) => ({ ...current, ...next }))
   const terms = draft.step === 'terms'
 
-  useEffect(() => saveDraft(draft, userId), [draft, userId])
+  useEffect(() => {
+    if (version && userId !== undefined) saveDraft(draft, userId)
+  }, [draft, userId, version])
 
   // 서버의 답을 기다리는 동안 다시 누르지 못하게 한다. 저장이 되면 App이 이 화면을 치운다
   async function send(request: () => Promise<string | void>) {
@@ -41,11 +47,14 @@ export function SignupFlow({ userId, onCancel }: Props) {
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (busy) return
+    if (busy || !version) return
     if (terms) {
-      if (hasRequired(draft.agreed)) change({ step: 'profile' })
+      if (hasRequired(draft.agreed)) {
+        setError('')
+        change({ step: 'profile' })
+      }
     } else if (isProfileReady(draft)) {
-      void send(() => signUp(draft))
+      void send(() => signUp(draft, userId))
     }
   }
 
@@ -57,15 +66,30 @@ export function SignupFlow({ userId, onCancel }: Props) {
         </button>
         <span className="sub">가입 {terms ? 1 : 2} / 2</span>
       </div>
-      {terms ? <Terms draft={draft} change={change} /> : <Profile draft={draft} change={change} />}
+      {version ? (
+        terms ? <Terms draft={draft} change={change} /> : <Profile draft={draft} change={change} />
+      ) : (
+        <p role="alert">약관 버전을 확인할 수 없어요. 다시 불러와 주세요.</p>
+      )}
       {error && (
         <p className="auth-error" role="alert">
           {error}
         </p>
       )}
-      <button type="submit" className="signup-next" disabled={busy || (terms ? !hasRequired(draft.agreed) : !isProfileReady(draft))}>
-        {terms ? '다음' : '가입 완료'}
-      </button>
+      {version ? (
+        <button type="submit" className="signup-next" disabled={busy || (terms ? !hasRequired(draft.agreed) : !isProfileReady(draft))}>
+          {terms ? '다음' : '가입 완료'}
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="signup-next"
+          disabled={busy}
+          onClick={() => void send(async () => { await refreshSession() })}
+        >
+          다시 불러오기
+        </button>
+      )}
     </form>
   )
 }
@@ -85,6 +109,7 @@ function Terms({ draft, change }: StepProps) {
   return (
     <>
       <h1>약관에 동의해 주세요</h1>
+      <p className="sub">약관 버전 {draft.termsVersion}</p>
       <p className="sub">필수 항목에 모두 동의하면 다음으로 갈 수 있어요. 선택 항목은 동의하지 않아도 가입돼요.</p>
       <label className="signup-all">
         <input ref={all} type="checkbox" checked={state === 'all'} onChange={(e) => change({ agreed: agreeAll(e.target.checked) })} />
@@ -92,23 +117,23 @@ function Terms({ draft, change }: StepProps) {
         <small className="sub">선택 항목까지 한 번에</small>
       </label>
       <ul className="signup-terms">
-        {TERMS.map(({ key, required, name, summary }) => (
-          <li key={key}>
+        {TERMS.map((term) => (
+          <li key={term.key}>
             <label>
               <input
                 type="checkbox"
-                required={required}
-                checked={draft.agreed[key] ?? false}
-                onChange={(e) => change({ agreed: { ...draft.agreed, [key]: e.target.checked } })}
+                required={term.required}
+                checked={draft.agreed[term.key] === true}
+                onChange={(e) => change({ agreed: { ...draft.agreed, [term.key]: e.target.checked } })}
               />
-              <em>{required ? '필수' : '선택'}</em>
-              {name}
+              <em>{term.required ? '필수' : '선택'}</em>
+              {term.name}
             </label>
-            <button type="button" className="sub" aria-expanded={open === key} aria-controls={`term-${key}`} onClick={() => setOpen(open === key ? null : key)}>
-              {open === key ? '접기' : '보기'}
+            <button type="button" className="sub" aria-expanded={open === term.key} aria-controls={`term-${term.key}`} onClick={() => setOpen(open === term.key ? null : term.key)}>
+              {open === term.key ? '접기' : '보기'}
             </button>
-            <p id={`term-${key}`} className="sub" hidden={open !== key}>
-              {summary} 약관 전문은 정해지면 넣어요.
+            <p id={`term-${term.key}`} className="sub" hidden={open !== term.key}>
+              {termText(draft.termsVersion, term)}
             </p>
           </li>
         ))}
