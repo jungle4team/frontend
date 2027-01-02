@@ -14,13 +14,15 @@
 .jay-documents h2 { font-size: 1.16rem; font-weight: 720; margin: 0 }
 .jay-documents small { color: var(--sub); font-size: .8rem; font-weight: 450 }
 .jay-documents header small { margin-right: auto }
-.jay-documents :is(input,button,a) { font: inherit; color: inherit; border-radius: .45rem; background: var(--well); border: 0; padding: .46rem .7rem }
-.jay-documents :is(button,a) { cursor: pointer }
-.jay-documents :is(button,a):hover { background: var(--hover) }
+.jay-documents :is(input,select,button,a) { font: inherit; color: inherit; border-radius: .45rem; background: var(--well); border: 0; padding: .46rem .7rem }
+.jay-documents :is(button,select,a) { cursor: pointer }
+.jay-documents :is(button,select,a):hover { background: var(--hover) }
 .jay-documents :focus-visible { outline: 2px solid var(--ai); outline-offset: 1px }
 .jay-documents [aria-pressed=true] { color: var(--panel); background: var(--ink) }
 .jay-documents [aria-pressed=true]:hover { background: var(--ink) }
 .doc-filter, .jay-documents header button { font-size: .84rem }
+.doc-filter select { min-width: 0; max-width: 100%; text-overflow: ellipsis }
+.doc-filter select[hidden] { display: none }
 .doc-filter input:first-of-type { margin-left: auto }
 .jay-documents h3 { font: inherit; font-size: .84rem; font-weight: 650; color: var(--sub); margin: 1.2rem 0 .45rem }
 .jay-documents .doc-row {
@@ -43,6 +45,7 @@
 @container (max-width: 42rem) {
   .jay-documents .doc-row { grid-template-columns: auto auto 1fr; padding: .65rem 0 }
   .doc-row strong { grid-column: 1 / -1; grid-row: 2 }
+  .doc-filter select { flex: 1 1 40% }
   .doc-filter input:first-of-type { margin-left: 0 }
   .doc-filter input { max-width: 44%; min-width: 0; padding: .4rem .25rem }
 }

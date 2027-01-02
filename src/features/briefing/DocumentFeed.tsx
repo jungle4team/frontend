@@ -12,7 +12,7 @@ async function read(path: string, signal: AbortSignal) {
     credentials: 'same-origin', signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
   }).catch(() => { throw Error(message(0)) })
   const result = await readApiResponse<unknown>(response).catch(() => { throw Error(message(0)) })
-  if (!result.ok) throw Error(message(result.error.status))
+  if (!result.ok) throw Error(message(result.error.status, path))
   return result.data
 }
 

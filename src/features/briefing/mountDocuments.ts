@@ -1,4 +1,7 @@
-import { detailPath, feedOf, itemOf, listPath, originalLink, type Article, type Filters, type Feed } from './documents.js'
+import {
+  accountsPath, connectedAccounts, detailPath, emptyMessage, feedOf, itemOf, listPath, originalLink,
+  type Article, type Filters, type Feed, type Scope,
+} from './documents.js'
 
 type Options = {
   read: (path: string, signal: AbortSignal) => Promise<unknown>
@@ -20,12 +23,23 @@ function button(text: string, click: (e: MouseEvent) => void) {
 }
 const errorText = (error: unknown) => error instanceof Error ? error.message : '다시 시도해 주세요.'
 
+function select(label: string) {
+  const field = node('select')
+  field.setAttribute('aria-label', label)
+  return field
+}
+function option(value: string, label = value) {
+  const item = node('option', label)
+  item.value = value
+  return item
+}
+
 // 브리핑, 홈, 내 탭이 인스턴스별로 조회 조건과 취소 신호를 소유한다.
 export function mountDocuments(root: HTMLElement, { read, openStock, canOpen, onRead, onAll }: Options) {
-  const filters: Filters = { kind: '전체', from: '', to: '', sort: 'desc' }
+  const filters: Filters = { kind: '전체', from: '', to: '', sort: 'desc', scope: '전체', sector: '' }
   const head = node('header'), total = node('small'), bar = node('div'), rows = node('div')
   const status = node('p'), more = button('더 보기', () => void load(true))
-  const refresh = button('새로고침', () => void load(false))
+  const refresh = button('새로고침', () => void load(false, true))
   status.setAttribute('role', 'status')
   bar.className = 'doc-filter'
   more.className = 'doc-more'
@@ -42,6 +56,25 @@ export function mountDocuments(root: HTMLElement, { read, openStock, canOpen, on
     return b
   })
   bar.append(...kinds)
+  const scope = select('종목 범위'), sector = select('업종'), account = select('보유 종목 조회 계좌')
+  scope.append(option('전체', '전체 종목'), option('보유', '보유 종목'), option('관심', '관심 종목'))
+  sector.append(option('', '전체 업종'))
+  account.hidden = true
+  let accounts: number[] = []
+  scope.onchange = () => {
+    filters.scope = scope.value as Scope
+    filters.accountId = undefined
+    accounts = []
+    account.hidden = true
+    account.replaceChildren()
+    void load(false)
+  }
+  sector.onchange = () => { filters.sector = sector.value; void load(false) }
+  account.onchange = () => {
+    filters.accountId = account.value ? accounts[Number(account.value)] : undefined
+    void load(false)
+  }
+  bar.append(scope, sector, account)
   for (const name of ['from', 'to'] as const) {
     const input = node('input')
     input.type = 'date'
@@ -123,31 +156,62 @@ export function mountDocuments(root: HTMLElement, { read, openStock, canOpen, on
     row.append(node('time', item.time || '—'), label, node('strong', item.title), node('small', item.source))
     rows.append(row)
   }
-  async function load(next: boolean) {
+  async function loadAccounts(signal: AbortSignal) {
+    const previous = filters.accountId
+    filters.accountId = undefined
+    accounts = []
+    account.hidden = true
+    const result = await read(accountsPath, signal)
+    if (signal.aborted) return
+    accounts = connectedAccounts(result)
+    if (!accounts.length) throw Error('연결된 실전 계좌가 없어요. 마이페이지에서 계좌를 연결해 주세요.')
+    if (accounts.length === 1) {
+      filters.accountId = accounts[0]
+      return
+    }
+    account.hidden = false
+    account.replaceChildren(option('', '계좌 선택'), ...accounts.map((_, i) => option(String(i), '실전 계좌 ' + (i + 1))))
+    if (previous && accounts.includes(previous)) {
+      filters.accountId = previous
+      account.value = String(accounts.indexOf(previous))
+    }
+  }
+  function clearList() {
+    close()
+    cursor = undefined
+    lastDay = ''
+    rows.replaceChildren()
+    stocks.clear()
+    seen.clear()
+    total.textContent = ''
+  }
+  async function load(next: boolean, refreshAccounts = false) {
     if (next && !cursor) return
     listing?.abort()
     listing = new AbortController()
     const { signal } = listing
-    if (!next) {
-      close()
-      cursor = undefined
-      lastDay = ''
-      rows.replaceChildren()
-      stocks.clear()
-      seen.clear()
-      total.textContent = ''
-    }
+    if (!next) clearList()
     more.hidden = true
     status.textContent = '불러오는 중이에요.'
     try {
+      if (filters.scope === '보유' && (!accounts.length || refreshAccounts)) {
+        await loadAccounts(signal)
+        if (signal.aborted) return
+      }
       const data = await read(listPath(filters, cursor, !!onAll), signal)
       if (signal.aborted) return
-      const page = feedOf(data)
+      const page = feedOf(data, filters)
+      // 다음 페이지를 읽는 사이 보유·관심 종목이 모두 사라질 수 있다.
+      if (next && !page.total) clearList()
+      const sectors = new Set(page.sectors)
+      if (filters.sector) sectors.add(filters.sector)
+      sector.replaceChildren(option('', '전체 업종'), ...Array.from(sectors, name => option(name)))
+      sector.value = filters.sector
       for (const stock of page.stocks) stocks.set(stock.symbol, stock)
       total.textContent = page.total.toLocaleString('ko-KR') + '건'
       page.items.forEach(append)
       cursor = page.nextCursor && page.nextCursor !== cursor ? page.nextCursor : undefined
-      status.textContent = seen.size ? '' : '조회한 기간에 발표된 자료가 없어요.'
+      status.textContent = seen.size ? '' : emptyMessage(page.warnings)
     } catch (error) {
       if (!signal.aborted) status.textContent = errorText(error)
     } finally {
