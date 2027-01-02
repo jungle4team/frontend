@@ -35,11 +35,22 @@ Node.js 22.12 이상과 마이크가 있는 Chrome 또는 Edge를 권장합니�
 
 ### 동작 방식
 
-브라우저는 같은 출처의 Spring을 통해 음성 세션을 준비하고 GPT-Live와 WebRTC로 직접 음성을 주고받습니다. [ai#19](https://github.com/jungle4team/ai/pull/19)의 이벤트와 [ai#60](https://github.com/jungle4team/ai/pull/60)의 서버 간 인증을 함께 사용합니다.
+브라우저는 같은 출처의 Spring을 통해 세션을 준비하고 GPT-Live와 WebRTC로 음성을 주고받습니다. 현재 운영 연동 기준은 [ai#60](https://github.com/jungle4team/ai/pull/60)입니다. Spring이 로그인 세션을 확인하고 서버 간 인증을 처리합니다. 프론트에는 Bearer 토큰이나 OpenAI 키를 설정하지 않습니다.
 
 - `GET /__jay/voice`로 제한 시간(`limit`)을 확인합니다. GET과 POST 모두 `X-Jay-Voice: 1`을 보냅니다.
-- `WebSocket /__jay/voice/events`에서 받은 연결 ID를 `POST /__jay/voice`의 `X-Jay-Voice-Connection-Id`로 전달합니다. POST에만 현재 회원의 `X-CSRF-TOKEN`을 추가합니다. 본문은 `application/sdp` 원문이며 응답의 `sdp`, `limit`, `error`는 최상위 필드입니다.
-- `CSRF_INVALID`가 오면 로그인 상태를 갱신합니다. 일회용 연결 ID로 재전송하지 않으므로 마이크를 다시 켜 주세요.
+- `WebSocket /__jay/voice/events`가 열리고 1초 안에 `connection_ready`가 오지 않으면 AI #60 방식으로 연결합니다. 이때 연결 ID는 보내지 않고 브라우저가 전사와 위임을 중계합니다.
+- `POST /__jay/voice`에만 현재 회원의 `X-CSRF-TOKEN`과 `application/sdp` 원문을 보냅니다. 성공 응답은 최상위 `sdp`와 `limit`, 오류 응답은 `error`를 사용합니다. 서버가 연결 ID를 보낸 경우에만 `X-Jay-Voice-Connection-Id`에 그대로 담습니다.
+- `CSRF_INVALID`가 오면 회원 정보를 갱신하고 자동 재전송하지 않습니다. 다시 시작하면 새 세션을 사용합니다. 404가 오면 Spring 중계 및 운영 라우팅을 확인하세요.
+
+### 프론트 반영 순서
+
+1. 기존 PR의 기준 브랜치를 따라 #49 → #54 → #55 → #56 → #58 → #59 → #63 → #65 → #67 → #78 순으로 변경이 `develop`에 포함되는지 확인합니다. #78의 기준은 #67입니다.
+2. `develop`의 CI와 ECR 이미지 발행을 확인합니다. Spring의 HTTP·WebSocket 중계와 운영 라우팅이 준비되면 로그인한 브라우저에서 설정 조회, 이벤트 연결, SDP 응답을 확인합니다.
+3. 운영 반영 시에만 `develop` → `main` 릴리스 PR을 열고 CI 통과 후 **Create a merge commit**으로 머지합니다. 이미지 동기화와 Flux 배포가 끝나면 운영에서 다시 확인합니다.
+
+### 추후 [ai#19](https://github.com/jungle4team/ai/pull/19) Sideband 연동
+
+아래 동작은 서버가 `connection_ready`를 보내는 경우에만 적용합니다. 한 세션에서 두 방식이 함께 명령을 처리하지 않습니다.
 
 | 하는 곳 | 하는 일 |
 | --- | --- |
@@ -52,8 +63,6 @@ Node.js 22.12 이상과 마이크가 있는 Chrome 또는 Edge를 권장합니�
 - **결과**: 화면에 그린 뒤에 `applied`, 못 했으면 `failed`와 까닭, 건너뛰었으면 `skipped`를 보냅니다. 까닭에 숫자가 있으면(팔 수 있는 수량 등) 화면에만 적고 보내지 않습니다.
 - **취소**: 화면에서 처리하는 동안에도 `request_cancelled`를 받으면 만들던 초안을 버립니다. 이미 열린 확인 창은 사람이 닫습니다.
 - **종료**: 마이크를 바로 끄고 `session_stop`을 보냅니다. 서버의 `session_closed`를 최대 3초 기다렸다가 연결을 정리합니다.
-
-`connection_ready`를 보내지 않는 예전 AI 서버(ai#14)면 1초 뒤 전사와 위임을 중계하던 방식으로 붙습니다. 연결할 때 한 번만 정하므로 두 방식이 같은 명령을 함께 처리하지 않습니다. ai#19가 합쳐지면 이 부분을 지웁니다.
 
 GPT-Live와 별도로 AI 서버의 `OPENAI_MODEL` 호출에도 비용이 발생할 수 있습니다.
 
