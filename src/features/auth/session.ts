@@ -21,6 +21,7 @@ const subscribe = (listener: () => void) => {
 }
 
 export const useSession = () => useSyncExternalStore(subscribe, () => current)
+export const isCurrentMember = (id: number) => current.status === 'member' && current.me.userId === id
 
 /** 서버에 다시 묻는다. 한번 알게 된 상태는 서버가 답하지 못해도 그대로 둔다 */
 export async function refreshSession(): Promise<Session> {

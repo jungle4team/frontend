@@ -5,7 +5,8 @@ import { HoldingsTable } from '../features/account/HoldingsTable'
 import { reloadAccount, useAccount } from '../features/account/live'
 import { balance, todayOrders } from '../features/account/mock'
 import { TodayOrders } from '../features/account/TodayOrders'
-import { ActionLog } from '../features/analysis/ActionLog'
+import { ActivityPanel } from '../features/activity/ActivityPanel'
+import { activity } from '../features/activity/collector'
 import { PlanList } from '../features/analysis/PlanList'
 import type { Plan } from '../features/analysis/plans'
 import { Portfolio } from '../features/analysis/Portfolio'
@@ -71,7 +72,10 @@ function Balance() {
     <>
       <AccountSummary balance={shown.balance} onRefresh={account.kind === 'live' ? reloadAccount : undefined} />
       <PlanList onUse={fillFromPlan} />
-      <HoldingsTable holdings={shown.balance.holdings} canOpen={canShowStock} onOpen={openStock} />
+      <HoldingsTable holdings={shown.balance.holdings} canOpen={canShowStock} onOpen={symbol => {
+        openStock(symbol)
+        if (account.kind === 'live') activity.view({ type: 'stock_view', symbol })
+      }} />
       {shown.orders ? (
         <TodayOrders orders={shown.orders} />
       ) : (
@@ -88,6 +92,7 @@ const toTop = (inside: Element | null) => {
 }
 
 export function AccountPage() {
+  const account = useAccount()
   const root = useRef<HTMLDivElement>(null)
   const tab = useSyncExternalStore(subscribeAccountTab, accountTab)
   const hint = ACCOUNT_TABS.find((item) => item.value === tab)?.hint
@@ -100,20 +105,19 @@ export function AccountPage() {
   }
 
   return (
-    <div ref={root} className="account-page">
+    <div ref={root} className="account-page" data-example={account.kind === 'sample' ? true : undefined}>
       <h1 className="sr-only">내 계좌</h1>
       <div className="account-tabs">
         <Segmented label="내 계좌 세부 메뉴" options={ACCOUNT_TABS} value={tab} onChange={choose} />
         {hint && <span className="sub">{hint}</span>}
-        {/* 점검과 로그는 아직 실제 계좌와 이어지지 않았다 */}
-        {(tab === 'portfolio' || tab === 'log') && <span className="mock-tag">예시 데이터</span>}
+        {tab === 'portfolio' && <span className="mock-tag">예시 데이터</span>}
       </div>
       {tab === 'report' ? (
         <Report />
       ) : tab === 'portfolio' ? (
         <Portfolio onOpenStock={openStock} />
       ) : tab === 'log' ? (
-        <ActionLog onOpenStock={openStock} />
+        <ActivityPanel />
       ) : (
         <Balance />
       )}
