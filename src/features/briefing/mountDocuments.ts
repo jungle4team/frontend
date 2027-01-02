@@ -2,7 +2,7 @@ import { detailPath, feedOf, itemOf, listPath, originalLink, type Article, type 
 
 type Options = {
   read: (path: string, signal: AbortSignal) => Promise<unknown>
-  openStock: (symbol: string) => void
+  openStock: (symbol: string, direct: boolean) => void
   canOpen: (symbol: string) => boolean
   onRead?: (article: Article) => void
   onAll?: () => void
@@ -101,7 +101,7 @@ export function mountDocuments(root: HTMLElement, { read, openStock, canOpen, on
       for (const code of new Set(item.symbols)) {
         const stock = stocks.get(code)
         const title = stock ? [stock.name, stock.sector].filter(Boolean).join(' · ') : code
-        panel.append(stock && canOpen(code) ? button(title, () => openStock(code)) : node('span', title))
+        panel.append(stock && canOpen(code) ? button(title, event => openStock(code, event.isTrusted)) : node('span', title))
       }
       if (direct && !document.hidden && root.getClientRects().length) onRead?.(item)
     } catch (error) {

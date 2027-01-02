@@ -26,6 +26,14 @@ export function Documents({ openStock, compact = false }: { openStock: (symbol: 
     if (owner === undefined) return
     return mountDocuments(root.current!, {
       read, canOpen: canShowStock, openStock: code => open.current(code),
+      onRead: item => {
+        const symbols = [...new Set(item.symbols)]
+        if (symbols.length !== 1) return
+        root.current?.dispatchEvent(new CustomEvent('jay:document-read', {
+          bubbles: true,
+          detail: { symbol: symbols[0], screen: item.kind === '공시' ? 'file' : 'news', contentId: item.id },
+        }))
+      },
       onAll: compact ? () => goPage('briefing') : undefined,
     })
   }, [owner, compact])

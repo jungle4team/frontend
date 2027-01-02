@@ -332,8 +332,8 @@ export function WorkspacePage() {
     onOpenStock: openStock,
   }
   const usesMarket = tab.items.some((item) => item.type === 'watch' || follows(item))
-  // 증시 소식은 아직 예시고, 계좌는 연결하기 전에 예시다. 차트의 예시 값은 차트가 직접 적는다
-  const sample = tab.items.some((item) => item.type.startsWith('br') || (item.type.startsWith('ac') && account.kind === 'sample'))
+  const sample = tab.items.some((item) => (item.type.startsWith('br') && item.type !== 'brNews') ||
+    (item.type.startsWith('ac') && account.kind === 'sample'))
 
   return (
     <div className="my-page" data-editing={editing || undefined}>
