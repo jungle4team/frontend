@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cancelRequests, handleResponse, trackRequest } from '../features/agent/actions'
 import type { AgentResponse } from '../features/agent/api'
 import { forgetCapacity } from '../features/order/live'
+import { setOrderQuote } from '../features/order/quote'
 import { cancelReview, resetReview, reviewState, startOrderReview, type ReviewParams } from '../features/order/review'
 import './agentActions'
 import { orderFill, rememberStockView, setOrderFill, stockView } from './stockView'
@@ -25,7 +26,7 @@ function fakeServer() {
     vi.fn(async (url: string, init?: RequestInit) => {
       const data = (value: unknown) => new Response(JSON.stringify({ data: value }))
       // 상태와 가능 금액은 바로 답하고 세지 않는다. 붙잡고 세는 것은 초안이다
-      if (url === '/api/trading/status') return data({ mode: 'LIVE', accountId: 7, accountConnected: true, orderEnabled: true, orderLocked: false, executionFeedConnected: true, reason: 'READY' })
+      if (url.startsWith('/api/trading/status')) return data({ mode: 'LIVE', accountId: 7, accountConnected: true, orderEnabled: true, orderLocked: false, executionFeedConnected: true, reason: 'READY' })
       if (url.includes('/order-capacity')) return data({ buyableAmountKrw: 10_000_000, sellableQuantity: 0 })
       calls.push(url)
       const terms = JSON.parse(String(init?.body))
@@ -40,6 +41,7 @@ function fakeServer() {
 beforeEach(() => {
   vi.stubGlobal('location', { hash: '' })
   rememberStockView({ symbol: '000660' })
+  setOrderQuote({ symbol: '000660', venue: 'KRX', block: '' })
 })
 
 afterEach(() => {
@@ -78,6 +80,7 @@ describe('직접 시작한 주문과 AI 주문', () => {
 
   it('AI가 만들던 초안은 새 말이 오면 버린다', async () => {
     const server = fakeServer()
+    setOrderQuote({ symbol: '005930', venue: 'KRX', block: '' })
     trackRequest('old')
     const running = handleResponse(answer('old'), '삼전 10주 사줘')
     cancelRequests()
@@ -88,6 +91,7 @@ describe('직접 시작한 주문과 AI 주문', () => {
 
   it('새 요청이 되묻기로 끝나도, 앞 요청이 만들던 초안은 뒤늦게 뜨지 않는다', async () => {
     const server = fakeServer()
+    setOrderQuote({ symbol: '005930', venue: 'KRX', block: '' })
     trackRequest('first')
     const running = handleResponse(answer('first'), '삼전 10주 사줘')
     // 음성 순서: 취소를 따로 부르지 않고 다음 요청을 적는다
@@ -123,6 +127,7 @@ describe('직접 시작한 주문과 AI 주문', () => {
 
     // 확인 창을 닫고 새로 부탁하면 연다
     cancelReview()
+    setOrderQuote({ symbol: '005930', venue: 'KRX', block: '' })
     trackRequest('after')
     expect(await handleResponse(answer('after'), '삼전 10주 사줘')).toEqual({ kind: 'done' })
     expect(reviewState().review?.draft.terms.symbol).toBe('005930')
@@ -133,6 +138,7 @@ describe('직접 시작한 주문과 AI 주문', () => {
     server.release()
     await startOrderReview(hynix, 'SK하이닉스')
     cancelReview()
+    setOrderQuote({ symbol: '005930', venue: 'KRX', block: '' })
     trackRequest('next-again')
     expect(await handleResponse(answer('next-again'), '삼전 10주 사줘')).toEqual({ kind: 'done' })
     expect(reviewState().review?.draft.terms).toMatchObject({ symbol: '005930', quantity: 2 })

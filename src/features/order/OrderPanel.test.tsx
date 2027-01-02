@@ -7,11 +7,11 @@ import type { OrderTarget } from './target'
 import type { OrderView } from './types'
 
 const shown = vi.hoisted(() => ({ target: null as object | null }))
-vi.mock('./target', () => ({ useOrderTarget: () => shown.target, orderTarget: vi.fn(), blockedText: (reason: string) => `막힘:${reason}` }))
-const held = vi.hoisted(() => ({ at: 70_100, refused: null as { symbol: string; message: string } | null }))
-vi.mock('./live', () => ({ useLiveCapacity: (accountId?: number) => (accountId ? { cash: 1_234_567, sellableQuantity: 3, at: held.at } : undefined) }))
-vi.mock('./review', () => ({ useReview: () => ({ review: null, busy: null, refused: held.refused }), startOrderReview: vi.fn(), clearRefused: vi.fn(), setOrderWriting: vi.fn() }))
-vi.mock('./tracked', () => ({ useOrders: () => [], isBlocking: () => false }))
+vi.mock('./target', async (actual) => ({ ...(await actual<typeof import('./target')>()), useOrderTarget: () => shown.target, usePermit: () => held.permit, orderTarget: vi.fn(), blockedText: (reason: string) => `막힘:${reason}` }))
+const held = vi.hoisted(() => ({ at: 70_100, sellable: 3, cash: 1_234_567, permit: undefined as { permitted: boolean; maxQuantity: number } | undefined, refused: null as { symbol: string; message: string } | null }))
+vi.mock('./live', () => ({ useLiveCapacity: (accountId?: number) => (accountId ? { cash: held.cash, sellableQuantity: held.sellable, at: held.at } : undefined) }))
+vi.mock('./review', () => ({ useReview: () => ({ review: null, busy: null, refused: held.refused }), startOrderReview: vi.fn(), clearRefused: vi.fn(), dropOtherDraft: vi.fn(), setOrderWriting: vi.fn() }))
+vi.mock('./tracked', () => ({ useOrders: () => [], isBlocking: () => false, setOrderAccount: vi.fn() }))
 vi.mock('./TrackedOrders', () => ({ TrackedOrders: () => null }))
 
 const panel = (target: OrderTarget | null, sample = false) => {
@@ -67,6 +67,29 @@ describe('주문 칸의 주문 상태', () => {
     const html = panel(READY)
     held.at = 70_100
     expect(html).not.toContain('1,234,567원')
+  })
+
+  it('계산한 수량이 0주인 비율 단추는 막는다', () => {
+    const off = (html: string) => [...html.matchAll(/<button type="button"( disabled="")?>(10%|25%|50%|최대)</g)].map(([, disabled, label]) => label + (disabled ? ' 막힘' : ''))
+    // 70,100원에 1,234,567원이면 17주라 10%도 1주다
+    expect(off(panel(READY))).toEqual(['10%', '25%', '50%', '최대'])
+    held.cash = 210_300
+    expect(off(panel(READY))).toEqual(['10% 막힘', '25% 막힘', '50%', '최대'])
+    held.cash = 70_000
+    expect(off(panel(READY))).toEqual(['10% 막힘', '25% 막힘', '50% 막힘', '최대 막힘'])
+    held.cash = 1_234_567
+  })
+
+  it('종목·거래소 권한이 없으면 막고, 한 번에 낼 수 있는 수량까지만 채운다', () => {
+    held.permit = { permitted: false, maxQuantity: 0 }
+    expect(panel(READY)).toMatch(DISABLED_BUY)
+    expect(panel(READY)).toContain('KRX에 주문할 수 없어요')
+    held.permit = { permitted: true, maxQuantity: 1 }
+    const html = panel(READY)
+    held.permit = undefined
+    expect(html).not.toMatch(DISABLED_BUY)
+    expect(html).toMatch(/disabled="">50%/)
+    expect(html).toContain('<button type="button">최대')
   })
 
   it('시세가 끊겼거나 시장이 맞지 않으면 단추를 막고, 호가가 늦은 것은 알리기만 한다', () => {

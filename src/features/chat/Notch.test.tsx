@@ -8,7 +8,8 @@ import { viewControls } from '../../pages/viewControls'
 import { dropRequest } from '../agent/actions'
 import type { AgentResponse } from '../agent/api'
 import { forgetCapacity } from '../order/live'
-import { confirmReview, resetReview, reviewState, setOrderWriting, startOrderReview } from '../order/review'
+import { setOrderQuote } from '../order/quote'
+import { confirmReview, dropOtherDraft, resetReview, reviewState, setOrderWriting, startOrderReview } from '../order/review'
 import { currentOrders, removeOrder } from '../order/tracked'
 import { startLive, type ScreenResult } from '../voice/live'
 import { usedToday } from './history'
@@ -84,10 +85,16 @@ it('음성 막대에서 종목 변경을 되돌려도 마이크 세션이 유지
 })
 
 /** 실전 주문 서버 흉내. 어떤 요청도 밖으로 나가지 않는다 */
-function fakeServer() {
+function fakeServer(permitted = true) {
+  setOrderQuote({ symbol: '005930', venue: 'KRX', block: '' })
   const posts: string[] = []
   const data = (value: unknown) => new Response(JSON.stringify({ data: value }))
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.startsWith('/api/trading/status?')) {
+      const query = new URLSearchParams(url.split('?')[1])
+      return data({ mode: 'LIVE', accountId: 7, accountConnected: true, orderEnabled: true, orderLocked: false, reason: 'READY',
+        instrument: { symbol: query.get('symbol'), venue: query.get('venue'), permitted, maxQuantity: permitted ? 10 : 0 } })
+    }
     if (url === '/api/trading/status') return data({ mode: 'LIVE', accountId: 7, accountConnected: true, orderEnabled: true, orderLocked: false, executionFeedConnected: true, reason: 'READY' })
     if (url.includes('/order-capacity')) return data({ buyableAmountKrw: 1_000_000, sellableQuantity: 3 })
     if (!init?.body) throw new Error('부르면 안 되는 주소: ' + url)
@@ -141,6 +148,25 @@ describe('음성 주문', () => {
     expect(stop).not.toHaveBeenCalled()
     await Promise.all([confirmReview(), confirmReview()])
     expect(posts).toEqual([DRAFTS, '/api/accounts/7/live-orders/o1/submit'])
+  })
+
+  it('같은 종목에서 거래소를 바꾸면 음성으로 채운 값과 확인 창을 함께 닫는다', async () => {
+    const posts = fakeServer()
+    await speak('voice-venue')
+    expect(reviewState().review?.said).toBe(said)
+    expect(orderFill()).toMatchObject({ venue: 'KRX', limitPrice: 150_000, quantity: 1 })
+    rememberStockView({ venue: 'NXT' })
+    dropOtherDraft('005930', 'NXT')
+    expect(reviewState().review).toBeNull()
+    expect(orderFill()).toBeUndefined()
+    expect(posts).toEqual([DRAFTS])
+  })
+
+  it.each([[true, 1], [false, 150_000]] as const)('종목 권한 %s, 가격 %s이면 초안 요청을 하지 않는다', async (permitted, price) => {
+    const posts = fakeServer(permitted)
+    await speak('denied-' + price, { limit_price: price })
+    expect(reviewState().review).toBeNull()
+    expect(posts).toEqual([])
   })
 
   it('매도도 말한 방향 그대로 연다', async () => {
@@ -212,6 +238,7 @@ describe('음성 주문', () => {
     expect(orderFill()).toBeUndefined()
     setOrderWriting(false)
 
+    setOrderQuote({ symbol: '000660', venue: 'KRX', block: '' })
     await startOrderReview({ symbol: '000660', venue: 'KRX', side: 'BUY', quantity: 2, orderType: 'LIMIT', limitPrice: 180_000 }, 'SK하이닉스')
     expect(await speak('v6')).toContain('직접 주문을 확인하는 중')
     expect(reviewState().review).toMatchObject({ said: undefined, draft: { terms: { symbol: '000660', quantity: 2 } } })
@@ -221,10 +248,12 @@ describe('음성 주문', () => {
   it('보던 시장이 NXT면 NXT로, 통합 시세면 KRX로 연다', async () => {
     fakeServer()
     rememberStockView({ venue: 'NXT' })
+    setOrderQuote({ symbol: '005930', venue: 'NXT', block: '' })
     await speak('v7')
     expect(reviewState().review?.draft.live.terms.venue).toBe('NXT')
     resetReview()
     rememberStockView({ venue: 'INTEGRATED' })
+    setOrderQuote({ symbol: '005930', venue: 'KRX', block: '' })
     await speak('v8')
     expect(reviewState().review?.draft.live.terms.venue).toBe('KRX')
     expect(stockView().venue).toBe('KRX')

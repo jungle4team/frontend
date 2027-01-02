@@ -8,14 +8,19 @@ import { venueOf, type OrderView } from './types'
 export type OrderQuote = { symbol: string; venue: Venue; block: string }
 
 const store = createStore<OrderQuote | null>(() => null)
+export const currentQuote = store.get
 export const setOrderQuote = store.set
+
+export function draftBlock(symbol: string, venue: Venue, quote = currentQuote()) {
+  if (!quote || quote.symbol !== symbol || quote.venue !== venue) return '이 종목과 거래소의 시세를 보고 있을 때만 보낼 수 있어요.'
+  return quote.block
+}
 
 /** 확인 창의 주문을 지금 보낼 수 없는 까닭. 서버도 본인이 보는 종목·거래소의 시세만 받는다 */
 export function sendBlock(draft: OrderView, quote: OrderQuote | null): string {
   // 취소는 이 기준을 쓰지 않고 서버가 가린다
   if (draft.live.terms.kind === 'CANCEL') return ''
-  if (!quote || quote.symbol !== draft.terms.symbol || quote.venue !== venueOf(draft.live)) return '이 종목과 거래소의 시세를 보고 있을 때만 보낼 수 있어요.'
-  return quote.block
+  return draftBlock(draft.terms.symbol, venueOf(draft.live), quote)
 }
 
 export const useSendBlock = (draft: OrderView | undefined) => {
