@@ -1,6 +1,7 @@
 // 내 탭 목록. 서버에 저장하게 되기 전까지는 브라우저에 둔다
 import { useSyncExternalStore } from 'react'
 import { createStore } from '../../shared/store'
+import { memberStore } from './memberStorage'
 import { STOCKS } from '../stock/mock'
 import { isDeco, readDeco } from './deco'
 import { canGoInside, follows, GX, isBlockType, newPanes, PANE_COLORS, PANE_MAX, PANE_NAME, type Item, type Panes } from './layout'
@@ -112,26 +113,15 @@ export const changeTab = (tabs: Tabs, id: number, change: Partial<Omit<Tab, 'id'
   list: tabs.list.map((tab) => (tab.id === id ? { ...tab, ...change } : tab)),
 })
 
-const saved = () => {
-  try {
-    return localStorage.getItem(KEY)
-  } catch {
-    return null
-  }
-}
-
-const store = createStore<Tabs>(() => parseTabs(saved()))
+const store = memberStore(KEY, parseTabs, () => {
+  history.clear()
+  clearPicked()
+  askNewTab(false)
+})
 
 export const getTabs = store.get
 
-export function setTabs(next: Tabs) {
-  store.set(next)
-  try {
-    localStorage.setItem(KEY, JSON.stringify(next))
-  } catch {
-    // 저장을 못 해도 이번 화면에서는 그대로 쓴다
-  }
-}
+export const setTabs = store.set
 
 /** 이름 바꾸기. 비우면 그대로 두고, 다른 탭과 같으면 번호를 붙인다 */
 export function renameTab(tabs: Tabs, id: number, name: string): Tabs {

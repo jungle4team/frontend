@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useAccount } from './features/account/live'
 import { LoginScreen } from './features/auth/LoginScreen'
-import { logOut, refreshSession, useSession } from './features/auth/session'
+import { logOut, onMemberChange, refreshSession, useSession } from './features/auth/session'
+import { changeWorkspaceOwner } from './features/workspace/memberStorage'
 import { SignupScreen } from './features/auth/SignupScreen'
 import { Notch } from './features/chat/Notch'
 import { TabStrip } from './features/workspace/TabStrip'
@@ -43,7 +44,9 @@ export default function App() {
 
   // 새로 열 때마다 서버에 로그인 상태를 묻는다
   useEffect(() => {
+    const unsubscribe = onMemberChange(changeWorkspaceOwner)
     void refreshSession()
+    return unsubscribe
   }, [])
   useEffect(() => {
     if (gate && session.status === 'member') location.replace('#home')
@@ -80,7 +83,7 @@ export default function App() {
   }
 
   return (
-    <div className="app">
+    <div className="app" key={owner ?? 'guest'}>
       <TopBar
         left={
           !underTab ? (
