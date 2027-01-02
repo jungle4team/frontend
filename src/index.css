@@ -55,6 +55,45 @@ body {
   transition: background-color var(--swap);
 }
 
+/* 스크롤 막대: 길과 화살표 없이 둥근 손잡이만. 손잡이에 올리면 굵고 진해진다. 어두운 판에서는 --sb로 색을 바꾼다 */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: var(--sb, var(--sel)) padding-box;
+}
+
+::-webkit-scrollbar-thumb:vertical {
+  min-height: 2.5rem;
+}
+
+::-webkit-scrollbar-thumb:horizontal {
+  min-width: 2.5rem;
+}
+
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+  border-width: 2px;
+  background-color: var(--sub);
+}
+
+/* 위 모양을 못 쓰는 브라우저(파이어폭스). 크롬에서는 아래 두 줄이 있으면 위 모양이 무시돼서 따로 둔다 */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--sb, var(--sel)) transparent;
+  }
+}
+
 button,
 input,
 select,
@@ -232,6 +271,7 @@ details[open] > .pop-menu {
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
+    scrollbar-color: var(--sel) transparent;
     border: 1px solid var(--line);
     border-radius: 0.7rem;
     background: var(--float);
