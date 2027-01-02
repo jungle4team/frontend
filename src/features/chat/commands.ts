@@ -1,5 +1,5 @@
-// 대화창이 알아듣는 말. 아직 진짜 AI가 아니라 정해 둔 규칙이고, 나중에 백엔드의 에이전트로 바꾼다.
-// 화면을 바꿀 값만 돌려주고, 주문하는 길은 없다
+// 대화창이 정해 둔 규칙으로 알아듣는 말. 화면을 바꿀 값만 돌려주고, 주문하는 길은 없다.
+// 주문 조건과 여기서 못 알아듣는 말은 forAgent로 골라 AI 서버에 묻는다
 import { changeClass, formatNumber, formatRate, formatSigned } from '../../shared/format'
 import { balance, todayOrders } from '../account/mock'
 import { timeText } from '../account/rules'
@@ -10,7 +10,7 @@ import { findStocks, nameOf } from './stocks'
 import type { Action, Reply, Row, Screen, View } from './types'
 
 /** back은 되돌리기, past는 지난 대화 펼치기 */
-export type Answer = { reply: Reply; change?: Partial<View>; back?: 'undo' | 'redo'; past?: boolean }
+export type Answer = { reply: Reply; change?: Partial<View>; back?: 'undo' | 'redo'; past?: boolean; unknown?: boolean }
 
 const MOCK = '예시 데이터예요.'
 
@@ -204,6 +204,8 @@ function holdingAnswer(view: View, symbol: string): Answer {
   })
 }
 
+// 평단과 보유 수량을 분명히 묻는 말. "평단에", "보유 수량만큼"처럼 되물음에 하는 답은 여기 들지 않는다
+const LOOKUP = /(평단가?|평균\s*(매입\s*)?단가|(매수|매입)\s*(단가|가격|가)|보유\s*수량)(\s*(이|은|는|가|을|를|도))?\s*(좀\s*)?(얼마|몇|어떻게|뭐|알려|보여|확인|조회|궁금|\?)|몇\s*주\s*(야|이야|예요|에요|였|인지|인가|지(?![가-힣])|있|보유|갖|가지|들고|\?|$)/
 const CASH = /예수금|주문\s*가능|현금|남은\s*돈|쓸\s*수\s*있는\s*돈/
 const HOLDINGS = /보유|잔고|내\s*(종목|주식)|가진\s*(종목|주식|거|것)|갖고\s*있|들고\s*있|뭐\s*(갖|가지|들)/
 const TOTAL = /계좌|총\s*자산|내\s*자산|내\s*(손익|수익)|평가\s*(손익|금액)/
@@ -345,6 +347,8 @@ export function answer(text: string, view: View): Answer {
   if (/(주문|매매|체결|거래)\s*(내역|현황|기록)/.test(t)) return ordersAnswer(view)
   const account = accountAnswer(t, view)
   if (account) return account
+  // 종목 이름 없이 평단이나 보유 수량을 물으면 보고 있는 종목으로 답하고, 아니면 종목을 묻는다
+  if (LOOKUP.test(t)) return view.screen === 'stock' ? holdingAnswer(view, view.symbol) : say('어느 종목인지 함께 말해 주세요.\n"삼성전자 평단 얼마야?"처럼요.')
 
   if (/^홈$|홈\s*(으로|에서|화면|탭)?\s*(가|열|보여|옮|이동|돌아)|첫\s*화면/.test(t)) return go(view, 'home', '홈으로 옮겼어요.')
   if (/브리핑|일정|코스피|코스닥|증시|시장(?!가)|지수/.test(t)) return go(view, 'briefing', '브리핑을 열었어요.')
@@ -352,14 +356,50 @@ export function answer(text: string, view: View): Answer {
   // 상세 창에서 종목 이름 없이 물으면 보고 있는 종목으로 답한다
   if (view.screen === 'stock' && /얼마|가격|시세|현재가/.test(t)) return priceAnswer(view, [view.symbol])
 
-  return no('잘 못 알아들었어요. 이런 말을 알아들어요.', {
-    rows: [
-      ['종목', '"삼성전자 얼마야?"'],
-      ['차트', '"일봉으로 바꾸고 20일선 넣어줘"'],
-      ['계좌', '"예수금 얼마 있어?"'],
-      ['화면', '"성과 리포트 보여줘"'],
-    ],
-  })
+  return {
+    ...no('잘 못 알아들었어요. 이런 말을 알아들어요.', {
+      rows: [
+        ['종목', '"삼성전자 얼마야?"'],
+        ['차트', '"일봉으로 바꾸고 20일선 넣어줘"'],
+        ['계좌', '"예수금 얼마 있어?"'],
+        ['화면', '"성과 리포트 보여줘"'],
+      ],
+    }),
+    unknown: true,
+  }
+}
+
+// 사거나 팔라는 말. "매수 이유"와 "매수 가능 금액"은 조회라 뺀다
+const ORDER_WORD = /사\s*줘|사\s*주|사고\s*싶|팔고\s*싶|팔아|매수(?!\s*(이유|가능))|매도(?!\s*가능)|시장가|지정가|주문\s*(넣|해|걸)/
+// 주문 조건을 말한 것. 수량만 말해도 조건이고, "20주선"은 이동평균이다
+const TRADE = new RegExp(`${ORDER_WORD.source}|\\d+\\s*주(?!봉|선|일|간)`)
+// 계좌를 묻는 말. "삼성전자 10주 있어?"처럼 수량이 있어도 주문이 아니다
+const MINE = new RegExp(`${CASH.source}|${HOLDINGS.source}|${TOTAL.source}|갖고|가지고|들고|평단|평균\\s*단가|수익|손익|(매수|매도)\\s*가능|주\\s*있(어|나|니|지|는지)`)
+// 계좌를 말해도 사고팔자는 말이거나, AI가 되물은 수량·가격에 하는 답("보유한 거 전부", "평단에")이면 AI에게 보낸다
+const TRADING = new RegExp(`${ORDER_WORD.source}|팔[자래게]|팔\\s*거|사자|살[래게]|살\\s*거|담(아|자|을래)|더\\s*사|\\d+\\s*주\\s*(를\\s*)?정리|처분|익절|손절`)
+const REPLY = /(전부|전량|모두|절반|\s(다|반))(\s*요)?[.!]?$|(?<![얼마느])만큼|(평단가?|평균\s*단가|예수금)\s*(에|으?로)(\s*\d+\s*주)?(\s*(해\s*줘|해|요))?[.!]?$/
+// 과거 거래 설명에 붙은 가격 방식까지만 지운다. 뒤에 새로 지시한 매매는 그대로 남긴다.
+const PAST_TRADE = /(?:(?:지정가|시장가)(?:로)?\s*(?:[\d,]+\s*주(?:를)?\s*)?)?(?:매수|매도)\s*(?=평단|평균|단가|가격|가(?!능)|했|한(?:\s|뒤|후)|후|이후|당시)/g
+const SCREEN_VERB = /(보여|열어|바꿔|켜|꺼|닫아|빼|지워|가)\s*(줘|주세요|줄래)?[.!?]?$/
+
+/**
+ * AI 서버에 물어볼 말인가. 주문 조건, AI가 되물은 것에 하는 답, 규칙으로 못 알아듣는 말이다.
+ * 의견, 정정과 취소, 돈 옮기기, 되돌리기, 내역 조회는 여기에서 답한다
+ */
+export function forAgent(text: string, view: View, asked = false) {
+  const t = text.trim()
+  if (AMEND.test(t) || ADVICE.test(t) || MONEY.test(t) || REDO.test(t) || UNDO.test(t) || /내역|현황|기록|대화/.test(t)) return false
+  // 이미 산 일을 말하는 낱말을 빼고 봐야, 계좌를 묻는 말이 주문으로 읽히지 않는다
+  const wished = t.replace(PAST_TRADE, '')
+  // 평단과 보유 수량 조회는 주문 낱말("매수 평단")이 섞이거나 AI가 되묻는 중이어도 먼저 여기에서 답한다
+  if (LOOKUP.test(t) && !TRADING.test(wished)) return false
+  // 계좌를 말하면 말투와 상관없이 여기에서 답한다. 계좌 조회가 AI 서버로 나가지 않게, 되묻는 중이어도 같다
+  if (MINE.test(t) && !TRADING.test(wished) && !REPLY.test(t)) return false
+  if (TRADE.test(t)) return true
+  const local = respond(t, view)
+  // 되묻는 중이면 "삼성전자" 같은 짧은 답이 화면 말로 읽히므로, 화면을 시키는 말만 여기에서 한다
+  if (asked) return !(local.change && SCREEN_VERB.test(t))
+  return !!local.unknown
 }
 
 // 한 문장에 두 가지를 시키면 차례로 나눈다. "어두운 화면으로 바꾸고 삼성전자 보여줘"

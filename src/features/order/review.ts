@@ -1,0 +1,141 @@
+// 주문 확인 한 건. 주문 칸의 단추와 AI가 같은 길로 초안을 만들고 확인 창을 띄운다.
+// 주문을 보내는 것은 confirmReview 하나이고, 확인 창의 주문 단추만 부른다
+import { useSyncExternalStore } from 'react'
+import { createStore } from '../../shared/store'
+import { classifySubmit, createDraft, errorMessage, submitOrder } from './api'
+import { orderCapacity } from './mock'
+import { orderProblem } from './rules'
+import { checkOf, currentOrders, isBlocking, removeOrder, saveOrder } from './tracked'
+import type { OrderView, Side } from './types'
+
+export type ReviewParams = {
+  symbol: string
+  side: Side
+  quantity: number
+  orderType: 'MARKET' | 'LIMIT'
+  /** 시장가는 null. 현재가로 바꿔 넣지 않는다 */
+  limitPrice: number | null
+}
+
+export type ReviewState = {
+  review: { name: string; draft: OrderView } | null
+  busy: 'draft' | 'send' | null
+  /** 지금 검토를 AI 요청이 열었다. 새 말이 왔을 때 사람이 연 것은 멈추지 않는다 */
+  byAgent: boolean
+  /** 서버가 받지 않은 주문. 그 종목의 주문 칸에 보인다 */
+  refused: { symbol: string; message: string } | null
+}
+
+export type ReviewResult = { ok: true } | { ok: false; message: string }
+
+const positive = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0
+
+/** AI가 보낸 open_order_review의 params. 다섯 값이 모두 맞지 않으면 null이고 검토를 시작하지 않는다 */
+export function readOrderParams(value: unknown): ReviewParams | null {
+  if (!value || typeof value !== 'object') return null
+  const { symbol, side, quantity, order_type: orderType, limit_price: limitPrice } = value as Record<string, unknown>
+  if (typeof symbol !== 'string' || !/^[0-9A-Z]{6}$/.test(symbol)) return null
+  if (side !== 'BUY' && side !== 'SELL') return null
+  if (!positive(quantity)) return null
+  if (orderType === 'MARKET' && limitPrice === null) return { symbol, side, quantity, orderType, limitPrice }
+  if (orderType === 'LIMIT' && positive(limitPrice)) return { symbol, side, quantity, orderType, limitPrice }
+  return null
+}
+
+const IDLE: ReviewState = { review: null, busy: null, byAgent: false, refused: null }
+const store = createStore<ReviewState>(() => IDLE)
+
+export const reviewState = store.get
+export const useReview = () => useSyncExternalStore(store.subscribe, store.get)
+
+/** 몇 번째 검토인지. 늦게 온 옛 초안을 버리는 데 쓴다 */
+let turn = 0
+
+const STALE = '새 요청이 있어 앞의 주문 확인은 멈췄어요.'
+const fail = (message: string): ReviewResult => ({ ok: false, message })
+
+const userStarts = new Set<() => void>()
+
+/** 사람이 주문 확인을 직접 시작할 때 알린다. 기다리던 AI 주문을 버리는 데 쓴다 */
+export function onUserReview(listener: () => void) {
+  userStarts.add(listener)
+}
+
+/** 사람이 연 확인이 진행 중인가(초안 만드는 중, 확인 창, 보내는 중). AI 주문은 이때 화면을 바꾸지 않는다 */
+export function userReviewing() {
+  const { busy, review, byAgent } = store.get()
+  return !byAgent && (busy !== null || review !== null)
+}
+
+/** 초안을 만들고 확인 창을 띄운다. 주문은 나가지 않는다 */
+export async function startOrderReview({ symbol, side, quantity, orderType, limitPrice }: ReviewParams, name: string, by: 'user' | 'agent' = 'user'): Promise<ReviewResult> {
+  const byAgent = by === 'agent'
+  if (!byAgent) userStarts.forEach((listener) => listener())
+  if (store.get().busy === 'send') return fail('앞의 주문을 보내는 중이에요.')
+  if (currentOrders().some(isBlocking)) return fail('접수 여부를 모르는 주문부터 확인해 주세요.')
+  const mine = ++turn
+  // 열려 있던 확인 창은 닫는다. 옛 조건으로 누를 수 없게 한다
+  store.set(IDLE)
+  if (orderType !== 'LIMIT' || limitPrice === null) return fail('지금 주문 칸은 지정가(가상 주문)만 돼요. 시장가 주문 확인은 아직 열 수 없어요.')
+  const problem = orderProblem(side, limitPrice, quantity, orderCapacity(symbol))
+  if (problem) return fail(problem)
+
+  store.set({ ...IDLE, busy: 'draft', byAgent })
+  let message: string
+  try {
+    const result = await createDraft({ clientOrderId: crypto.randomUUID(), symbol, side, limitPrice, quantity })
+    if (mine !== turn) return fail(STALE)
+    if (result.ok && result.data) {
+      store.set({ ...IDLE, byAgent, review: { name, draft: result.data } })
+      return { ok: true }
+    }
+    message = result.ok ? '주문 서버의 응답을 확인할 수 없어요.' : errorMessage(result.error)
+  } catch {
+    if (mine !== turn) return fail(STALE)
+    message = '주문 서버에 연결할 수 없어요.'
+  }
+  store.set(IDLE)
+  return fail(message)
+}
+
+/** 확인 창의 주문 단추. 한 번만 보낸다. 응답을 못 받으면 다시 보내지 않고 모르는 주문으로 남긴다 */
+export async function confirmReview() {
+  const { review, busy } = store.get()
+  if (!review || busy) return
+  const { name, draft } = review
+  store.set({ ...IDLE, review, busy: 'send' })
+  saveOrder({ name, view: draft, check: 'sending' })
+  const outcome = await submitOrder(draft.id, draft.terms).then(classifySubmit, () => ({ kind: 'unknown' }) as const)
+  let refused: ReviewState['refused'] = null
+  if (outcome.kind === 'done') {
+    saveOrder({ name, view: outcome.view, check: checkOf(outcome.view, Date.now()) })
+  } else if (outcome.kind === 'unknown') {
+    saveOrder({ name, view: draft, check: 'unknown' })
+  } else {
+    removeOrder(draft.id)
+    refused = { symbol: draft.terms.symbol, message: outcome.message }
+  }
+  store.set({ ...IDLE, refused })
+}
+
+export function cancelReview() {
+  if (store.get().busy === 'send') return
+  turn++
+  store.set(IDLE)
+}
+
+/** AI가 만들던 초안만 그만둔다. 사람이 만들던 것과 이미 뜬 확인 창은 둔다 */
+export function cancelAgentDraft() {
+  const { busy, byAgent } = store.get()
+  if (busy === 'draft' && byAgent) cancelReview()
+}
+
+/** 로그아웃이나 계정이 바뀔 때 앞 사람의 확인 창을 비운다 */
+export function resetReview() {
+  turn++
+  store.set(IDLE)
+}
+
+export function clearRefused() {
+  if (store.get().refused) store.set({ ...store.get(), refused: null })
+}

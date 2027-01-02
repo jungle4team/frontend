@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { balance, todayOrders } from '../account/mock'
 import type { AccountData } from '../account/live'
 import { DEFAULT_SETTINGS } from '../chart/settings'
-import { answer, before, changed, respond, steps } from './commands'
+import { answer, before, changed, forAgent, respond, steps } from './commands'
 import { findStocks } from './stocks'
 import type { View } from './types'
 
@@ -206,5 +206,89 @@ describe('실제 계좌', () => {
   it('연결 전에는 연결하는 곳을 알려 준다', () => {
     const { reply } = answer('내 잔고 보여줘', as({ kind: 'unlinked' }))
     expect(reply.actions).toEqual([{ label: '연결하기', kind: 'apply', change: { screen: 'mypage' } }])
+  })
+})
+
+describe('AI 서버에 묻는 말', () => {
+  it.each(['삼전 10주 시장가로 사줘', '하닉 10주 주당 15만 원에 팔아줘', '삼성전자 10주 지정가 매수', '삼성전자 3주', '주문 넣어줘', '오늘 점심 뭐 먹지'])('"%s"는 AI에게 묻는다', (text) => {
+    expect(forAgent(text, home)).toBe(true)
+  })
+
+  it.each([
+    '삼성전자 얼마야?',
+    '어두운 화면으로 바꿔줘',
+    '120일선 넣어줘',
+    '삼성전자 살까?',
+    '주문 취소해줘',
+    '주문 내역 보여줘',
+    '매수 이유 보여줘',
+    '돈 이체해줘',
+    '되돌려 줘',
+    '삼성전자 10주 보유하고 있어?',
+    '삼성전자 10주 있어?',
+    '내 예수금 얼마야?',
+    '매수 가능 금액 얼마야?',
+  ])('"%s"는 여기에서 답한다', (text) => {
+    expect(forAgent(text, home)).toBe(false)
+  })
+
+  it('AI가 되물은 뒤의 짧은 답은 AI에게 보내고, 화면을 시키는 말은 여기에서 한다', () => {
+    expect(forAgent('10주', home, true)).toBe(true)
+    expect(forAgent('삼성전자', home, true)).toBe(true)
+    expect(forAgent('어두운 화면으로 바꿔줘', home, true)).toBe(false)
+    expect(forAgent('내 예수금 얼마야?', home, true)).toBe(false)
+    expect(forAgent('내 계좌 어때?', home, true)).toBe(false)
+    expect(forAgent('보유한 거 전부', home, true)).toBe(true)
+    expect(forAgent('삼성전자 10주 사줘', home, true)).toBe(true)
+  })
+
+  it.each(['내 예수금 확인해 줘', '내 잔고 조회', '삼성전자 10주 보유 중인지 확인해 줘', '내 계좌 좀', '예수금에 얼마 있어?', '보유한 거 전부?', '내 수익 얼만큼이야?'])(
+    '계좌를 말하면 말투와 상관없이 AI에게 보내지 않는다: %s',
+    (text) => {
+      expect(forAgent(text, home)).toBe(false)
+      expect(forAgent(text, home, true)).toBe(false)
+    },
+  )
+
+  it.each([
+    '삼성전자 10주 보유 중인데 내 매수 평단 얼마야?',
+    '삼성전자 몇 주야?',
+    '삼성전자 몇 주 있지',
+    '삼전 매수 평균 단가 알려줘',
+    '매수한 삼성전자 평단가가 얼마야?',
+    '삼성전자 보유 수량 확인해 줘',
+    '내 삼성전자 매수 평단 조회해 줘',
+    '삼성전자 10주 매수했는데 내 평단 조회해 줘',
+    '삼성전자 10주 매수했는데 내 수익률 얼마야?',
+    '삼성전자 10주 보유 중인데 매수 단가 알려줘',
+    '삼성전자 매수 단가 알려줘',
+    '삼성전자 10주 지정가로 매수했는데 내 수익률 얼마야?',
+    '삼성전자 10주 시장가로 매수했는데 내 평단 알려줘',
+    '삼성전자 10주 매수 후 내 수익률 얼마야?',
+    '삼성전자 매수가랑 수익률 알려줘',
+    '삼성전자 지정가로 10주를 매수한 뒤 내 평단 얼마야?',
+    '삼성전자 매수가 알려줘',
+  ])('평단과 보유 수량은 주문 낱말이 섞이거나 되묻는 중이어도 여기에서 답한다: %s', (text) => {
+    expect(forAgent(text, home)).toBe(false)
+    expect(forAgent(text, home, true)).toBe(false)
+    expect(respond(text, home).reply.text).not.toContain('주문은')
+  })
+
+  it('종목 이름 없이 평단을 물으면 종목을 묻고, 상세 창에서는 보고 있는 종목으로 답한다', () => {
+    expect(forAgent('내 매수 평단 얼마야?', home)).toBe(false)
+    expect(respond('내 매수 평단 얼마야?', home).reply.text).toContain('어느 종목')
+    expect(respond('내 평단 알려줘', stock).reply.text).toContain('삼성전자')
+  })
+
+  it.each(['10주', '평단 확인하고 10주 팔아줘', '시장가로 매수했는데 평단 확인하고 10주 팔아줘', '평단에 10주 팔아줘', '평단 확인하고 삼성전자 10주 팔아줘', '삼성전자 10주 매수해 줘', '수익 났으니까 삼성전자 10주 매도해 줘', '삼성전자 몇 주 있어? 다 팔아', '삼성전자 10주 매수'])('수량 답과 매수·매도 지시는 되묻는 중에도 AI에게 보낸다: %s', (text) => {
+    expect(forAgent(text, home, true)).toBe(true)
+  })
+
+  it.each(['갖고 있는 거 다', '보유 수량만큼', '평단에', '예수금으로 10주', '10주'])('되물은 수량과 가격에 하는 답은 AI에게 보낸다: %s', (text) => {
+    expect(forAgent(text, home, true)).toBe(true)
+  })
+
+  it.each(['보유한 삼성전자 10주 팔래', '갖고 있는 삼성전자 10주 팔아줘', '삼성전자 10주 손절', '보유한 삼성전자 5주 더 담아줘', '갖고 있는 삼성전자 3주 정리해'])('계좌 말이 섞여도 사고팔자는 말은 AI에게 보낸다: %s', (text) => {
+    expect(forAgent(text, home)).toBe(true)
   })
 })

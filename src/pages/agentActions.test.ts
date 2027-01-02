@@ -1,0 +1,134 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cancelRequests, handleResponse, trackRequest } from '../features/agent/actions'
+import type { AgentResponse } from '../features/agent/api'
+import { cancelReview, resetReview, reviewState, startOrderReview, type ReviewParams } from '../features/order/review'
+import './agentActions'
+import { orderFill, rememberStockView, setOrderFill, stockView } from './stockView'
+
+const hynix: ReviewParams = { symbol: '000660', side: 'BUY', quantity: 1, orderType: 'LIMIT', limitPrice: 180_000 }
+
+const answer = (id: string): AgentResponse => ({
+  request_id: id,
+  status: 'success',
+  answer: '삼성전자 2주 매수 조건을 확인해 주세요.',
+  action: { type: 'open_order_review', params: { symbol: '005930', side: 'BUY', quantity: 2, order_type: 'LIMIT', limit_price: 72_000 } },
+})
+
+/** 초안만 만드는 흉내 서버. release를 부를 때까지 답을 붙잡는다 */
+function fakeServer() {
+  const calls: string[] = []
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push(url)
+      const id = `o${calls.length}`
+      const terms = JSON.parse(String(init?.body))
+      await gate
+      return new Response(JSON.stringify({ data: { id, terms, expiresAt: '2030-01-01T00:00:00Z', state: 'DRAFT', cancelPending: false, filledQuantity: 0, remainingQuantity: terms.quantity, rejection: null } }))
+    }),
+  )
+  return { calls, release: () => release() }
+}
+
+beforeEach(() => {
+  vi.stubGlobal('location', { hash: '' })
+  rememberStockView({ symbol: '000660' })
+})
+
+afterEach(() => {
+  cancelRequests()
+  resetReview()
+  setOrderFill(undefined)
+  vi.unstubAllGlobals()
+  vi.stubGlobal('location', { hash: '' })
+})
+
+describe('직접 시작한 주문과 AI 주문', () => {
+  it('직접 확인을 시작하면, 늦게 온 AI 주문은 종목·입력값·초안을 바꾸지 않는다', async () => {
+    const server = fakeServer()
+    trackRequest('late')
+    const mine = startOrderReview(hynix, 'SK하이닉스')
+    server.release()
+    await mine
+    const draft = reviewState().review?.draft.id
+
+    expect(await handleResponse(answer('late'))).toMatchObject({ kind: 'failed' })
+    expect(stockView().symbol).toBe('000660')
+    expect(orderFill()).toBeUndefined()
+    expect(reviewState().review?.draft.id).toBe(draft)
+    expect(server.calls).toHaveLength(1)
+  })
+
+  it('직접 만들던 초안은 새 말을 해도 멈추지 않는다', async () => {
+    const server = fakeServer()
+    const mine = startOrderReview(hynix, 'SK하이닉스')
+    cancelRequests()
+    server.release()
+    expect(await mine).toEqual({ ok: true })
+    expect(reviewState().review?.draft.terms.symbol).toBe('000660')
+  })
+
+  it('AI가 만들던 초안은 새 말이 오면 버린다', async () => {
+    const server = fakeServer()
+    trackRequest('old')
+    const running = handleResponse(answer('old'))
+    cancelRequests()
+    server.release()
+    expect(await running).toEqual({ kind: 'skipped' })
+    expect(reviewState().review).toBeNull()
+  })
+
+  it('새 요청이 되묻기로 끝나도, 앞 요청이 만들던 초안은 뒤늦게 뜨지 않는다', async () => {
+    const server = fakeServer()
+    trackRequest('first')
+    const running = handleResponse(answer('first'))
+    // 음성 순서: 취소를 따로 부르지 않고 다음 요청을 적는다
+    trackRequest('second')
+    await handleResponse({ request_id: 'second', status: 'needs_clarification', answer: '몇 주를 살까요?', action: null })
+    server.release()
+    expect(await running).toEqual({ kind: 'skipped' })
+    expect(reviewState()).toMatchObject({ review: null, busy: null })
+  })
+
+  it('직접 만들던 초안은 새 AI 요청을 적어도 남는다', async () => {
+    const server = fakeServer()
+    const mine = startOrderReview(hynix, 'SK하이닉스')
+    trackRequest('next')
+    server.release()
+    expect(await mine).toEqual({ ok: true })
+    expect(reviewState().review?.draft.terms.symbol).toBe('000660')
+  })
+
+  it('직접 만들던 초안이 있을 때 부탁한 AI 주문은, 뒤늦게 와도 확인 창을 바꾸지 않는다', async () => {
+    const server = fakeServer()
+    const mine = startOrderReview(hynix, 'SK하이닉스')
+    trackRequest('during')
+    server.release()
+    await mine
+    const draft = reviewState().review?.draft.id
+
+    expect(await handleResponse(answer('during'))).toMatchObject({ kind: 'failed' })
+    expect(stockView().symbol).toBe('000660')
+    expect(orderFill()).toBeUndefined()
+    expect(reviewState().review?.draft.id).toBe(draft)
+    expect(server.calls).toHaveLength(1)
+
+    // 확인 창을 닫고 새로 부탁하면 연다
+    cancelReview()
+    trackRequest('after')
+    expect(await handleResponse(answer('after'))).toEqual({ kind: 'done' })
+    expect(reviewState().review?.draft.terms.symbol).toBe('005930')
+  })
+
+  it('직접 확인한 뒤에 새로 부탁한 AI 주문은 연다', async () => {
+    const server = fakeServer()
+    server.release()
+    await startOrderReview(hynix, 'SK하이닉스')
+    cancelReview()
+    trackRequest('next-again')
+    expect(await handleResponse(answer('next-again'))).toEqual({ kind: 'done' })
+    expect(reviewState().review?.draft.terms).toMatchObject({ symbol: '005930', quantity: 2 })
+  })
+})

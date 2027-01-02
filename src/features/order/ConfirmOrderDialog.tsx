@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { formatNumber } from '../../shared/format'
 import { SIDE_LABEL } from './rules'
 import type { OrderView } from './types'
+import './OrderPanel.css'
 
 type Props = {
   name: string
@@ -14,8 +15,14 @@ type Props = {
 /** 보내기 전에 서버가 만든 초안을 그대로 보여 준다. 처음 초점은 취소에 있어 Enter를 두 번 눌러도 나가지 않는다 */
 export function ConfirmOrderDialog({ name, draft, busy, onCancel, onConfirm }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const before = useRef<HTMLElement | null>(null)
+  // 닫히면 열기 전에 있던 곳(AI가 열었으면 대화창)으로 초점을 돌려준다
   useEffect(() => {
-    if (!dialog.current!.open) dialog.current!.showModal()
+    if (!dialog.current!.open) {
+      before.current = document.activeElement as HTMLElement | null
+      dialog.current!.showModal()
+    }
+    return () => before.current?.focus()
   }, [])
 
   const { side, limitPrice, quantity } = draft.terms
@@ -25,6 +32,7 @@ export function ConfirmOrderDialog({ name, draft, busy, onCancel, onConfirm }: P
     <dialog
       ref={dialog}
       className="confirm-order"
+      data-agent="off-limits"
       aria-labelledby="confirm-order-title"
       onCancel={(event) => {
         event.preventDefault()

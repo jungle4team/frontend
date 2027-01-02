@@ -5,9 +5,11 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
-    // 브라우저는 백엔드(Spring)만 부른다. AI 서버는 백엔드가 부른다.
+    // 계좌와 주문은 백엔드(Spring), 대화는 AI 서버(FastAPI)를 부른다
     proxy: {
       '/api': 'http://localhost:8080',
+      // AI 서버(ai 레포). 켜지 않으면 대화창은 정해 둔 말로만 답한다
+      '/agent': process.env.AGENT_TARGET ?? 'http://localhost:8000',
       // /oauth2 와 /login/oauth2 는 구글 로그인(backend#6)
       '/oauth2': 'http://localhost:8080',
       '/login/oauth2': 'http://localhost:8080',
