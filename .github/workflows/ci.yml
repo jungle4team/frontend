@@ -22,12 +22,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          printf '%s\n' "$GITHUB_SHA" > dist/build-version.txt
           image="jay-frontend:$GITHUB_SHA"
           docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image" .
           container=$(docker run -d -p 127.0.0.1:18080:8080 "$image")
           trap 'docker rm -f "$container" >/dev/null' EXIT
           for attempt in {1..60}; do
             if curl -fs --max-time 2 http://127.0.0.1:18080/ | grep -q '<div id="root">'; then
+              test "$(curl -fsS --max-time 2 http://127.0.0.1:18080/build-version.txt)" = "$GITHUB_SHA"
               exit 0
             fi
             [[ "$(docker inspect -f '{{.State.Running}}' "$container")" == true ]] || break
