@@ -2,6 +2,38 @@
 
 React, TypeScript, Vite. 차트는 캔버스로 직접 그린다. 담당: 명준
 
+## 음성 차트 시연
+
+GPT-Live로 종목, 봉 주기, 보조지표를 바꿔 볼 수 있습니다. 음성 시연에는 프론트와 AI 서버가 필요합니다. Spring과 시세 서버 없이도 예시 차트가 열립니다.
+
+### 처음 실행할 때
+
+Node.js 22.12 이상과 마이크가 있는 Chrome 또는 Edge를 권장합니다.
+
+1. AI 저장소에서 .env.example을 참고해 .env에 GPT-Live 사용 권한이 있는 OPENAI_API_KEY를 설정합니다. 기존 .env는 유지하고 필요한 항목만 추가하세요. 이전 프론트의 .env.local 및 JAY_VOICE_ENV는 음성 설정에 사용하지 않습니다.
+2. AI 저장소에서 `docker compose up --build`로 FastAPI를 실행합니다. 로컬 기본 주소는 http://127.0.0.1:8000입니다.
+3. 프론트 저장소에서 `npm ci` 후 `npm run dev`로 실행하고 http://localhost:5173을 엽니다. AI 포트가 다르면 실행 전에 VOICE_AI_TARGET 환경 변수를 설정하세요.
+
+### 시연 순서
+
+상단 **AI에게 말하기 → 음성 → 마이크 켜기**를 누르고 마이크 사용을 허용합니다. 이때부터 음성이 OpenAI로 전송되고 API 비용이 발생할 수 있습니다. **듣는 중**이 뜨면 한 문장씩 말하고 차트가 바뀌는지 확인합니다.
+
+| 말해 볼 문장 | 확인할 동작 |
+| --- | --- |
+| “하이닉스 주봉으로 바꾸고 RSI 켜 줘.” | SK하이닉스 상세 창에서 주봉과 RSI 표시 |
+| “일봉으로 바꾸고 120일선 추가해 줘.” | 같은 종목의 일봉에 이동평균선 추가 |
+| “다시 말해 줘.” | 차트를 바꾸지 않고 직전 처리 결과 다시 안내 |
+
+**종료** 또는 Esc로 마이크를 끕니다. 기본 제한은 120초이며 AI 서버의 `MAX_SESSION_SECONDS`로 15~120초 내에서 설정할 수 있습니다. 처리한 명령과 결과는 브라우저의 대화 기록에 남습니다. 음성 시연에서는 주문과 계좌 조회를 지원하지 않습니다.
+
+연결할 때 `missing_scope`가 뜨면 키와 프로젝트의 Live 요청 권한을 확인하세요. `api.responses.write`가 표시되면 Responses 쓰기 권한도 확인하세요.
+
+### 동작 방식
+
+Vite가 음성 시연 경로만 FastAPI에 중계합니다. 브라우저는 /__jay/voice에서 연결 설정을 교환한 뒤 GPT-Live와 WebRTC로 직접 음성을 주고받습니다. 전사 조각과 위임 이벤트는 /__jay/voice/events WebSocket으로 AI 서버에 전달합니다. AI 서버는 실시간 자막을 보내고 확정된 문장을 오케스트레이터로 전달합니다. 브라우저는 `update_chart` 동작만 검증해 차트에 반영하고 결과를 GPT-Live에 전달합니다. GPT-Live와 별도로 AI 서버의 `OPENAI_MODEL` 호출에도 비용이 발생할 수 있습니다. “다시 말해 줘”는 모델에 명령을 다시 보내지 않고 직전 결과를 읽습니다. “잠깐”은 실행 대기 중인 요청을 취소합니다.
+
+## 일반 개발
+
 ```bash
 npm install
 npm run dev     # http://localhost:5173
@@ -41,7 +73,7 @@ MARKET_WS_TARGET=ws://127.0.0.1:18080 npm run dev       # PowerShell: $env:MARKE
 ## 규칙
 
 - `shared`는 `features`를 가져오지 않고, `features`는 `pages`를 가져오지 않는다.
-- `/api`로 시작하는 요청은 개발할 때 `localhost:8080`(backend)으로 넘어간다. AI 서버는 직접 부르지 않는다.
+- `/api`로 시작하는 요청은 개발할 때 `localhost:8080`(backend)으로 넘어간다. 로컬 음성 시연 경로만 Vite가 AI 서버에 직접 중계한다.
 - 로그인 상태는 `features/auth/session`의 `useSession()`으로 읽는다. 바꾸는 요청에는 `me.csrfToken`을 `X-CSRF-TOKEN`으로 보내고, 토큰은 저장하지 않는다. 서버가 답하지 않으면(백엔드 없이 띄웠을 때) 로그인 없이 화면을 연다.
 
 ## 협업 기준

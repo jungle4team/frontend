@@ -9,6 +9,7 @@ import type { View } from './types'
 const home: View = {
   screen: 'home',
   under: 'home',
+  isPair: false,
   accountTab: 'balance',
   symbol: '005930',
   frame: 'day',
