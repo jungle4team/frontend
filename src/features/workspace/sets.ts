@@ -21,6 +21,7 @@ const KEY = 'jay.mysets'
 const at = (id: string, type: Item['type'], x: number, y: number, w: number, h: number, rest?: Partial<Item>): Item => ({ id, type, x, y, w, h, ...rest })
 
 export const SETS: readonly BlockSet[] = [
+  { id: 'trade', name: '차트·호가·주문', about: '매매할 때 쓰는 세 블록', items: [at('chart', 'chart', 0, 0, 28, 16), at('book', 'book', 28, 0, 10, 16), at('order', 'order', 38, 0, 10, 16)] },
   {
     id: 'duo',
     name: '두 종목 비교',

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { formatNumber } from '../../shared/format'
 import { classifySubmit, createDraft, errorMessage, submitOrder } from './api'
 import { ConfirmOrderDialog } from './ConfirmOrderDialog'
@@ -18,8 +18,12 @@ type Props = {
   bestBid: number | null
   /** 실시간 시세가 늦거나 끊겨서 참고가를 쓸 수 없다 */
   stale?: boolean
+  /** 시세 서버에 닿기 전이라 호가와 참고가가 예시 값이다 */
+  sample?: boolean
   /** 사람이 주문 초안의 '주문 칸에 담기'를 눌러 열었을 때의 처음 값 */
   initial?: { side: Side; quantity: number }
+  /** 옆에 종목 이름이 없는 곳에서는 제목 줄에 적는다 */
+  showName?: boolean
 }
 
 const PERCENTS = [10, 25, 50, 100]
@@ -29,7 +33,9 @@ const PERCENTS = [10, 25, 50, 100]
  * 밖(대화창, 음성)에서 값을 바꾸거나 보내는 길을 두지 않는다. 종목이 바뀌면 key로 새로 만든다.
  * initial은 새로 만들 때의 처음 값일 뿐이고, 만든 뒤에는 밖에서 바꿀 수 없다
  */
-export function OrderPanel({ symbol, name, price, bestAsk, bestBid, stale = false, initial }: Props) {
+export function OrderPanel({ symbol, name, price, bestAsk, bestBid, stale = false, sample = false, initial, showName }: Props) {
+  // 상세 창이 내 탭의 주문 블록 위에 뜨면 주문 칸이 둘이 된다. 이름표가 뒤의 칸을 가리키지 않게
+  const id = useId()
   const [side, setSide] = useState<Side>(initial?.side ?? 'BUY')
   // 사람이 넣은 값이 먼저다. 그전에는 처음 받은 참고가를 그대로 두어 시세를 따라 움직이지 않게 하고, 시세가 늦어지면 비운다
   const [typed, setTyped] = useState<number | null>(null)
@@ -109,15 +115,19 @@ export function OrderPanel({ symbol, name, price, bestAsk, bestBid, stale = fals
   const notice = warning || (filled ? '초안을 담았어요. 확인하고 직접 넣어 주세요.' : '')
   const quoteButton = (of: Side, label: string, value: number | null) => (
     <button type="button" className={of === 'BUY' ? 'buy' : 'sell'} aria-pressed={side === of} disabled={value === null} onClick={() => edit({ side: of, limit: value! })}>
-      <span>{label}</span>
+      <span>
+        {label}
+        {sample && ' (예시)'}
+      </span>
       <strong>{value === null ? '–' : formatNumber(value)}</strong>
     </button>
   )
 
   return (
-    <section className="order-panel" aria-labelledby="order-title" data-agent="off-limits">
+    <section className="order-panel" aria-labelledby={`${id}title`} data-agent="off-limits">
       <header>
-        <h2 id="order-title">주문</h2>
+        <h2 id={`${id}title`}>주문</h2>
+        {showName && <strong className="order-name">{name}</strong>}
         <span className="order-tag">가상 주문</span>
       </header>
 
@@ -128,13 +138,13 @@ export function OrderPanel({ symbol, name, price, bestAsk, bestBid, stale = fals
         </div>
 
         <div className="field">
-          <label htmlFor="order-price">지정가</label>
+          <label htmlFor={`${id}price`}>지정가{sample && ' (예시)'}</label>
           <div className="stepper">
             <button type="button" aria-label="가격 한 호가 내리기" onClick={() => edit({ limit: stepPrice(limit, -1) })}>
               −
             </button>
             <input
-              id="order-price"
+              id={`${id}price`}
               inputMode="numeric"
               autoComplete="off"
               maxLength={11}
@@ -148,13 +158,13 @@ export function OrderPanel({ symbol, name, price, bestAsk, bestBid, stale = fals
         </div>
 
         <div className="field">
-          <label htmlFor="order-quantity">수량</label>
+          <label htmlFor={`${id}quantity`}>수량</label>
           <div className="stepper">
             <button type="button" aria-label="수량 1주 줄이기" onClick={() => edit({ quantity: Math.max(quantity - 1, 1) })}>
               −
             </button>
             <input
-              id="order-quantity"
+              id={`${id}quantity`}
               inputMode="numeric"
               autoComplete="off"
               maxLength={9}

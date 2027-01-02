@@ -30,6 +30,7 @@ import { LiveChart } from '../market/LiveChart'
 import { visibleBook } from '../market/state'
 import { useMarket, type Market } from '../market/useMarket'
 import { prevCloseOf, type MinuteFrame } from '../market/view'
+import { MarketOrderPanel } from '../order/MarketOrderPanel'
 import { useHistory, type HistoryFrame } from '../stock/history'
 import { HistoryEmpty } from '../stock/HistoryEmpty'
 import { dailyBars, orderBook, quote } from '../stock/mock'
@@ -148,6 +149,11 @@ function BookBlock({ market, own }: { market: Market; own?: string }) {
   )
 }
 
+function OrderBlock({ market }: { market: Market }) {
+  const symbol = useSymbol()
+  return <MarketOrderPanel market={market} symbol={symbol} showName />
+}
+
 function LiveWatchBlock({ market, account, onOpenStock }: Props & { market: Market }) {
   const symbol = useSymbol()
   const userId = useOwner(market)
@@ -245,6 +251,8 @@ export function Block(props: Props) {
       return feed((own) => <ChartBlock key={String(props.drawable)} {...props} market={own} />)
     case 'book':
       return feed((own) => <BookBlock market={own} own={item.symbol} />)
+    case 'order':
+      return market && <OrderBlock market={market} />
     case 'watch':
       return market && <LiveWatchBlock {...props} market={market} />
     case 'brIdx':

@@ -1,4 +1,5 @@
 .order-panel {
+  container-type: inline-size;
   min-height: 0;
   overflow: auto;
   padding: 0.6rem 0.7rem 0.7rem;
@@ -6,12 +7,18 @@
 
 .order-panel header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem;
   margin-bottom: 0.5rem;
 }
 
 .order-panel h2 {
+  font-size: 0.92rem;
+}
+
+/* 어느 종목의 주문인지는 잘리지 않아야 한다 */
+.order-name {
   font-size: 0.92rem;
 }
 
@@ -122,6 +129,7 @@
 
 .order-summary div {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 0.5rem;
 }
@@ -131,6 +139,7 @@
 }
 
 .order-summary dd {
+  margin-left: auto;
   font-weight: 600;
   text-align: right;
 }
@@ -157,6 +166,26 @@
 
 .order-button.sell {
   background: var(--dn);
+}
+
+/* 내 탭에서 좁게 줄여도 숫자가 잘리지 않게 한 줄에 하나씩 쌓는다 */
+@container (max-width: 12rem) {
+  .quotes,
+  .field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .percents {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .stepper {
+    grid-template-columns: 1.5rem minmax(0, 1fr) 1.5rem;
+  }
+
+  .stepper input {
+    padding: 0;
+  }
 }
 
 .order-ai {

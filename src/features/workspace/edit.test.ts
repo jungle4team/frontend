@@ -132,6 +132,12 @@ describe('탭 나누기', () => {
     expect(find(items, 'book')).toMatchObject({ x: 34, y: 2 })
   })
 
+  it('주문 블록도 가려지지 않게 밖에 둔다', () => {
+    const order: Item = { id: 'order', type: 'order', x: 30, y: 0, w: 12, h: 16 }
+    expect(find(dragTo([area, order], order, { x: 5, y: 5 }, { x: 0, y: 2 }).items, 'order').inside).toBeUndefined()
+    expect(find(addBlock([area], 'order', seen, 'tabs')!.items, 'order').inside).toBeUndefined()
+  })
+
   it('주문 내역은 안에 들어가지 않는다', () => {
     const orders: Item = { id: 'acOrd', type: 'acOrd', x: 24, y: 0, w: 24, h: 10 }
     const { items } = dragTo([area, orders], orders, { x: 5, y: 5 }, { x: 0, y: 2 })

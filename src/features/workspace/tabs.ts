@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 import { createStore } from '../../shared/store'
 import { STOCKS } from '../stock/mock'
 import { isDeco, readDeco } from './deco'
-import { canGoInside, follows, GX, isBlockType, newPanes, PANE_COLORS, PANE_MAX, PANE_NAME, type Item, type Panes } from './layout'
+import { canGoInside, follows, GX, isBlockType, newPanes, ownable, PANE_COLORS, PANE_MAX, PANE_NAME, type Item, type Panes } from './layout'
 
 export type Tab = {
   id: number
@@ -44,7 +44,7 @@ function readItem(value: unknown): Item | null {
     w,
     h,
     ...(typeof frame === 'string' && { frame }),
-    ...(known(symbol) && { symbol }),
+    ...(ownable(type) && known(symbol) && { symbol }),
     ...(deco && { deco }),
     ...(type === 'tabs' && { panes: readPanes(item.panes) }),
     ...(inside && typeof inside.id === 'string' && count(inside.pane, 0, PANE_MAX - 1) && { inside: { id: inside.id, pane: inside.pane } }),

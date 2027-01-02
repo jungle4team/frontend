@@ -11,7 +11,7 @@ import { isDeco, type Deco } from './deco'
 import { DecoTools, type PaneActions } from './DecoTools'
 import { EDGES, type Edge } from './edit'
 import { CLOSE, COPY, GRIP } from './icons'
-import { absOf, blockInfo, childrenOf, inReadingOrder, isShown, rowsOf, type Item, type Rect } from './layout'
+import { absOf, blockInfo, childrenOf, inReadingOrder, isShown, ownable, rowsOf, type Item, type Rect } from './layout'
 import type { Drag } from './useBlockDrag'
 
 export type Editor = {
@@ -57,7 +57,7 @@ function Head({ item, editor }: { item: Item; editor: Editor }) {
     <div className="my-head">
       <Icon d={GRIP} />
       <b>{name}</b>
-      {(item.type === 'chart' || item.type === 'book') && (
+      {ownable(item.type) && (
         <select aria-label={`${name} 종목`} value={item.symbol ?? ''} onChange={(event) => editor.onSymbol(item.id, event.target.value || undefined)}>
           <option value="">연동</option>
           {symbols.map((symbol) => (

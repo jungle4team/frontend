@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blockInfo, GX, GY, nextId, overlaps, pack, PRESETS, presetItems, rowsOf, spot, type Item, type PresetId } from './layout'
+import { blockInfo, follows, GX, GY, nextId, overlaps, pack, PRESETS, presetItems, rowsOf, spot, type Item, type PresetId } from './layout'
 import { addTab, canStep, commitItems, freeName, getTabs, homeTab, MAX_TABS, NAME_LENGTH, parseTabs, removeTab, renameTab, setTabs, stepItems, type Tabs } from './tabs'
 
 const item = (id: string, x: number, y: number, w: number, h: number): Item => ({ id, type: 'chart', x, y, w, h })
@@ -110,6 +110,14 @@ it('홈에서 열 탭은 종목을 따라가는 블록이 있어야 하고, 지�
   expect(removeTab(tabs, 2).home).toBe(1)
   expect(parseTabs(JSON.stringify(tabs)).home).toBe(1)
   expect(parseTabs(JSON.stringify({ ...tabs, home: 9 })).home).toBeUndefined()
+})
+
+it('주문 블록은 지금 보는 종목만 따라가고, 저장값에 종목이 적혀 있어도 버린다', () => {
+  const order = { ...item('order', 0, 0, 12, 16), type: 'order' as const, symbol: '000660' }
+  const read = parseTabs(JSON.stringify({ list: [{ id: 1, name: '주문', items: [order] }], current: 1, next: 2 })).list[0].items[0]
+  expect(read.symbol).toBeUndefined()
+  expect(follows(read)).toBe(true)
+  expect(blockInfo('order').many).toBeUndefined()
 })
 
 describe('저장한 탭 나누기', () => {
