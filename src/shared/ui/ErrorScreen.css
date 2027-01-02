@@ -1,0 +1,32 @@
+.error-screen {
+  min-height: 100dvh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1.1rem;
+  padding: 1rem;
+  text-align: center;
+}
+
+.error-screen h1 {
+  font-size: 1.1rem;
+}
+
+.error-screen div {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.error-screen button {
+  padding: 0.55rem 1rem;
+  background: var(--well);
+}
+
+.error-screen button:hover {
+  background: var(--hover);
+}
+
+.error-screen button.primary {
+  background: var(--ink);
+  color: var(--ground);
+}
