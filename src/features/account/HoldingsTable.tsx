@@ -27,7 +27,7 @@ export function HoldingsTable({ holdings, canOpen, onOpen }: Props) {
   const losses = holdings.filter((h) => h.evaluationPnlKrw < 0).length
 
   return (
-    <section className="account-panel" aria-labelledby="holdings-title">
+    <section className="account-panel" data-block="acHold" aria-labelledby="holdings-title">
       <header>
         <h2 id="holdings-title">보유 종목</h2>
         {holdings.length > 0 && (

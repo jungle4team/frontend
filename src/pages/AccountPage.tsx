@@ -3,6 +3,8 @@ import { AccountSummary } from '../features/account/AccountSummary'
 import { HoldingsTable } from '../features/account/HoldingsTable'
 import { accountNote, reloadAccount, useAccount } from '../features/account/live'
 import { TodayOrders } from '../features/account/TodayOrders'
+import { ActivityPanel } from '../features/activity/ActivityPanel'
+import { activity } from '../features/activity/collector'
 import './AccountPage.css'
 import { goPage } from './routes'
 import { canShowStock, rememberStockView } from './stockView'
@@ -34,7 +36,10 @@ function Balance() {
   return (
     <>
       <AccountSummary balance={account.balance} onRefresh={reloadAccount} />
-      <HoldingsTable holdings={account.balance.holdings} canOpen={canShowStock} onOpen={openStock} />
+      <HoldingsTable holdings={account.balance.holdings} canOpen={canShowStock} onOpen={symbol => {
+        openStock(symbol)
+        activity.view({ type: 'stock_view', symbol })
+      }} />
       {account.orders ? (
         <TodayOrders orders={account.orders} accountId={account.accountId} />
       ) : (
@@ -51,6 +56,7 @@ export function AccountPage() {
     <div className="account-page">
       <h1 className="sr-only">내 계좌</h1>
       <Balance />
+      <ActivityPanel />
     </div>
   )
 }

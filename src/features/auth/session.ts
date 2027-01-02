@@ -29,6 +29,7 @@ export function onMemberChange(notify: (userId: number | undefined) => void) {
   update()
   return subscribe(update)
 }
+export const isCurrentMember = (id: number) => current.status === 'member' && current.me.userId === id
 
 /** 서버에 다시 묻는다. 한번 알게 된 상태는 서버가 답하지 못해도 그대로 둔다 */
 export async function refreshSession(): Promise<Session> {

@@ -147,7 +147,12 @@ export function Grid({ items, market, account, plane, editor, onFrame, onPane, o
                 })
               }
             >
-              <div className="my-block" data-type={item.type} inert={editor !== undefined && item.type !== 'txt' && item.type !== 'tabs'}>
+              <div className="my-block" data-type={item.type}
+                data-block={editor ? undefined : `my.${item.type}.${item.id}`}
+                data-example={(editor || (item.type.startsWith('br') && item.type !== 'brNews') ||
+                  (item.type.startsWith('ac') && account.kind !== 'live') ||
+                  (['chart', 'book', 'watch'].includes(item.type) && !market?.live)) ? true : undefined}
+                inert={editor !== undefined && item.type !== 'txt' && item.type !== 'tabs'}>
                 <Block item={item} selected={editor?.selected === item.id} onText={editor && ((text) => editor.onDeco(item.id, { text: text || undefined }))} market={market} account={account} drawable={drawn.get(item.symbol ?? followed) === item.id} empty={editor !== undefined && !childrenOf(items, item.id).some((child) => child.inside!.pane === item.panes?.current)} onPane={(pane) => onPane(item.id, pane)} onTake={editor && (() => editor.pane(item).onTaking(true))} onOpenStock={onOpenStock} onFrame={(frame) => onFrame(item.id, frame)} />
               </div>
               {editor && (

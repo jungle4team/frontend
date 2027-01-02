@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useActivity } from './features/activity/useActivity'
 import { useAccount } from './features/account/live'
 import { LoginScreen } from './features/auth/LoginScreen'
 import { logOut, onMemberChange, refreshSession, useSession } from './features/auth/session'
@@ -37,6 +38,7 @@ export default function App() {
   const account = useAccount()
   // 대화 기록의 주인. 계정이 바뀌면 대화창을 새로 만들어 앞 사람의 대화가 남지 않게 한다
   const owner = session.status === 'member' ? session.me.userId : undefined
+  useActivity(owner)
   const gate = address === 'login' || address === 'signup'
   // 로그인·가입 주소를 뺀 화면. 가입을 마친 사람이 그 주소로 오면 홈이다
   const page = gate ? 'home' : address

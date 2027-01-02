@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useSession } from '../features/auth/session'
+import { activity } from '../features/activity/collector'
 import { CandleChart } from '../features/chart/CandleChart'
 import { DrawingMenu } from '../features/chart/DrawingMenu'
 import { isIntraday } from '../features/chart/frames'
@@ -63,7 +64,10 @@ export function StockPage() {
   useEffect(() => {
     if (state.subscribed) void orderTarget()
   }, [state.subscribed])
-  const change = (next: Partial<StockView>) => rememberStockView(next)
+  const change = (next: Partial<StockView>) => {
+    rememberStockView(next)
+    if (live && next.symbol) activity.view({ type: 'stock_view', symbol: next.symbol })
+  }
   const chart = useSyncExternalStore(subscribeSettings, loadSettings)
   const dark = useIsDark()
   const drawing = useDrawing(view.symbol)
@@ -115,12 +119,12 @@ export function StockPage() {
   }
 
   return (
-    <div className="stock-page">
+    <div className="stock-page" data-example={live ? undefined : true}>
       <div className="stock-side">
         <Watchlist items={items} selected={view.symbol} onSelect={(symbol) => change({ symbol })} empty={watch.state === 'failed' ? '관심 종목을 불러오지 못했어요.' : '관심 종목이 없어요.'} />
         <OrderBookTable book={book} price={tick?.price ?? null} prevClose={prevClose} ratio={book?.quantityRatio ?? null} empty={!live ? '시세에 연결되면 보여요' : state.unavailable ? '받을 수 없어요' : undefined} />
       </div>
-      <section className="stock-main" aria-label={`${name} 차트`}>
+      <section className="stock-main" data-block="chart" aria-label={`${name} 차트`}>
         <div className="stock-bar">
           <LiveQuote state={state} name={name} quote={quote} />
           <div className="stock-tools">
@@ -167,7 +171,7 @@ export function StockPage() {
           <HistoryEmpty history={history} label={frameLabel} onRetry={retry} />
         )}
       </section>
-      <div className="stock-order">
+      <div className="stock-order" data-example>
         <OrderPanel
           // 시세가 붙어도 새로 만들지 않아 직접 넣은 가격이 남는다. 시세에 닿기 전에는 값을 채우지 않는다.
           // 종목이나 거래소를 바꾸면 새로 만들어 앞의 지정가와 수량을 비운다

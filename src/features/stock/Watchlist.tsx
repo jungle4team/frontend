@@ -14,7 +14,7 @@ type Props = {
 export function Watchlist({ items, selected, onSelect, empty }: Props) {
   const title = useId()
   return (
-    <section className="watchlist" aria-labelledby={title}>
+    <section className="watchlist" data-block="watch" aria-labelledby={title}>
       <h2 id={title}>관심 종목</h2>
       {items.length === 0 ? (
         <p className="sub">{empty}</p>

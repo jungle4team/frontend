@@ -3,6 +3,7 @@ import { accountNote, holdingsOf, useAccount } from '../features/account/live'
 import { useSession } from '../features/auth/session'
 import { listed, searchCatalog, useCatalog, useStockNames } from '../features/stock/catalog'
 import { useQuotes } from '../features/stock/quotes'
+import { activity } from '../features/activity/collector'
 import { StockList, type StockLine } from '../features/stock/StockList'
 import { StockTable, type StockRow } from '../features/stock/StockTable'
 import { toggleWatch, useRecent, useWatched } from '../features/stock/watch'
@@ -43,6 +44,7 @@ export function HomePage() {
   const quotes = useQuotes(userId, [...new Set([...symbols, ...recent])], 'KRX')
 
   const open = (symbol: string) => {
+    activity.view({ type: 'stock_view', symbol })
     rememberStockView({ symbol })
     const tab = homeTab(getTabs())
     if (!tab) return goPage('stock')
@@ -74,7 +76,7 @@ export function HomePage() {
   return (
     <div className="home-page">
       <h1 className="sr-only">홈</h1>
-      <section className="home-panel home-mine" aria-label="내 종목">
+      <section className="home-panel home-mine" aria-label="내 종목" data-block={mine === 'watch' ? 'watch' : 'mine'}>
         <header>
           <Segmented
             label="내 종목 고르기"
