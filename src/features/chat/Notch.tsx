@@ -2,6 +2,7 @@
 // 접기·Esc로만 닫는다. 화면은 controls로만 바꾸고 AI가 바꾼 것은 되돌릴 수 있다. 주문 함수는 부르지 않는다
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { sideScroll } from '../../shared/ui/sideScroll'
+import { workspaceRequest } from '../workspace/workspaceRequest'
 import { before, changed, respond, type Answer } from './commands'
 import { countUse, LIMIT, loadChats, saveChats, usedToday } from './history'
 import './Notch.css'
@@ -113,7 +114,13 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
     let answer: Answer = { reply: { text: `오늘 쓸 수 있는 ${LIMIT}번을 모두 썼어요.\n시세와 주문은 그대로 쓸 수 있어요.`, failed: true } }
     if (usedToday() < LIMIT) {
       setUsed(countUse())
-      answer = respond(text, now)
+      const layout = workspaceRequest(text, () => owner !== undefined && !document.querySelector('dialog[open], [role="dialog"][aria-modal="true"], .my-page[data-editing]'))
+      if (!layout) answer = respond(text, now)
+      else if (!layout.ok) answer = { reply: { text: layout.message, failed: true } }
+      else {
+        if (now.screen !== 'my') controls.apply({ screen: 'my' })
+        answer = { reply: { text: '내 탭에 적용했어요.' } }
+      }
     }
     let reply = answer.back ? stepBack(answer.back === 'redo') : answer.reply
     if (!answer.back && apply(now, answer.change)) reply = { ...reply, actions: [{ label: '되돌리기', kind: 'undo' }, ...(reply.actions ?? [])] }

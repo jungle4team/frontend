@@ -139,6 +139,12 @@ export function inReadingOrder(items: Item[]): Item[] {
 const at = (type: BlockType, x: number, y: number, w: number, h: number): Item => ({ id: type, type, x, y, w, h })
 
 export const PRESETS = {
+  short: {
+    label: '단타',
+    name: '단타',
+    about: '관심 종목, 1분봉, 호가',
+    items: [at('watch', 0, 0, 10, 24), { ...at('chart', 10, 0, 26, 24), frame: '1m' }, at('book', 36, 0, 12, 24)],
+  },
   blank: { label: '빈 탭', name: '새 탭', about: '블록을 직접 골라 담기', items: [] },
   mix: {
     label: '한눈에 보기',
