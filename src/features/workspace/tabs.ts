@@ -96,7 +96,7 @@ export function freeName(list: Tab[], name: string) {
 export function addTab(tabs: Tabs, name: string, items: Item[]): Tabs {
   if (tabs.list.length >= MAX_TABS) return tabs
   const tab = { id: tabs.next, name: freeName(tabs.list, name.trim().slice(0, NAME_LENGTH) || '새 탭'), items }
-  return { list: [...tabs.list, tab], current: tab.id, next: tabs.next + 1 }
+  return { ...tabs, list: [...tabs.list, tab], current: tab.id, next: tabs.next + 1 }
 }
 
 export function removeTab(tabs: Tabs, id: number): Tabs {
