@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { holdingsOf, useAccount } from '../features/account/live'
+import { activity } from '../features/activity/collector'
 import { IndexStrip } from '../features/briefing/IndexStrip'
 import { INDEXES, NEWS } from '../features/briefing/mock'
 import { NewsList } from '../features/briefing/NewsList'
@@ -83,7 +84,7 @@ export function HomePage() {
         <IndexStrip indexes={INDEXES} onOpen={() => goPage('briefing')} />
       </div>
       <div className="home-left">
-        <section className="home-panel home-mine" aria-label="내 종목">
+        <section className="home-panel home-mine" aria-label="내 종목" data-block={mine !== 'watch' && account.kind === 'live' ? 'mine' : undefined}>
           <header>
             <Segmented label="내 종목 고르기" options={MINE} value={mine} onChange={setMine} />
             {(mine === 'watch' || account.kind === 'sample') && <span className="mock-tag">예시 데이터</span>}
@@ -92,7 +93,10 @@ export function HomePage() {
             items={mine === 'watch' ? linesOf(watched) : held}
             empty={mine === 'watch' ? '표의 ☆을 누르면 여기에 담겨요' : heldEmpty}
             watched={watched}
-            onOpen={open}
+            onOpen={symbol => {
+              open(symbol)
+              if (mine !== 'watch' && account.kind === 'live' && !homeTab(getTabs())) activity.view({ type: 'stock_view', symbol })
+            }}
             onToggle={toggle}
           />
         </section>

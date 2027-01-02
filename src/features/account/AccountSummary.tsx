@@ -20,7 +20,7 @@ export function AccountSummary({ balance, onRefresh }: Props) {
   const cost = holdingsValueKrw - evaluationPnlKrw
 
   return (
-    <section className="account-summary" aria-label="요약">
+    <section className="account-summary" data-block="acSum" aria-label="요약">
       <dl>
         <div className="total">
           <dt>

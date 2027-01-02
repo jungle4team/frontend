@@ -1,0 +1,8 @@
+.activity-panel { background: var(--panel); padding: 1.3rem; border-radius: .8rem; font-size: .94rem }
+.activity-panel p { line-height: 1.65; margin: .55rem 0; color: var(--sub) }
+.activity-panel label { display: block; margin-top: 1.3rem; font-weight: 650 }
+.activity-panel button { padding: .55rem .8rem; border-radius: .5rem; background: var(--well) }
+.activity-overflow { overflow-x: auto; margin-block: 1rem }
+.activity-overflow table { width: 100%; white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums }
+.activity-overflow th, .activity-overflow td { padding: .6rem; border-bottom: 1px solid var(--line) }
+.activity-overflow tr th:first-child { text-align: left }

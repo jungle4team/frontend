@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { recordView } from '../features/analysis/log'
 import { useSession } from '../features/auth/session'
+import { activity } from '../features/activity/collector'
 import { CandleChart } from '../features/chart/CandleChart'
 import { DrawingMenu } from '../features/chart/DrawingMenu'
 import { aggregate, isIntraday } from '../features/chart/frames'
@@ -49,7 +50,10 @@ export function StockPage() {
   const [fill, setFill] = useState(orderFill)
   useEffect(() => setOrderFill(undefined), [])
   if (fill && fill.symbol !== view.symbol) setFill(undefined)
-  const change = (next: Partial<StockView>) => rememberStockView(next)
+  const change = (next: Partial<StockView>) => {
+    rememberStockView(next)
+    if (live && next.symbol) activity.view({ type: 'stock_view', symbol: next.symbol })
+  }
   const chart = useSyncExternalStore(subscribeSettings, loadSettings)
   const dark = useIsDark()
   const drawing = useDrawing(view.symbol)
@@ -103,7 +107,7 @@ export function StockPage() {
   }
 
   return (
-    <div className="stock-page">
+    <div className="stock-page" data-example={live ? undefined : true}>
       <div className="stock-side">
         <Watchlist items={items} selected={view.symbol} onSelect={(symbol) => change({ symbol })} note={!live || quotes.kind === 'live' ? undefined : tick ? '다른 종목은 예시' : '예시'} />
         {live ? (
@@ -112,7 +116,7 @@ export function StockPage() {
           <OrderBookTable book={sampleBook} price={stock.price} prevClose={stock.prevClose} />
         )}
       </div>
-      <section className="stock-main" aria-label={`${stock.name} 차트`}>
+      <section className="stock-main" data-block="chart" aria-label={`${stock.name} 차트`}>
         <div className="stock-bar">
           {live ? <LiveQuote state={state} name={stock.name} flags={flags} /> : <StockHeader {...stock} />}
           <div className="stock-tools">
@@ -160,7 +164,7 @@ export function StockPage() {
           <HistoryEmpty history={history} label={frameLabel} onRetry={retry} />
         )}
       </section>
-      <div className="stock-order">
+      <div className="stock-order" data-example>
         <OrderPanel
           // 예시에서 실시간으로 바뀌면 새로 만들어, 예시 값이 주문 칸에 남지 않게 한다
           key={`${stock.symbol}:${live ? 'live' : 'sample'}`}

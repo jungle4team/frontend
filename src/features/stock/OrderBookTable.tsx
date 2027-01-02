@@ -53,7 +53,7 @@ export function OrderBookTable({ book, price, prevClose, ratio, empty = '기다�
   )
 
   return (
-    <section className="orderbook" aria-labelledby={title}>
+    <section className="orderbook" data-block="book" aria-labelledby={title}>
       <h2>
         <span id={title}>호가</span>
         {name && <small className="sub">{name}</small>}

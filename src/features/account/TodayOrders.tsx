@@ -11,7 +11,7 @@ export function TodayOrders({ orders }: { orders: TodayOrder[] }) {
     .sort((a, b) => b.orderedAt.localeCompare(a.orderedAt))
 
   return (
-    <section className="account-panel" aria-labelledby="orders-title">
+    <section className="account-panel" data-block="acOrd" aria-labelledby="orders-title">
       <header>
         <h2 id="orders-title">오늘 주문</h2>
         <div className="account-filters" role="group" aria-label="주문 상태">
