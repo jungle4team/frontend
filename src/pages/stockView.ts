@@ -64,6 +64,7 @@ export function pairDisplay(view: StockView, live: boolean) {
 }
 
 export function rememberStockView(next: Partial<StockView>) {
+  if (next.venue && filled && filled.venue !== next.venue) setOrderFill(undefined)
   remembered.set({ ...remembered.get(), ...next })
 }
 

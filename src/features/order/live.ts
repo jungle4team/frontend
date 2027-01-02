@@ -4,14 +4,14 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { readApiResponse, type ApiError, type ApiResult } from '../../shared/api/response'
 import { createStore } from '../../shared/store'
 import { currentSession, refreshSession } from '../auth/session'
+import { tradingDay } from '../market/tradingDay'
 import { askedPrice } from './rules'
 import { venueOf, type Capacity, type LiveReview, type OrderState, type OrderVenue, type OrderView, type Terms } from './types'
 
 type LiveStatus = { review: LiveReview; state: OrderState }
 
 const base = (accountId: number) => `/api/accounts/${accountId}/live-orders`
-/** 주문 거래일. 한국 날짜다 */
-export const tradingDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date())
+export { tradingDay } from '../market/tradingDay'
 
 const NETWORK: ApiError = { status: 0, code: 'NETWORK', message: '' }
 

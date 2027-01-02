@@ -75,9 +75,10 @@ export function readStatus(result: ApiResult<Status>, asked?: Instrument): Order
   const data = result.data
   if (!data) return block('UNKNOWN')
   const { reason } = data
-  if (data.mode === 'DISABLED') return block('LIVE_DISABLED')
-  if (data.mode !== 'LIVE') return block('UNKNOWN')
   const accountId = Number.isSafeInteger(data.accountId) && (data.accountId as number) > 0 ? (data.accountId as number) : undefined
+  // 신규 주문을 중지한 서버도 본인 계좌의 체결 알림은 제공할 수 있다.
+  if (data.mode === 'DISABLED') return block('LIVE_DISABLED', data.accountConnected === true ? accountId : undefined)
+  if (data.mode !== 'LIVE') return block('UNKNOWN')
   if (reason === 'READY') {
     const open = data.accountConnected === true && data.orderEnabled === true && data.orderLocked === false
     if (!open || accountId === undefined) return block('UNKNOWN')
