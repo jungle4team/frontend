@@ -3,10 +3,11 @@
 import { useSyncExternalStore } from 'react'
 import { createStore } from '../../shared/store'
 import { reloadAccount } from '../account/live'
+import type { Venue } from '../market/types'
 import { createLiveCancel, createLiveDraft, forgetCapacity, liveCapacity, liveErrorText, matchesDraft, submitLive } from './live'
 import { refreshLive } from './refresh'
 import { orderProblem } from './rules'
-import { blockedText, orderTarget } from './target'
+import { blockedText, orderPermit, orderTarget, permitProblem } from './target'
 import { checkOf, currentOrders, isBlocking, markCanceling, removeOrder, saveOrder, settleSubmit, type Tracked } from './tracked'
 import type { OrderVenue, OrderView, Side } from './types'
 
@@ -26,6 +27,8 @@ export type ReviewState = {
   busy: 'draft' | 'send' | null
   /** 지금 검토를 AI 요청이 열었다. 새 말이 왔을 때 사람이 연 것은 멈추지 않는다 */
   byAgent: boolean
+  /** 만드는 중이거나 확인 중인 새 주문의 종목과 거래소. 취소 요청에는 없다 */
+  at?: { symbol: string; venue: OrderVenue }
   /** 서버가 받지 않은 주문. 그 종목의 주문 칸에 보인다 */
   refused: { symbol: string; message: string } | null
 }
@@ -93,7 +96,8 @@ export async function startOrderReview({ symbol, venue, side, quantity, orderTyp
   store.set(IDLE)
   if (orderType !== 'LIMIT' || limitPrice === null) return fail('지금 주문 칸은 지정가만 돼요. 시장가 주문 확인은 아직 열 수 없어요.')
 
-  store.set({ ...IDLE, busy: 'draft', byAgent })
+  const at = { symbol, venue }
+  store.set({ ...IDLE, busy: 'draft', byAgent, at })
   let message: string
   try {
     const target = await orderTarget()
@@ -107,9 +111,9 @@ export async function startOrderReview({ symbol, venue, side, quantity, orderTyp
       store.set(IDLE)
       return fail('접수 여부를 모르는 주문부터 확인해 주세요.')
     }
-    const capacity = await liveCapacity(target.accountId, symbol, limitPrice)
+    const [capacity, permit] = await Promise.all([liveCapacity(target.accountId, symbol, limitPrice), orderPermit(at)])
     if (mine !== turn) return fail(STALE)
-    const problem = orderProblem(side, limitPrice, quantity, capacity)
+    const problem = orderProblem(side, limitPrice, quantity, capacity) || permitProblem(permit, venue, quantity)
     if (problem) {
       store.set(IDLE)
       return fail(problem)
@@ -118,7 +122,7 @@ export async function startOrderReview({ symbol, venue, side, quantity, orderTyp
     const result = await createLiveDraft(target.accountId, venue, terms)
     if (mine !== turn) return fail(STALE)
     if (result.ok && result.data && matchesDraft(result.data, target.accountId, venue, terms)) {
-      store.set({ ...IDLE, byAgent, review: { name, draft: result.data, said } })
+      store.set({ ...IDLE, byAgent, at, review: { name, draft: result.data, said } })
       return { ok: true }
     }
     if (result.ok) message = result.data ? '주문 서버가 돌려준 조건이 요청과 달라 확인 창을 열지 않았어요.' : '주문 서버의 응답을 확인할 수 없어요.'
@@ -211,6 +215,12 @@ export function cancelReview() {
   if (store.get().busy === 'send') return
   turn++
   store.set(IDLE)
+}
+
+/** 보는 종목이나 거래소가 바뀌면, 앞의 것으로 만들던 초안과 확인 창을 버린다. 보내는 중인 주문은 두고 결과를 받는다 */
+export function dropOtherDraft(symbol: string, venue: Venue) {
+  const { at } = store.get()
+  if (at && (at.symbol !== symbol || at.venue !== venue)) cancelReview()
 }
 
 /** AI가 만들던 초안만 그만둔다. 사람이 만들던 것과 이미 뜬 확인 창은 둔다 */

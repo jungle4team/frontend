@@ -25,7 +25,7 @@ function fakeServer() {
     vi.fn(async (url: string, init?: RequestInit) => {
       const data = (value: unknown) => new Response(JSON.stringify({ data: value }))
       // 상태와 가능 금액은 바로 답하고 세지 않는다. 붙잡고 세는 것은 초안이다
-      if (url === '/api/trading/status') return data({ mode: 'LIVE', accountId: 7, accountConnected: true, orderEnabled: true, orderLocked: false, executionFeedConnected: true, reason: 'READY' })
+      if (url.startsWith('/api/trading/status')) return data({ mode: 'LIVE', accountId: 7, accountConnected: true, orderEnabled: true, orderLocked: false, executionFeedConnected: true, reason: 'READY' })
       if (url.includes('/order-capacity')) return data({ buyableAmountKrw: 10_000_000, sellableQuantity: 0 })
       calls.push(url)
       const terms = JSON.parse(String(init?.body))

@@ -1,11 +1,13 @@
 // 지금 실전 주문 검토를 열 수 있는지. 서버의 GET /api/trading/status만 보고 정하고, 확실하지 않으면 막는다.
 // 상태 조회는 한국투자증권에 접속하지 않고 주문 활동 시간도 늘리지 않는다
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { readApiResponse, type ApiResult } from '../../shared/api/response'
+import { formatNumber } from '../../shared/format'
 import { createStore } from '../../shared/store'
 import { onAccountLinked } from '../auth/kisAccount'
 import { currentSession, refreshSession, useSession } from '../auth/session'
 import { setOrderAccount } from './tracked'
+import type { OrderVenue } from './types'
 
 export type Blocked =
   | 'LOGIN_REQUIRED'
@@ -17,9 +19,13 @@ export type Blocked =
   | 'NO_PERMISSION'
   | 'UNKNOWN'
 
+/** 오늘 이 계좌로 그 종목을 그 거래소에 낼 수 있는지와 주문 한 건의 수량 상한. 거래 시간과 잔고는 따로 본다 */
+export type Permit = { permitted: boolean; maxQuantity: number }
+export type Instrument = { symbol: string; venue: OrderVenue }
+
 /** accountId는 서버가 정한 주문 계좌. feed는 개인 체결통보 구독이 유지 중인지이고, 주문 결과를 뜻하지 않는다 */
 export type OrderTarget =
-  | { ready: true; accountId: number; feed: boolean }
+  | { ready: true; accountId: number; feed: boolean; permit?: Permit }
   | { ready: false; reason: Blocked; accountId?: number }
 
 const BLOCKED_TEXT: Record<Blocked, string> = {
@@ -44,9 +50,24 @@ type Status = {
   orderLocked?: unknown
   executionFeedConnected?: unknown
   reason?: unknown
+  /** 종목을 함께 물었을 때만 온다. 이 필드가 없는 서버는 초안을 만들 때 가린다 */
+  instrument?: { symbol?: unknown; venue?: unknown; permitted?: unknown; maxQuantity?: unknown } | null
 }
 
-export function readStatus(result: ApiResult<Status>): OrderTarget {
+/** 묻지 않은 종목의 답이거나 모양이 다르면 주문할 수 없는 것으로 본다 */
+function readPermit(got: Status['instrument'], asked: Instrument | undefined): Permit | undefined {
+  if (!asked || !got) return undefined
+  const mine = got.symbol === asked.symbol && got.venue === asked.venue && got.permitted === true
+  return mine && Number.isSafeInteger(got.maxQuantity) && (got.maxQuantity as number) > 0 ? { permitted: true, maxQuantity: got.maxQuantity as number } : { permitted: false, maxQuantity: 0 }
+}
+
+export function permitProblem(permit: Permit | undefined, venue: OrderVenue, quantity: number): string {
+  if (!permit) return ''
+  if (!permit.permitted) return `오늘은 이 종목을 ${venue}에 주문할 수 없어요. 주문이 허용된 종목인지 확인해 주세요.`
+  return quantity > permit.maxQuantity ? `이 종목은 한 번에 ${formatNumber(permit.maxQuantity)}주까지 주문할 수 있어요.` : ''
+}
+
+export function readStatus(result: ApiResult<Status>, asked?: Instrument): OrderTarget {
   if (!result.ok) {
     if (result.error.status === 401) return block('LOGIN_REQUIRED')
     return block(result.error.code === 'CONSENT_REQUIRED' ? 'CONSENT_REQUIRED' : 'UNKNOWN')
@@ -59,7 +80,9 @@ export function readStatus(result: ApiResult<Status>): OrderTarget {
   const accountId = Number.isSafeInteger(data.accountId) && (data.accountId as number) > 0 ? (data.accountId as number) : undefined
   if (reason === 'READY') {
     const open = data.accountConnected === true && data.orderEnabled === true && data.orderLocked === false
-    return open && accountId !== undefined ? { ready: true, accountId, feed: data.executionFeedConnected === true } : block('UNKNOWN')
+    if (!open || accountId === undefined) return block('UNKNOWN')
+    const permit = readPermit(data.instrument, asked)
+    return { ready: true, accountId, feed: data.executionFeedConnected === true, ...(permit && { permit }) }
   }
   if (reason === 'CONSENT_REQUIRED' || reason === 'LIVE_DISABLED' || reason === 'ACCOUNT_REQUIRED' || reason === 'MULTIPLE_ACCOUNTS') return block(reason)
   if (reason === 'ORDER_LOCKED' || reason === 'NO_PERMISSION') return block(reason, accountId)
@@ -76,10 +99,11 @@ const signedInId = () => {
   return session.status === 'member' ? session.me.userId : undefined
 }
 
-async function ask(): Promise<OrderTarget> {
+async function ask(asked?: Instrument): Promise<OrderTarget> {
+  const query = asked ? `?${new URLSearchParams(asked)}` : ''
   try {
-    const response = await fetch('/api/trading/status', { cache: 'no-store', signal: AbortSignal.timeout(5000) })
-    return readStatus(await readApiResponse<Status>(response))
+    const response = await fetch(`/api/trading/status${query}`, { cache: 'no-store', signal: AbortSignal.timeout(5000) })
+    return readStatus(await readApiResponse<Status>(response), asked)
   } catch {
     return block('UNKNOWN')
   }
@@ -92,6 +116,29 @@ let latest: Promise<OrderTarget>
 export function orderTarget(): Promise<OrderTarget> {
   latest = lookUp()
   return latest
+}
+
+/** 그 종목과 거래소의 주문 권한만 따로 묻는다. 계좌 상태는 바꾸지 않는다. 알 수 없으면 undefined이고 서버가 초안에서 가린다 */
+export async function orderPermit(asked: Instrument): Promise<Permit | undefined> {
+  const target = await ask(asked)
+  return target.ready ? target.permit : undefined
+}
+
+/** 화면에 보일 권한. 종목이나 거래소를 바꾸면 앞의 답은 쓰지 않는다 */
+export function usePermit(accountId: number | undefined, symbol: string, venue: OrderVenue | null): Permit | undefined {
+  const key = accountId !== undefined && venue ? `${accountId}:${symbol}:${venue}` : ''
+  const [held, setHeld] = useState<{ key: string; permit?: Permit }>()
+  useEffect(() => {
+    if (!key || !venue) return
+    let gone = false
+    void orderPermit({ symbol, venue }).then((permit) => {
+      if (!gone) setHeld({ key, permit })
+    })
+    return () => {
+      gone = true
+    }
+  }, [key, symbol, venue])
+  return key && held?.key === key ? held.permit : undefined
 }
 
 async function lookUp(): Promise<OrderTarget> {

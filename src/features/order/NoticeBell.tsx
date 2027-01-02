@@ -7,6 +7,7 @@ import { loadOlder, markRead, noticeText, useNotices, waitingSymbols, watchNotic
 import { cancelReview, reviewState } from './review'
 import { useOrderTarget } from './target'
 import { useOrders } from './tracked'
+import type { OrderVenue } from './types'
 import './NoticeBell.css'
 
 const stockName = (symbol: string) => STOCKS.find((stock) => stock.symbol === symbol)?.name ?? symbol
@@ -23,7 +24,7 @@ function KeepQuotes({ symbol }: { symbol: string }) {
   return null
 }
 
-export function NoticeBell({ onOpen }: { onOpen: (symbol: string) => void }) {
+export function NoticeBell({ onOpen }: { onOpen: (symbol: string, venue?: OrderVenue) => void }) {
   const target = useOrderTarget()
   // 확인하는 중이거나 잠깐 확인하지 못해도, 받던 계좌의 알림은 끊지 않는다
   const [accountId, setAccountId] = useState<number>()
@@ -66,7 +67,7 @@ export function NoticeBell({ onOpen }: { onOpen: (symbol: string) => void }) {
   function open(notice: Notice) {
     if (notice.readAt === null) void markRead(notice.id)
     if (box.current) box.current.open = false
-    onOpen(notice.symbol)
+    onOpen(notice.symbol, notice.venue)
   }
 
   return (
