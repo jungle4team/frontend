@@ -1,0 +1,36 @@
+name: Notify infra after a verified release
+on:
+  workflow_run:
+    workflows: ["Promote existing image"]
+    types: [completed]
+    branches: [main]
+
+# This job does not execute repository code or read build artifacts.
+permissions: {}
+jobs:
+  notify:
+    if: >-
+      github.repository == 'jungle4team/frontend' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.path == '.github/workflows/promote.yml' &&
+      github.event.workflow_run.actor.type == 'User' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ask infra to independently verify the merged main revision
+        env:
+          GH_TOKEN: ${{ secrets.INFRA_DISPATCH_TOKEN }}
+          RELEASE: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE" =~ ^[0-9a-f]{40}$ ]]
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::Missing INFRA_DISPATCH_TOKEN. Check the fallback sync."
+            exit 1
+          fi
+          gh api --method POST repos/jungle4team/infra/actions/workflows/production.yml/dispatches \
+            -f ref=main -f 'inputs[service]=frontend' -f "inputs[release]=$RELEASE"
