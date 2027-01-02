@@ -3,7 +3,7 @@ import { tradingDay } from './tradingDay'
 import type { BookState, Book, Candle, Freshness, Selection, ServerMessage, Source, Tick } from './types'
 
 export type MarketState = {
-  /** off: 다시 붙어 봐도 시세 서버에 한 번도 연결되지 않았다. 화면은 예시 값을 쓴다 */
+  /** off: 다시 붙어 봐도 시세 서버에 한 번도 연결되지 않았다 */
   link: 'connecting' | 'off' | 'open' | 'lost'
   source: Source | null
   tradingDay: string

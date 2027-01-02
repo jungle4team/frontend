@@ -1,8 +1,8 @@
 // 편집할 때의 윗줄: 탭 이름과 시작 종목, 되돌리기, 빈틈 채우기, 블록 목록, 탭 복제·삭제, 완료
 import { Icon } from '../../shared/ui/Icon'
 import { SureButton } from '../../shared/ui/SureButton'
-import { quote } from '../stock/mock'
-import { useList, watchList } from '../stock/watch'
+import { useStockNames } from '../stock/catalog'
+import { useWatched } from '../stock/watch'
 import { fill } from './edit'
 import { COPY, FILL, LIST, REDO, TRASH, UNDO } from './icons'
 import { addTab, canStep, changeTab, commitItems, getTabs, MAX_TABS, NAME_LENGTH, removeTab, renameTab, setTabs, stepItems, type Tab } from './tabs'
@@ -18,9 +18,10 @@ type Props = {
 }
 
 export function EditBar({ tab, count, listOpen, onList, onEdit }: Props) {
-  const watched = useList(watchList)
+  const watched = useWatched().symbols
   const { undo, redo } = canStep(tab.id)
   const symbols = tab.start && !watched.includes(tab.start) ? [tab.start, ...watched] : watched
+  const nameOf = useStockNames()
 
   // 비우면 쓰던 이름을 그대로 둔다
   const rename = (input: HTMLInputElement) => {
@@ -63,7 +64,7 @@ export function EditBar({ tab, count, listOpen, onList, onEdit }: Props) {
           <option value="">마지막에 보던 종목</option>
           {symbols.map((symbol) => (
             <option key={symbol} value={symbol}>
-              {quote(symbol).name}
+              {nameOf(symbol)}
             </option>
           ))}
         </select>

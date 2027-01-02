@@ -33,7 +33,6 @@ export const SETS: readonly BlockSet[] = [
       at('book~2', 'book', 24, 13, 24, 11, { symbol: '000660' }),
     ],
   },
-  { id: 'open', name: '장 시작 전', about: PRESETS.open.about, items: PRESETS.open.items },
   { id: 'account', name: '내 계좌 모음', about: PRESETS.account.about, items: PRESETS.account.items },
 ]
 

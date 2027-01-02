@@ -58,7 +58,7 @@ export function PastChats({ chats, currentId, used, find, findRef, onFind, onNew
           {!list.length && <li className="none">{word ? '찾는 대화가 없어요' : '아직 대화가 없어요'}</li>}
         </ul>
       </div>
-      <small className="notch-use" title="오늘 AI를 쓴 횟수예요. 한도는 예시예요">
+      <small className="notch-use" title="오늘 이 브라우저에서 AI를 쓴 횟수예요">
         오늘 {used} / {LIMIT}번
       </small>
     </>

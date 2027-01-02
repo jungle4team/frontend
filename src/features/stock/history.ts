@@ -1,4 +1,4 @@
-// 일·주·월봉을 서버에서 받는다(backend docs/market-rest.md). 로그인하고 실계좌를 연결한 사람만 받을 수 있다
+// 일·주·월봉을 서버에서 받는다(backend docs/market-rest.md). 로그인한 사람만 받을 수 있다
 import { useEffect, useState } from 'react'
 import { readApiResponse } from '../../shared/api/response'
 import { aggregate } from '../chart/frames'
@@ -11,10 +11,10 @@ type Venue = 'KRX' | 'NXT' | 'INTEGRATED'
 type Candle = { tradingDay: string; open: number; high: number; low: number; close: number; volume: number }
 
 export type History =
-  /** 이 사람에게는 줄 수 없다(로그인·계좌 연결 전, 그런 기능이 없는 서버). 예시 값을 보인다 */
-  | { kind: 'sample' }
+  /** 줄 수 있는 봉이 없다(로그인 전, 그런 기능이 없는 서버, 없는 종목) */
+  | { kind: 'none' }
   | { kind: 'loading' }
-  /** 줄 수 있는데 이번에 못 받았다. 예시 값으로 채우지 않는다 */
+  /** 줄 수 있는데 이번에 못 받았다 */
   | { kind: 'failed' }
   | { kind: 'real'; bars: Bar[] }
 
@@ -46,7 +46,7 @@ export async function fetchHistory(symbol: string, venue: Venue, frame: HistoryF
   try {
     // 월봉은 서버가 한투를 여러 번 불러 오래 걸릴 수 있다
     const result = await readApiResponse<{ candles: Candle[] }>(await fetch(historyPath(symbol, venue, frame, now), { signal: AbortSignal.timeout(60_000) }))
-    if (!result.ok) return { kind: [401, 403, 404].includes(result.error.status) ? 'sample' : 'failed' }
+    if (!result.ok) return { kind: [401, 403, 404].includes(result.error.status) ? 'none' : 'failed' }
     const candles = result.data?.candles
     if (!Array.isArray(candles) || !candles.every(isCandle)) return { kind: 'failed' }
     const bars = candles.map(({ tradingDay, open, high, low, close, volume }) => ({ time: Date.parse(tradingDay + 'T00:00:00Z'), open, high, low, close, volume }))
@@ -59,7 +59,7 @@ export async function fetchHistory(symbol: string, venue: Venue, frame: HistoryF
 /** 화면을 오갈 때마다 다시 부르지 않게 잠깐 들고 있는다 */
 const KEEP = 60_000
 const held = new Map<string, { at: number; result: Result }>()
-const SAMPLE: History = { kind: 'sample' }
+const NONE: History = { kind: 'none' }
 const LOADING: History = { kind: 'loading' }
 
 /** userId가 없거나 frame이 null이면 부르지 않는다 */
@@ -83,7 +83,7 @@ export function useHistory(userId: number | undefined, symbol: string, venue: Ve
     }
   }, [key, symbol, venue, frame, attempt])
 
-  const history: History = !key ? SAMPLE : got?.key === key ? got.result : LOADING
+  const history: History = !key ? NONE : got?.key === key ? got.result : LOADING
   return {
     history,
     retry: () => {

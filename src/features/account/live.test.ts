@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { accountErrorText, fetchAccount, fetchAccountOf, holdingsOf } from './live'
-import { balance, todayOrders } from './mock'
+import { accountErrorText, accountNote, fetchAccount, fetchAccountOf, holdingsOf } from './live'
+import { balance, todayOrders } from './testData'
 
 type Reply = [status: number, body: unknown]
 
@@ -45,7 +45,7 @@ describe('fetchAccount', () => {
     expect(await fetchAccount()).toBe('signed-out')
   })
 
-  it('잔고가 실패하면 예시 값 대신 까닭을 돌려준다', async () => {
+  it('잔고가 실패하면 까닭을 돌려준다', async () => {
     serve({ '/api/accounts': LINKED, '/api/accounts/42/balance': error(403, 'KIS_AUTH_FAILED') })
     expect(await fetchAccount()).toEqual({ kind: 'failed', text: accountErrorText({ status: 403, code: 'KIS_AUTH_FAILED', message: '-' }) })
   })
@@ -124,9 +124,11 @@ describe('fetchAccountOf', () => {
 })
 
 describe('holdingsOf', () => {
-  it('실제 계좌를 모를 때는 예시 종목을 넣지 않는다', () => {
-    expect(holdingsOf({ kind: 'sample' }).length).toBeGreaterThan(0)
-    for (const account of [{ kind: 'loading' }, { kind: 'unlinked' }, { kind: 'failed', text: '-' }] as const) expect(holdingsOf(account)).toEqual([])
+  it('계좌를 모를 때는 비우고 까닭을 적는다', () => {
+    for (const account of [{ kind: 'none' }, { kind: 'loading' }, { kind: 'unlinked' }, { kind: 'failed', text: '-' }] as const) {
+      expect(holdingsOf(account)).toEqual([])
+      expect(accountNote(account)).toBeTruthy()
+    }
     expect(holdingsOf({ kind: 'live', accountId: 7, balance: { ...balance(), holdings: [] }, orders: [] })).toEqual([])
   })
 })

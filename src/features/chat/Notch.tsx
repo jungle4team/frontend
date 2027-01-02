@@ -31,11 +31,10 @@ const NO_AGENT: Record<Exclude<Extract<AgentResult, { ok: false }>['reason'], 'u
   invalid: 'AI 서버의 답을 읽지 못했어요.',
 }
 
-const HOME_ASKS = ['삼성전자 보여줘', '내 계좌 어때?', '성과 리포트 보여줘', '어두운 화면으로 바꿔줘', '예수금 얼마 있어?', '브리핑 열어줘']
+const HOME_ASKS = ['삼성전자 보여줘', '내 계좌 어때?', '보유 종목 알려줘', '어두운 화면으로 바꿔줘', '예수금 얼마 있어?', '주문 내역 보여줘']
 const ASKS: Record<Screen, string[]> = {
   home: HOME_ASKS,
-  account: ['예수금 얼마 있어?', '보유 종목 알려줘', '성과 리포트 보여줘', '포트폴리오 점검해줘', '행동 로그 보여줘', '밝은 화면으로 바꿔줘'],
-  briefing: ['삼성전자 얼마야?', '내 계좌 어때?', '홈으로 가줘', '어두운 화면으로 바꿔줘'],
+  account: ['예수금 얼마 있어?', '보유 종목 알려줘', '주문 내역 보여줘', '홈으로 가줘', '밝은 화면으로 바꿔줘'],
   my: HOME_ASKS,
   mypage: HOME_ASKS,
   settings: ['어두운 화면으로 바꿔줘', '밝은 화면으로 바꿔줘', '시스템 설정 따라 해줘', '홈으로 가줘'],

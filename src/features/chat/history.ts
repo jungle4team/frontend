@@ -10,7 +10,7 @@ const LOST: Message = { text: '답을 받지 못했어요. 다시 물어봐 주�
 const USE = 'jay.ai-use'
 const KEEP = 80
 
-/** 하루에 쓸 수 있는 횟수. 예시 값이고, 팀에서 정하면 서버가 센다 */
+/** 하루에 쓸 수 있는 횟수. 팀에서 정하면 서버가 센다 */
 export const LIMIT = 200
 
 const isChat = (value: unknown): value is Chat => {

@@ -4,8 +4,8 @@ import { stockView, subscribeStockView } from '../../pages/stockView'
 import { Icon } from '../../shared/ui/Icon'
 import type { AccountData } from '../account/live'
 import type { Market } from '../market/useMarket'
-import { quote } from '../stock/mock'
-import { useList, watchList } from '../stock/watch'
+import { useStockNames } from '../stock/catalog'
+import { useWatched } from '../stock/watch'
 import { Block } from './Blocks'
 import { isDeco, type Deco } from './deco'
 import { DecoTools, type PaneActions } from './DecoTools'
@@ -50,9 +50,10 @@ export type GridProps = {
 const place = ({ x, y, w, h }: Rect) => ({ '--x': x, '--y': y, '--w': w, '--h': h }) as CSSProperties
 
 function Head({ item, editor }: { item: Item; editor: Editor }) {
-  const watched = useList(watchList)
+  const watched = useWatched().symbols
   const { name, many } = blockInfo(item.type)
   const symbols = item.symbol && !watched.includes(item.symbol) ? [item.symbol, ...watched] : watched
+  const nameOf = useStockNames()
   return (
     <div className="my-head">
       <Icon d={GRIP} />
@@ -62,7 +63,7 @@ function Head({ item, editor }: { item: Item; editor: Editor }) {
           <option value="">연동</option>
           {symbols.map((symbol) => (
             <option key={symbol} value={symbol}>
-              {quote(symbol).name}
+              {nameOf(symbol)}
             </option>
           ))}
         </select>

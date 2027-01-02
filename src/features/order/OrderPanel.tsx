@@ -20,8 +20,8 @@ type Props = {
   bestBid: number | null
   /** 실시간 시세가 늦거나 끊겨서 참고가를 쓸 수 없다 */
   stale?: boolean
-  /** 시세 서버에 닿기 전이라 호가와 참고가가 예시 값이다. 주문 칸에는 채우지 않는다 */
-  sample?: boolean
+  /** 시세 서버에 닿기 전이다. 주문 칸에 값을 채우거나 누르게 하지 않는다 */
+  offline?: boolean
   /** 보고 있는 시장. 주문도 이 거래소로 간다 */
   venue: Venue
   /** 이 시세로는 새 주문을 낼 수 없는 까닭. 괜찮으면 빈 글이고, 있으면 단추를 막는다 */
@@ -41,16 +41,16 @@ const RECHECK = 10_000
  * 밖(대화창, 음성)에서는 처음 값을 채우고 확인 창을 여는 데까지만 한다. 종목이 바뀌거나 새로 담으면 key로 새로 만든다.
  * initial은 새로 만들 때의 처음 값일 뿐이고, 만든 뒤에는 밖에서 바꿀 수 없다
  */
-export function OrderPanel({ symbol, name, price: givenPrice, bestAsk: givenAsk, bestBid: givenBid, stale = false, sample = false, venue, quoteBlock = '', quoteNote = '', initial }: Props) {
+export function OrderPanel({ symbol, name, price: givenPrice, bestAsk: givenAsk, bestBid: givenBid, stale = false, offline = false, venue, quoteBlock = '', quoteNote = '', initial }: Props) {
   const target = useOrderTarget()
   const orders = useOrders()
   const ready = target?.ready === true
   const accountId = target?.ready ? target.accountId : undefined
   const feedOff = target?.ready === true && !target.feed
-  // 실제 계좌로 나가므로 예시 시세는 채우거나 누르게 하지 않는다
-  const price = sample ? null : givenPrice
-  const bestAsk = sample ? null : givenAsk
-  const bestBid = sample ? null : givenBid
+  // 실제 계좌로 나가므로 서버에서 온 시세만 채운다
+  const price = offline ? null : givenPrice
+  const bestAsk = offline ? null : givenAsk
+  const bestBid = offline ? null : givenBid
   const [side, setSide] = useState<Side>(initial?.side ?? 'BUY')
   // 사람이 넣은 값이 먼저다. 그전에는 처음 받은 참고가를 그대로 두어 시세를 따라 움직이지 않게 하고, 시세가 늦어지면 비운다.
   // 양쪽 호가가 있을 때만 새로 채운다

@@ -1,7 +1,7 @@
 // 실전 체결·거부 알림함. 실전 주문을 쓰는 계좌에만 보인다
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useMarket } from '../market/useMarket'
-import { STOCKS } from '../stock/mock'
+import { useStockNames } from '../stock/catalog'
 import { tradingDay } from './live'
 import { loadOlder, markRead, noticeText, useNotices, waitingSymbols, watchNotices, type Notice } from './notices'
 import { cancelReview, reviewState } from './review'
@@ -9,8 +9,6 @@ import { useOrderTarget } from './target'
 import { useOrders } from './tracked'
 import type { OrderVenue } from './types'
 import './NoticeBell.css'
-
-const stockName = (symbol: string) => STOCKS.find((stock) => stock.symbol === symbol)?.name ?? symbol
 
 const timeText = (at: string) =>
   new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(at))
@@ -43,6 +41,7 @@ export function NoticeBell({ onOpen }: { onOpen: (symbol: string, venue?: OrderV
 
   const orders = useOrders()
   const { list, more } = useNotices()
+  const stockName = useStockNames()
   const box = useRef<HTMLDetailsElement>(null)
 
   useEffect(() => {

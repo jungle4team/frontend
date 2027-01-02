@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fetchQuote, loadQuotes } from './quotes'
+import { fetchQuote, knownQuote, loadQuotes } from './quotes'
 
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 const serve = (answer: (url: string) => Response) => {
@@ -43,20 +43,23 @@ describe('loadQuotes', () => {
 
   it('못 받은 종목은 비워 둔다', async () => {
     serve((url) => (url.includes('000660') ? reply({}, 502) : good()))
-    expect(await loadQuotes(1, ['005930', '000660'], 'KRX')).toEqual({ kind: 'live', bySymbol: { '005930': { price: 100_000, prevClose: 100_000 } } })
+    expect(await loadQuotes(1, ['005930', '000660'], 'KRX')).toEqual({ denied: false, bySymbol: { '005930': { price: 100_000, prevClose: 100_000 } } })
   })
 
-  it('로그인이 끝났으면 더 부르지 않고 예시로 돌린다', async () => {
+  it('로그인이 끝났으면 더 부르지 않는다', async () => {
     const fetch = serve(() => reply({}, 401))
-    expect(await loadQuotes(2, ['005930', '000660'], 'KRX')).toEqual({ kind: 'sample' })
+    expect(await loadQuotes(2, ['005930', '000660'], 'KRX')).toEqual({ denied: true, bySymbol: {} })
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
-  it('계좌가 없어 모두 404면 예시, 한 종목만 404면 그 종목만 비운다', async () => {
+  it('값이 없는 종목은 비운다', async () => {
     serve(() => reply({}, 404))
-    expect(await loadQuotes(3, ['005930', '000660'], 'KRX')).toEqual({ kind: 'sample' })
+    expect(await loadQuotes(3, ['005930', '000660'], 'KRX')).toEqual({ denied: false, bySymbol: {} })
     serve((url) => (url.includes('000660') ? reply({}, 404) : good()))
-    expect(await loadQuotes(4, ['005930', '000660'], 'KRX')).toMatchObject({ kind: 'live' })
+    expect(await loadQuotes(4, ['005930', '000660'], 'KRX')).toEqual({ denied: false, bySymbol: { '005930': { price: 100_000, prevClose: 100_000 } } })
+    expect(knownQuote(4, '005930')?.quote.price).toBe(100_000)
+    expect(knownQuote(4, '000660')).toBeUndefined()
+    expect(knownQuote(99, '005930')).toBeUndefined()
   })
 
   it('방금 받은 값은 다시 부르지 않는다', async () => {

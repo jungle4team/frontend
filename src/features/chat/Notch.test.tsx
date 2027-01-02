@@ -11,13 +11,15 @@ import { forgetCapacity } from '../order/live'
 import { setOrderQuote } from '../order/quote'
 import { confirmReview, dropOtherDraft, resetReview, reviewState, setOrderWriting, startOrderReview } from '../order/review'
 import { currentOrders, removeOrder } from '../order/tracked'
+import { setCatalog } from '../stock/catalog'
+import { STOCKS } from '../stock/testData'
 import { startLive, type ScreenResult } from '../voice/live'
 import { usedToday } from './history'
 import { Notch } from './Notch'
 import type { ChartAction } from './voiceChart'
 
 vi.mock('../../shared/ui/sideScroll', () => ({ sideScroll: vi.fn() }))
-vi.mock('../account/live', () => ({ reloadAccount: vi.fn() }))
+vi.mock('../account/live', () => ({ reloadAccount: vi.fn(), accountNote: vi.fn() }))
 vi.mock('../voice/live', () => ({
   voiceSession: async () => ({ limit: 120 }),
   startLive: vi.fn(),
@@ -35,6 +37,7 @@ const undoButton = () => [...document.querySelectorAll<HTMLButtonElement>('.voic
 
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  setCatalog(STOCKS)
   const controls = viewControls('home', 'light', vi.fn())
   const read = () => ({ ...controls.read(), symbol: '000660' })
   location.hash = '#stock'

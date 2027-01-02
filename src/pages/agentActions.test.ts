@@ -4,6 +4,7 @@ import type { AgentResponse } from '../features/agent/api'
 import { forgetCapacity } from '../features/order/live'
 import { setOrderQuote } from '../features/order/quote'
 import { cancelReview, resetReview, reviewState, startOrderReview, type ReviewParams } from '../features/order/review'
+import { stocksAnswer } from '../features/stock/testData'
 import './agentActions'
 import { orderFill, rememberStockView, setOrderFill, stockView } from './stockView'
 
@@ -28,6 +29,7 @@ function fakeServer() {
       // 상태와 가능 금액은 바로 답하고 세지 않는다. 붙잡고 세는 것은 초안이다
       if (url.startsWith('/api/trading/status')) return data({ mode: 'LIVE', accountId: 7, accountConnected: true, orderEnabled: true, orderLocked: false, executionFeedConnected: true, reason: 'READY' })
       if (url.includes('/order-capacity')) return data({ buyableAmountKrw: 10_000_000, sellableQuantity: 0 })
+      if (url.startsWith('/api/stocks?')) return data(stocksAnswer(url))
       calls.push(url)
       const terms = JSON.parse(String(init?.body))
       const review = { id: `o${calls.length}`, accountId: 7, terms, riskPrice: terms.limitPrice, expiresAt: '2030-01-01T00:00:00Z', estimatedPrice: null, expectedAmount: null, projectedWeightPercent: null }
@@ -131,6 +133,40 @@ describe('직접 시작한 주문과 AI 주문', () => {
     trackRequest('after')
     expect(await handleResponse(answer('after'), '삼전 10주 사줘')).toEqual({ kind: 'done' })
     expect(reviewState().review?.draft.terms.symbol).toBe('005930')
+  })
+
+  const other = (id: string, symbol: string): AgentResponse => {
+    const got = answer(id)
+    return { ...got, action: { ...got.action!, params: { ...(got.action!.params as object), symbol } } }
+  }
+
+  it('서버의 종목 목록에서 이름을 찾아 연다. 없는 종목이면 아무것도 바꾸지 않는다', async () => {
+    const server = fakeServer()
+    server.release()
+    trackRequest('missing-stock')
+    expect(await handleResponse(other('missing-stock', '999999'), '1주 사줘')).toMatchObject({ kind: 'failed', message: expect.stringContaining('찾지 못해') })
+    expect(stockView().symbol).toBe('000660')
+    trackRequest('other-stock-no-quote')
+    expect(await handleResponse(other('other-stock-no-quote', '010140'), '1주 사줘')).toMatchObject({ kind: 'failed', message: expect.stringContaining('시세') })
+    // 종목 창은 먼저 열리지만 이전 시세로는 확인 창이 열리지 않는다.
+    expect(stockView().symbol).toBe('010140')
+    expect(reviewState().review).toBeNull()
+    setOrderQuote({ symbol: '010140', venue: 'KRX', block: '' })
+    trackRequest('other-stock')
+    expect(await handleResponse(other('other-stock', '010140'), '1주 사줘')).toEqual({ kind: 'done' })
+    expect(reviewState().review).toMatchObject({ name: '삼성중공업', draft: { terms: { symbol: '010140' } } })
+    expect(stockView().symbol).toBe('010140')
+  })
+
+  it('이름을 찾는 사이에 새로 말하면 옛 요청은 종목을 바꾸지 않는다', async () => {
+    const server = fakeServer()
+    server.release()
+    trackRequest('slow')
+    const running = handleResponse(other('slow', '0001A0'), '1주 사줘')
+    trackRequest('newer')
+    expect(await running).toEqual({ kind: 'skipped' })
+    expect(stockView().symbol).toBe('000660')
+    expect(reviewState()).toMatchObject({ review: null, busy: null })
   })
 
   it('직접 확인한 뒤에 새로 부탁한 AI 주문은 연다', async () => {

@@ -39,14 +39,14 @@ describe('fetchHistory', () => {
     ])
   })
 
-  it('로그인이나 계좌가 없어 못 받으면 예시를 보인다', async () => {
+  it('로그인하지 않았거나 없는 종목이면 봉이 없다', async () => {
     for (const status of [401, 403, 404]) {
       reply({}, status)
-      expect(await fetchHistory('005930', 'KRX', 'day', NOW)).toEqual({ kind: 'sample' })
+      expect(await fetchHistory('005930', 'KRX', 'day', NOW)).toEqual({ kind: 'none' })
     }
   })
 
-  it('받을 수 있는데 실패하면 예시로 채우지 않는다', async () => {
+  it('받을 수 있는데 못 받으면 실패로 알린다', async () => {
     reply({ status: 502, code: 'BAD_GATEWAY', message: '' }, 502)
     expect(await fetchHistory('005930', 'KRX', 'day', NOW)).toEqual({ kind: 'failed' })
     reply({ data: { candles: [{ tradingDay: '2026-12-24' }] } })

@@ -4,8 +4,9 @@ import type { AccountData } from '../account/live'
 import type { ChartSettings } from '../chart/settings'
 import type { Selection } from '../market/types'
 import type { MinuteFrame } from '../market/view'
+import type { Quote } from '../stock/quotes'
 
-export type Screen = 'home' | 'account' | 'briefing' | 'my' | 'settings' | 'mypage' | 'stock'
+export type Screen = 'home' | 'account' | 'my' | 'settings' | 'mypage' | 'stock'
 
 export type View = {
   screen: Screen
@@ -14,15 +15,18 @@ export type View = {
   isPair: boolean
   /** 창을 닫아도 남는 오른쪽 차트 설정. 되돌릴 때도 사용한다. */
   pair?: Selection & { frame?: MinuteFrame }
-  accountTab: 'balance' | 'report' | 'portfolio' | 'log'
   symbol: string
   /** 분·시간봉은 대화창이 고르지는 못하지만, 지금 값과 되돌릴 값으로는 알아야 한다 */
   frame: 'day' | 'week' | 'month' | MinuteFrame
   chart: ChartSettings
   theme: ThemeMode
   watch: string[]
-  /** 로그인한 사람의 계좌. 없으면 예시 계좌로 답한다 */
+  /** 로그인한 사람의 계좌 */
   account?: AccountData
+  /** false면 관심 종목을 아직 서버에서 받지 못했다 */
+  watchReady?: boolean
+  /** 화면이 마지막으로 받은 현재가와 받은 시각. 받은 적이 없으면 undefined */
+  quoteOf?: (symbol: string) => { at: number; quote: Quote } | undefined
 }
 
 /** 화면 쪽(pages)이 만들어 넘겨 준다 */

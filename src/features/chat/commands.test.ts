@@ -1,16 +1,19 @@
-import { describe, expect, it } from 'vitest'
-import { balance, todayOrders } from '../account/mock'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { balance, todayOrders } from '../account/testData'
 import type { AccountData } from '../account/live'
 import { DEFAULT_SETTINGS } from '../chart/settings'
+import { setCatalog } from '../stock/catalog'
+import { STOCKS } from '../stock/testData'
 import { answer, before, changed, forAgent, respond, steps } from './commands'
 import { findStocks } from './stocks'
 import type { View } from './types'
+
+beforeAll(() => setCatalog(STOCKS))
 
 const home: View = {
   screen: 'home',
   under: 'home',
   isPair: false,
-  accountTab: 'balance',
   symbol: '005930',
   frame: 'day',
   chart: DEFAULT_SETTINGS,
@@ -23,6 +26,15 @@ describe('종목 찾기', () => {
   it('줄임말을 알아듣고, 겹치면 긴 이름을 고른다', () => {
     expect(findStocks('하닉이랑 삼전').symbols).toEqual(['000660', '005930'])
     expect(findStocks('에코프로비엠 보여줘').symbols).toEqual(['247540'])
+    expect(findStocks('삼성중공업 1주 매수해줘').symbols).toEqual(['010140'])
+    expect(findStocks('삼성전자우 보여줘').symbols).toEqual(['005935'])
+  })
+
+  it('두 글자 이름은 낱말로 따로 있을 때만 종목으로 본다', () => {
+    expect(findStocks('기아 보여줘').symbols).toEqual(['000270'])
+    expect(findStocks('기아는 얼마야').symbols).toEqual(['000270'])
+    expect(findStocks('기아자동차용품').symbols).toEqual([])
+    expect(findStocks('조회 대상 보여줘').symbols).toEqual([])
   })
 
   it('회사 묶음 이름만 말하면 고를 단추를 준다', () => {
@@ -31,6 +43,7 @@ describe('종목 찾기', () => {
     expect(reply.actions).toEqual([
       { label: '삼성전자', kind: 'ask', text: '삼성전자 차트 보여줘' },
       { label: '삼성바이오로직스', kind: 'ask', text: '삼성바이오로직스 차트 보여줘' },
+      { label: '삼성중공업', kind: 'ask', text: '삼성중공업 차트 보여줘' },
     ])
   })
 })
@@ -94,33 +107,51 @@ describe('차트', () => {
 })
 
 describe('화면과 계좌', () => {
-  it('내 계좌의 세부 탭을 연다', () => {
-    expect(answer('성과 리포트 보여줘', home).change).toEqual({ screen: 'account', accountTab: 'report' })
-    expect(answer('포트폴리오 점검해줘', home).change).toEqual({ screen: 'account', accountTab: 'portfolio' })
-    expect(answer('내 투자 성향 알려줘', home).change).toEqual({ screen: 'account', accountTab: 'log' })
+  it.each(['성과 리포트 보여줘', '포트폴리오 점검해줘', '내 투자 성향 알려줘', '브리핑 열어줘', '삼성전자 뉴스 보여줘', '코스피 얼마야', '거래량 순위 보여줘'])('서버에 없는 자료는 없다고 한다: %s', (said) => {
+    const { reply, change } = answer(said, home)
+    expect(reply.text).toContain('서버에 아직 없어서')
+    expect(change).toBeUndefined()
   })
 
   it('예수금은 읽어만 주고, "보여줘"라고 하면 옮긴다', () => {
-    const asked = answer('예수금 얼마 있어?', home)
+    const mine = { ...home, account: { kind: 'live', accountId: 7, balance: balance(), orders: [] } as AccountData }
+    const asked = answer('예수금 얼마 있어?', mine)
     expect(asked.reply.text).toMatch(/^예수금은 [\d,]+원이에요\.$/)
     expect(asked.change).toBeUndefined()
     expect(asked.reply.actions?.map((action) => action.label)).toEqual(['내 계좌 보기'])
-    expect(answer('잔고 보여줘', home).change).toEqual({ screen: 'account', accountTab: 'balance' })
+    expect(answer('잔고 보여줘', mine).change).toEqual({ screen: 'account' })
   })
 
-  it('시세는 답하고, 상세 창을 보고 있으면 그 종목으로 바꾼다', () => {
-    expect(answer('하이닉스 얼마야?', home).change).toBeUndefined()
-    expect(answer('하이닉스 얼마야?', stock).change).toEqual({ symbol: '000660' })
+  it('받아 둔 시세로 답하고, 상세 창을 보고 있으면 그 종목으로 바꾼다', () => {
+    const quoteOf = () => ({ at: Date.parse('2026-12-29T01:30:00Z'), quote: { price: 180_000, prevClose: 175_000 } })
+    const asked = answer('하이닉스 얼마야?', { ...home, quoteOf })
+    expect(asked.change).toBeUndefined()
+    expect(asked.reply.text).toContain('180,000원')
+    expect(asked.reply.note).toBe('10:30에 받은 KRX 현재가예요.')
+    expect(answer('하이닉스 얼마야?', { ...stock, quoteOf }).change).toEqual({ symbol: '000660' })
+  })
+
+  it('받은 시세가 없으면 값을 말하지 않고 상세 창을 연다', () => {
+    const { reply, change } = answer('하이닉스 얼마야?', home)
+    expect(reply.text).not.toMatch(/\d원/)
+    expect(change).toEqual({ screen: 'stock', symbol: '000660' })
+    expect(answer('삼성전자 얼마야?', stock).change).toBeUndefined()
   })
 
   it('창을 닫으면 뒤에 있던 화면으로 간다', () => {
-    expect(answer('창 닫아줘', { ...stock, under: 'briefing' }).change).toEqual({ screen: 'briefing' })
+    expect(answer('창 닫아줘', { ...stock, under: 'my' }).change).toEqual({ screen: 'my' })
     expect(answer('창 닫아줘', home).reply.failed).toBe(true)
   })
 
   it('관심 종목을 넣고 뺀다', () => {
-    expect(answer('네이버 관심 종목에 넣어줘', home).change?.watch).toEqual(['005930', '000660', '035420'])
+    expect(answer('네이버 관심 종목에 넣어줘', home).change?.watch).toEqual(['035420', '005930', '000660'])
     expect(answer('삼성전자 관심 종목에서 빼줘', home).change?.watch).toEqual(['000660'])
+  })
+
+  it('관심 종목을 아직 받지 못했으면 바꿨다고 하지 않는다', () => {
+    const { reply, change } = answer('네이버 관심 종목에 넣어줘', { ...home, watch: [], watchReady: false })
+    expect(reply.failed).toBe(true)
+    expect(change).toBeUndefined()
   })
 
   it('화면 색을 바꾼다', () => {
@@ -172,13 +203,13 @@ describe('실제 계좌', () => {
     expect(answer('내 총자산 얼마야', home).reply.personal).toBeUndefined()
   })
 
-  it('실계좌에 없는 종목은 예시 계좌에 있어도 없다고 한다', () => {
+  it('실계좌에 없는 종목은 없다고 한다', () => {
     const { reply } = answer('삼성전자 갖고 있어?', as({ kind: 'live', accountId: 7, balance: data, orders: [] }))
     expect(reply.text).toContain('갖고 있지 않아요')
   })
 
   it.each(['내 총자산 얼마야', '예수금 얼마야', '보유 종목 알려줘', '삼성전자 갖고 있어?'])('계좌를 모르면 "%s"에 값을 지어내지 않는다', (said) => {
-    for (const account of [{ kind: 'unlinked' }, { kind: 'loading' }, { kind: 'failed', text: '계좌를 불러오지 못했어요.' }] as const) {
+    for (const account of [{ kind: 'none' }, { kind: 'unlinked' }, { kind: 'loading' }, { kind: 'failed', text: '계좌를 불러오지 못했어요.' }] as const) {
       const { reply } = answer(said, as(account))
       expect(reply.text).not.toMatch(/\d원|\d주/)
       expect(reply.rows).toBeUndefined()
@@ -272,7 +303,8 @@ describe('AI 서버에 묻는 말', () => {
   it('종목 이름 없이 평단을 물으면 종목을 묻고, 상세 창에서는 보고 있는 종목으로 답한다', () => {
     expect(forAgent('내 매수 평단 얼마야?', home)).toBe(false)
     expect(respond('내 매수 평단 얼마야?', home).reply.text).toContain('어느 종목')
-    expect(respond('내 평단 알려줘', stock).reply.text).toContain('삼성전자')
+    const account = { kind: 'live', accountId: 7, balance: balance(), orders: [] } satisfies AccountData
+    expect(respond('내 평단 알려줘', { ...stock, account }).reply.text).toContain('삼성전자')
   })
 
   it.each(['10주', '평단에 10주 팔아줘', '평단 확인하고 삼성전자 10주 팔아줘', '삼성전자 10주 매수해 줘', '수익 났으니까 삼성전자 10주 매도해 줘', '삼성전자 몇 주 있어? 다 팔아', '삼성전자 10주 매수'])('수량 답과 매수·매도 지시는 되묻는 중에도 AI에게 보낸다: %s', (text) => {

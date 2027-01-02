@@ -5,7 +5,7 @@ import { createStore } from '../../shared/store'
 import { checkLogin } from '../auth/api'
 import { kisErrorText, listAccounts } from '../auth/kisAccount'
 import { refreshSession, useSession } from '../auth/session'
-import { balance as sampleBalance } from './mock'
+import { learnStocks } from '../stock/catalog'
 import type { Balance, Holding, TodayOrder } from './types'
 
 export type LiveAccount =
@@ -15,8 +15,8 @@ export type LiveAccount =
   /** orders가 null이면 오늘 주문만 불러오지 못했다 */
   | { kind: 'live'; accountId: number; balance: Balance; orders: TodayOrder[] | null }
 
-/** sample은 서버나 로그인 기능이 없어 예시 값을 보여 주는 때 */
-export type AccountData = { kind: 'sample' } | LiveAccount
+/** none은 서버에 닿지 못했거나 로그인하지 않아 계좌를 모르는 때 */
+export type AccountData = { kind: 'none' } | LiveAccount
 
 export function accountErrorText(error: ApiError): string {
   if (error.status === 401 || error.code === 'CONSENT_REQUIRED') return kisErrorText(error)
@@ -53,6 +53,8 @@ export async function fetchAccount(): Promise<LiveAccount | 'signed-out'> {
   if ((!balance.ok && balance.error.status === 401) || (!today.ok && today.error.status === 401)) return 'signed-out'
   if (!balance.ok) return failed(balance.error)
   if (!Array.isArray(balance.data?.holdings)) return failed(BROKEN)
+  // 갖고 있는 종목은 목록에 없어도 이름을 보인다
+  learnStocks(balance.data.holdings)
   const orders = today.ok ? today.data?.history?.orders : undefined
   return { kind: 'live', accountId: account.accountId, balance: balance.data, orders: Array.isArray(orders) ? orders : null }
 }
@@ -80,7 +82,7 @@ export async function fetchAccountOf(userId: number): Promise<LiveAccount | 'sig
   return 'changed'
 }
 
-const SAMPLE: AccountData = { kind: 'sample' }
+const NONE: AccountData = { kind: 'none' }
 const LOADING: LiveAccount = { kind: 'loading' }
 /** 화면을 오갈 때마다 한투를 부르지 않게 잠깐은 다시 읽지 않는다 */
 const KEEP = 15_000
@@ -128,15 +130,20 @@ export function useAccount(): AccountData {
   useEffect(() => {
     if (userId !== undefined) void loadAccount(userId)
   }, [userId])
-  if (userId === undefined) return SAMPLE
+  if (userId === undefined) return NONE
   return last.userId === userId ? last.data : LOADING
 }
 
 const NO_HOLDINGS: Holding[] = []
-let sampleHoldings: Holding[] | undefined
 
-/** 화면에서 쓸 보유 종목. 실제 계좌를 아직 모르면 예시로 채우지 않고 비운다 */
+/** 계좌를 볼 수 없을 때 적는 말. 볼 수 있으면 null */
+export function accountNote(account: AccountData): string | null {
+  if (account.kind === 'live') return null
+  if (account.kind === 'failed') return account.text
+  return { none: '서버에 연결되면 계좌가 보여요.', loading: '계좌를 불러오고 있어요.', unlinked: 'KIS API를 연결하면 보여요.' }[account.kind]
+}
+
+/** 화면에서 쓸 보유 종목. 계좌를 아직 모르면 비운다 */
 export function holdingsOf(account: AccountData): Holding[] {
-  if (account.kind === 'sample') return (sampleHoldings ??= sampleBalance().holdings)
   return account.kind === 'live' ? account.balance.holdings : NO_HOLDINGS
 }

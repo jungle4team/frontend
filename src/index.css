@@ -140,7 +140,7 @@ button:disabled {
   white-space: nowrap;
 }
 
-/* 예시 값을 보여 주는 화면에 붙이는 표시 */
+/* 값이 어디서 왔는지 적는 작은 표시 */
 .mock-tag {
   align-self: center;
   background: var(--well);

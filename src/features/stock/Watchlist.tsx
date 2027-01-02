@@ -1,35 +1,32 @@
 import { useId } from 'react'
 import { changeClass, formatNumber, formatRate } from '../../shared/format'
-import type { StockPrice } from './types'
+import type { Quote } from './quotes'
 import './Watchlist.css'
 
 type Props = {
-  /** unknown은 아직 값을 모르는 종목 */
-  items: (StockPrice & { unknown?: boolean })[]
+  /** quote가 없으면 아직 값을 모르는 종목 */
+  items: { symbol: string; name: string; quote?: Pick<Quote, 'price' | 'prevClose'> }[]
   selected: string
   onSelect: (symbol: string) => void
-  /** 값이 어디서 온 것인지 알릴 때 */
-  note?: string
+  empty: string
 }
 
-export function Watchlist({ items, selected, onSelect, note }: Props) {
+export function Watchlist({ items, selected, onSelect, empty }: Props) {
   const title = useId()
   return (
     <section className="watchlist" aria-labelledby={title}>
-      <h2 id={title}>
-        관심 종목 {note && <span className="mock-tag">{note}</span>}
-      </h2>
+      <h2 id={title}>관심 종목</h2>
       {items.length === 0 ? (
-        <p className="sub">관심 종목이 없어요.</p>
+        <p className="sub">{empty}</p>
       ) : (
         <ul>
-          {items.map((item) => (
-            <li key={item.symbol}>
-              <button type="button" aria-current={item.symbol === selected} onClick={() => onSelect(item.symbol)}>
-                <span className="name">{item.name}</span>
-                <span className="price">{item.unknown ? '–' : formatNumber(item.price)}</span>
-                <span className="code sub">{item.symbol}</span>
-                <span className={`rate ${item.unknown ? '' : changeClass(item.price - item.prevClose)}`}>{item.unknown ? '' : formatRate(item.price, item.prevClose)}</span>
+          {items.map(({ symbol, name, quote }) => (
+            <li key={symbol}>
+              <button type="button" aria-current={symbol === selected} onClick={() => onSelect(symbol)}>
+                <span className="name">{name}</span>
+                <span className="price">{quote ? formatNumber(quote.price) : '–'}</span>
+                <span className="code sub">{symbol}</span>
+                <span className={`rate ${quote ? changeClass(quote.price - quote.prevClose) : ''}`}>{quote ? formatRate(quote.price, quote.prevClose) : ''}</span>
               </button>
             </li>
           ))}

@@ -5,15 +5,14 @@ import type { Balance } from './types'
 
 type Props = {
   balance: Balance
-  /** 실제 계좌일 때만 있다. 없으면 예시 값이다 */
-  onRefresh?: () => Promise<unknown>
+  onRefresh: () => Promise<unknown>
 }
 
 export function AccountSummary({ balance, onRefresh }: Props) {
   const [pending, setPending] = useState(false)
   const refresh = async () => {
     setPending(true)
-    await onRefresh?.()
+    await onRefresh()
     setPending(false)
   }
   const { totalAssetsKrw, evaluationPnlKrw, holdingsValueKrw, depositKrw, d2EstimatedDepositKrw, holdings } = balance
@@ -23,17 +22,13 @@ export function AccountSummary({ balance, onRefresh }: Props) {
     <section className="account-summary" aria-label="요약">
       <dl>
         <div className="total">
-          <dt>
-            총자산 {!onRefresh && <span className="mock-tag">예시 데이터</span>}
-          </dt>
+          <dt>총자산</dt>
           <dd>{formatNumber(totalAssetsKrw)}원</dd>
           <dd className="sub">
             {dateTimeText(balance.fetchedAt)} 기준{' '}
-            {onRefresh && (
-              <button type="button" className="account-link" disabled={pending} onClick={() => void refresh()}>
-                새로고침
-              </button>
-            )}
+            <button type="button" className="account-link" disabled={pending} onClick={() => void refresh()}>
+              새로고침
+            </button>
           </dd>
         </div>
         <div>
