@@ -1,7 +1,7 @@
 // 지금 로그인 상태. CSRF 토큰이 함께 있어 메모리에만 두고, 새로 열면 서버에 다시 묻는다
 import { useSyncExternalStore } from 'react'
 import { checkLogin, postLogout, postSignup, type Login } from './api'
-import { clearDraft, type SignupDraft } from './signup'
+import { clearDraft, hasRequired, TERMS_CHANGED, termsVersionOf, type SignupDraft } from './signup'
 
 export type Session = { status: 'checking' } | Login
 
@@ -36,10 +36,14 @@ const SIGNUP_ERRORS: Record<number, string> = {
 }
 
 /** 가입을 저장한다. 됐으면 빈 글, 못 했으면 화면에 보일 말 */
-export async function signUp(draft: SignupDraft): Promise<string> {
+export async function signUp(draft: SignupDraft, owner?: number): Promise<string> {
   if (current.status !== 'pending') return '서버에 연결할 수 없어 저장하지 못했어요.'
   const { userId, csrfToken } = current.me
+  if (owner !== undefined && owner !== userId) return SIGNUP_ERRORS[403]
+  const version = termsVersionOf(current.me.termsVersion)
+  if (!version || draft.termsVersion !== version || !hasRequired(draft.agreed)) return TERMS_CHANGED
   const status = await postSignup(draft, csrfToken)
+  if (current.status !== 'pending' || current.me.userId !== userId) return ''
   // 세션이 끝났다. 토큰을 버리고 다시 로그인한다
   if (status === 401) {
     set({ status: 'guest' })
@@ -47,8 +51,9 @@ export async function signUp(draft: SignupDraft): Promise<string> {
   }
   // 새 CSRF 토큰과 프로필은 다시 물어서 받는다. 답이 불확실할 때도 상태부터 본다
   const next = await refreshSession()
-  if (next.status === 'member') clearDraft(userId)
-  if (next.status !== 'pending') return ''
+  if (next.status === 'member' && next.me.userId === userId) clearDraft(userId)
+  if (next.status !== 'pending' || next.me.userId !== userId) return ''
+  if (termsVersionOf(next.me.termsVersion) !== version) return TERMS_CHANGED
   return SIGNUP_ERRORS[status] ?? '저장하지 못했어요. 다시 눌러 주세요.'
 }
 

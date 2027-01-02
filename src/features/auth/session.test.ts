@@ -6,6 +6,7 @@ import { agreeAll, EMPTY_DRAFT } from './signup'
 // backend#26 docs/google-login.md의 응답 모양
 const pending: Me = {
   userId: 42,
+  termsVersion: 'release-2027.1',
   registered: false,
   nextStep: 'AGREEMENTS',
   kisConnected: false,
@@ -20,7 +21,7 @@ const member: Me = {
   csrfToken: 'token-2',
   profile: { nickname: '제이', style: '스윙', interests: ['AI', '금융'] },
 }
-const draft = { ...EMPTY_DRAFT, step: 'profile' as const, agreed: agreeAll(true), nickname: '제이', style: '스윙' }
+const draft = { ...EMPTY_DRAFT, termsVersion: 'release-2027.1', step: 'profile' as const, agreed: agreeAll(true), nickname: '제이', style: '스윙' }
 
 const me = (data: Me) => Response.json({ data })
 const refused = (status: number, code: string) => Response.json({ status, code, message: '' }, { status })
@@ -80,7 +81,30 @@ it('가입은 CSRF 토큰과 함께 보내고, 저장되면 상태를 다시 읽
     ['/api/auth/me', 'GET'],
   ])
   expect(token(fake.mock.calls[1][1])).toBe('token-1')
+  expect(JSON.parse(String(fake.mock.calls[1][1]?.body)).termsVersion).toBe(pending.termsVersion)
   expect(browser.removeItem).toHaveBeenCalledWith('jay.signup.42')
+})
+
+it('400 이후 판이 바뀌면 동의를 갱신하기 전에 다시 보내지 않는다', async () => {
+  const changed = { ...pending, termsVersion: 'release-2027.2', csrfToken: 'token-new' }
+  const fake = replies(me(pending), refused(400, 'BAD_REQUEST'), me(changed), empty(204), me(member))
+  await refreshSession()
+  expect(await signUp(draft, 42)).toContain('다시 동의')
+  expect(await signUp(draft, 42)).toContain('다시 동의')
+  expect(await signUp({ ...draft, termsVersion: changed.termsVersion, agreed: {} }, 42)).toContain('다시 동의')
+  expect(fake).toHaveBeenCalledTimes(3)
+  expect(await signUp({ ...draft, termsVersion: changed.termsVersion }, 42)).toBe('')
+  expect(token(fake.mock.calls[3][1])).toBe('token-new')
+  expect(JSON.parse(String(fake.mock.calls[3][1]?.body)).termsVersion).toBe(changed.termsVersion)
+})
+
+it('약관 판이 빠졌거나 회원이 바뀌면 가입 POST를 보내지 않는다', async () => {
+  const fake = replies(me({ ...pending, termsVersion: undefined }), me(pending))
+  await refreshSession()
+  expect(await signUp(draft)).toBeTruthy()
+  await refreshSession()
+  expect(await signUp(draft, 43)).toBeTruthy()
+  expect(fake).toHaveBeenCalledTimes(2)
 })
 
 it('저장하지 못하면 까닭을 알려 주고 가입하던 값을 남긴다', async () => {
