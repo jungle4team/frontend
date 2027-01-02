@@ -3,9 +3,9 @@ import { formatNumber } from '../../shared/format'
 import type { Venue } from '../market/types'
 import { useLiveCapacity } from './live'
 import { setOrderQuote } from './quote'
-import { clearRefused, setOrderWriting, startOrderReview, useReview } from './review'
-import { askedPrice, maxQuantity, orderProblem, parseAmount, SIDE_LABEL, stepPrice } from './rules'
-import { blockedText, orderTarget, useOrderTarget } from './target'
+import { clearRefused, dropOtherDraft, setOrderWriting, startOrderReview, useReview } from './review'
+import { askedPrice, maxQuantity, MIN_PRICE, orderProblem, parseAmount, SIDE_LABEL, stepPrice } from './rules'
+import { blockedText, orderTarget, permitProblem, useOrderTarget, usePermit } from './target'
 import { isBlocking, useOrders } from './tracked'
 import { TrackedOrders } from './TrackedOrders'
 import type { Side } from './types'
@@ -85,6 +85,7 @@ export function OrderPanel({ symbol, name, price: givenPrice, bestAsk: givenAsk,
   // 종목이 바뀌거나 새로 담겨 이 칸이 없어지면, 적던 값도 없다
   useEffect(() => () => setOrderWriting(false), [])
 
+  useEffect(() => dropOtherDraft(symbol, venue), [symbol, venue])
   // 확인 창이 떠 있는 동안에도 이 시세가 살아 있는지 확인 창이 볼 수 있게 한다
   useEffect(() => {
     setOrderQuote({ symbol, venue, block: quoteBlock })
@@ -96,8 +97,9 @@ export function OrderPanel({ symbol, name, price: givenPrice, bestAsk: givenAsk,
   // 매수 참고값은 지정가마다 다르다. 지금 가격의 것이 오기 전에는 보이지 않는다
   const shown = side === 'BUY' && capacity?.at !== askedPrice(limit) ? null : capacity
   const checking = !target ? '주문 서버를 확인하는 중이에요.' : ready && liveCapacity === undefined ? '주문 가능 금액을 확인하는 중이에요.' : ''
-  const max = maxQuantity(side, limit, shown)
-  const problem = orderProblem(side, limit, quantity, capacity)
+  const permit = usePermit(accountId, symbol, venue === 'INTEGRATED' ? null : venue)
+  const max = Math.min(maxQuantity(side, limit, shown), permit?.maxQuantity ?? Infinity)
+  const problem = orderProblem(side, limit, quantity, capacity) || (venue !== 'INTEGRATED' && permitProblem(permit, venue, quantity))
   const blocked = orders.some(isBlocking)
 
   const edit = (next: { side?: Side; limit?: number; quantity?: number }) => {
@@ -154,7 +156,7 @@ export function OrderPanel({ symbol, name, price: givenPrice, bestAsk: givenAsk,
         <div className="field">
           <label htmlFor="order-price">지정가</label>
           <div className="stepper">
-            <button type="button" aria-label="가격 한 호가 내리기" disabled={!limit} onClick={() => edit({ limit: stepPrice(limit, -1) })}>
+            <button type="button" aria-label="가격 한 호가 내리기" disabled={limit <= MIN_PRICE} onClick={() => edit({ limit: stepPrice(limit, -1) })}>
               −
             </button>
             <input
@@ -192,11 +194,14 @@ export function OrderPanel({ symbol, name, price: givenPrice, bestAsk: givenAsk,
         </div>
 
         <div className="percents">
-          {PERCENTS.map((percent) => (
-            <button key={percent} type="button" disabled={!shown} onClick={() => edit({ quantity: Math.floor((max * percent) / 100) })}>
-              {percent === 100 ? '최대' : `${percent}%`}
-            </button>
-          ))}
+          {PERCENTS.map((percent) => {
+            const shares = Math.floor((max * percent) / 100)
+            return (
+              <button key={percent} type="button" disabled={!shown || shares < 1} onClick={() => edit({ quantity: shares })}>
+                {percent === 100 ? '최대' : `${percent}%`}
+              </button>
+            )
+          })}
         </div>
 
         <dl className="order-summary">

@@ -32,13 +32,14 @@ export type TodayOrder = {
   clientOrderId?: string | null
   /** 서버가 지금 취소할 수 있다고 본 주문. NXT와 다른 앱의 주문은 false다 */
   cancelable?: boolean
-  venue?: 'KRX' | 'NXT' | null
   orderNo: string
   originalOrderNo: string | null
   orderRole: 'ORIGINAL' | 'AMEND_OR_CANCEL'
   orderedAt: string
   symbol: string
   name: string | null
+  /** null은 거래소를 확인하지 못한 주문이고, 이 필드를 주지 않는 서버도 있다 */
+  venue?: 'KRX' | 'NXT' | null
   side: 'BUY' | 'SELL'
   orderType: string | null
   status: OrderStatus

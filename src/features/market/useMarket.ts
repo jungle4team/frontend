@@ -33,8 +33,8 @@ export function useMarket(symbol: string, venue: Venue) {
   return {
     state,
     loadOlder,
-    /** 시세 서버를 만난 적이 있다 */
-    live: state.source !== null,
+    /** 재생 시세와 재연결 중인 이전 구독은 실시간 시세로 취급하지 않는다. */
+    live: state.source === 'LIVE' && state.link === 'open' && state.subscribed,
     reconnect: () => feed.reconnect(),
     resubscribe: () => feed.resubscribe(),
     retryHistory: () => feed.retryHistory(),

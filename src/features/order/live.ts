@@ -5,14 +5,14 @@ import { readApiResponse, type ApiError, type ApiResult } from '../../shared/api
 import { createStore } from '../../shared/store'
 import type { TodayOrder } from '../account/types'
 import { currentSession, refreshSession } from '../auth/session'
+import { tradingDay } from '../market/tradingDay'
 import { askedPrice } from './rules'
 import { venueOf, type Capacity, type LiveReview, type OrderState, type OrderVenue, type OrderView, type Terms } from './types'
 
 type LiveStatus = { review: LiveReview; state: OrderState }
 
 const base = (accountId: number) => `/api/accounts/${accountId}/live-orders`
-/** 주문 거래일. 한국 날짜다 */
-export const tradingDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date())
+export { tradingDay } from '../market/tradingDay'
 
 const NETWORK: ApiError = { status: 0, code: 'NETWORK', message: '' }
 
@@ -100,7 +100,11 @@ export async function createLiveCancel(order: OrderView): Promise<ApiResult<Orde
   const rows = today.data?.history?.orders?.filter((row) => row.orderId === order.id) ?? []
   const [row] = rows
   if (rows.length !== 1) return refuse('오늘 주문 내역에서 이 주문을 찾지 못했어요. 한국투자증권 앱에서 확인해 주세요.')
-  if (!row.remainingQuantity) return refuse('남은 수량이 없어서 취소할 것이 없어요.')
+  if (terms.kind !== 'LIMIT' || row.symbol !== terms.symbol || row.side !== terms.side || row.venue !== venueOf(order.live))
+    return refuse('선택한 주문과 오늘 주문 내역의 종목·방향·거래소가 달라 취소를 중단했어요.')
+  if (!Number.isSafeInteger(row.remainingQuantity) || row.remainingQuantity < 1 || row.remainingQuantity > terms.quantity ||
+      row.remainingQuantity > order.remainingQuantity || row.quantity !== terms.quantity)
+    return refuse('원주문과 남은 수량을 다시 확인해 주세요.')
   if (row.cancelable !== true || row.clientOrderId !== terms.clientOrderId || !row.orderNo) return refuse('지금은 취소할 수 없어요. 주문 상태를 확인하고 있어요.')
   const asked = {
     clientOrderId: crypto.randomUUID(),
@@ -118,8 +122,8 @@ export async function createLiveCancel(order: OrderView): Promise<ApiResult<Orde
   if (!result.ok) return result.error.reason === 'REVIEW_MISMATCH' ? refuse('그사이 주문 상태가 바뀌었어요. 상태를 확인한 뒤 다시 눌러 주세요.') : result
   // 서버가 돌려준 취소 대상이 다르면 확인 창을 띄우지 않는다
   const made = result.data?.live
-  const same = made?.accountId === accountId && (Object.keys(asked) as (keyof typeof asked)[]).every((key) => made.terms[key] === asked[key])
-  return !result.data || same ? result : refuse('주문 서버가 돌려준 취소 내용이 요청과 달라 확인 창을 열지 않았어요.')
+  const same = result.data?.state === 'DRAFT' && made?.accountId === accountId && (Object.keys(asked) as (keyof typeof asked)[]).every((key) => made.terms[key] === asked[key])
+  return same ? result : refuse('주문 서버가 돌려준 취소 내용이 요청과 달라 확인 창을 열지 않았어요.')
 }
 
 const find = (order: OrderView) => call<LiveStatus>(`${base(order.live!.accountId)}/${order.id}`)

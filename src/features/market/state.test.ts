@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { tradingDay } from './tradingDay'
 import { parseMessage } from './parse'
 import { initialState, mergeCandle, orderBlock, orderNote, receive, referencePrice, selectState, visibleBook, type MarketState } from './state'
 import type { Candle, ServerMessage, Venue } from './types'
@@ -18,8 +19,10 @@ const msg = (type: string, data: object, over: object = {}) => ({ ...envelope, t
 
 const subscribed = () =>
   run(initialState({ symbol: '005930', venue: 'KRX' }), { type: 'connected', ...envelope, revision: 0 }, msg('subscribed', {}))
-const ready = () =>
+const replayed = () =>
   run(subscribed(), msg('status', { trade: 'FRESH', book: 'READY' }), msg('trade', { freshness: 'FRESH', tick: tick(70100) }), msg('book', { book }))
+
+const ready = replayed
 
 describe('분봉 병합', () => {
   it('거래량을 더하지 않고 서버 값으로 바꾸며, 확정된 봉은 임시 봉으로 되돌리지 않는다', () => {
@@ -164,6 +167,7 @@ describe('새 지정가 주문과 시세', () => {
   // 한국 시각 오후 4시와 오후 3시
   const after = new Date('2026-12-28T07:00:00Z')
   const regular = new Date('2026-12-28T06:00:00Z')
+  const ready = (): MarketState => ({ ...replayed(), source: 'LIVE', tradingDay: tradingDay() })
   const nxt = (over: Partial<MarketState> = {}): MarketState => ({ ...ready(), want: { symbol: '005930', venue: 'NXT' }, ...over })
 
   it('받는 중이면 막지 않는다', () => {
@@ -174,6 +178,9 @@ describe('새 지정가 주문과 시세', () => {
   })
 
   it.each<[string, Partial<MarketState>]>([
+    ['재생 구독이면', { source: 'REPLAY' }],
+    ['출처가 없으면', { source: null }],
+    ['전날 구독이면', { tradingDay: '2000-01-01' }],
     ['끊겼으면', { link: 'lost' }],
     ['붙은 적이 없으면', { link: 'off' }],
     ['구독 전이면', { subscribed: false }],

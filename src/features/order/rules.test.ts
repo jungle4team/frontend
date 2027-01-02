@@ -7,7 +7,16 @@ it('가격은 그 가격대의 호가 단위로 오르내린다', () => {
   expect([stepPrice(72_400, 1), stepPrice(72_400, -1)]).toEqual([72_500, 72_300])
   expect([stepPrice(199_900, 1), stepPrice(200_000, -1), stepPrice(200_000, 1)]).toEqual([200_000, 199_900, 200_500])
   expect([stepPrice(72_450, 1), stepPrice(72_450, -1)]).toEqual([72_500, 72_400])
-  expect([stepPrice(0, -1), stepPrice(1, -1)]).toEqual([1, 1])
+  expect([stepPrice(0, -1), stepPrice(1, -1)]).toEqual([2, 2])
+})
+
+it('1원은 넣거나 내려서 만들 수 없고, 넣어도 주문하지 못한다', () => {
+  expect(stepPrice(2, -1)).toBe(2)
+  expect(stepPrice(3, -1)).toBe(2)
+  expect(stepPrice(0, 1)).toBe(2)
+  expect(stepPrice(1, 1)).toBe(2)
+  expect(orderProblem('BUY', 1, 1, null)).toContain('1원으로는')
+  expect(orderProblem('BUY', 2, 1, null)).toBeNull()
 })
 
 it('입력한 글에서 쉼표와 단위는 빼고 소수점 아래는 버린다', () => {
