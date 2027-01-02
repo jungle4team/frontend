@@ -18,7 +18,8 @@ export type StockView = {
 /** 주문 초안의 '주문 칸에 담기'나 AI 요청이 상세 창의 주문 칸에 처음 값으로 한 번 채운다. 보내는 것은 사람이 한다 */
 export type OrderFill = { symbol: string; side: 'BUY' | 'SELL'; quantity: number; limitPrice?: number }
 
-let filled: OrderFill | undefined
+/** 담을 때 보던 거래소를 함께 적는다. 거래소를 바꾸면 담은 값을 버린다 */
+let filled: (OrderFill & { venue: Venue }) | undefined
 const fillListeners = new Set<() => void>()
 
 /** 상세 창이 이미 열려 있을 때 새로 담은 값을 받는다 */
@@ -32,7 +33,7 @@ export function subscribeOrderFill(listener: () => void) {
 export const orderFill = () => filled
 
 export function setOrderFill(next: OrderFill | undefined) {
-  filled = next
+  filled = next && { ...next, venue: remembered.get().venue }
   // 주문 칸은 한 종목 보기에만 있다. 담아 올 때는 두 종목 보기를 푼다
   if (next) rememberStockView({ pair: undefined })
   fillListeners.forEach((listener) => listener())
@@ -63,6 +64,7 @@ export function pairDisplay(view: StockView, live: boolean) {
 }
 
 export function rememberStockView(next: Partial<StockView>) {
+  if (next.venue && filled && filled.venue !== next.venue) setOrderFill(undefined)
   remembered.set({ ...remembered.get(), ...next })
 }
 
