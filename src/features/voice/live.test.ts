@@ -98,6 +98,30 @@ it.each([
   expect(fetchSession).not.toHaveBeenCalled()
 })
 
+it.each([undefined, 'c1'])('설정 조회 → 이벤트 연결 → SDP 전송을 한 번씩만 한다 (연결 ID %s)', async id => {
+  const { fetchSession, socket, receive, ui } = setup()
+  fetchSession.mockResolvedValueOnce(Response.json({ limit: 15 }))
+  await voiceSession(new AbortController().signal)
+  expect(fetchSession).toHaveBeenCalledWith('/__jay/voice', expect.objectContaining({ method: 'GET' }))
+  expect(socket.url).toBe('')
+  const call = startLive(ui)
+  await flush()
+  expect(socket.url).toBe('/__jay/voice/events')
+  expect(fetchSession).toHaveBeenCalledOnce()
+  if (id) receive({ type: 'connection_ready', connection_id: id })
+  // 서버가 ID를 보낸 경우에도 대기 타이머가 끝날 때 SDP를 다시 보내면 안 된다.
+  await connect()
+  expect(fetchSession).toHaveBeenCalledTimes(2)
+  expect(fetchSession).toHaveBeenNthCalledWith(2, '/__jay/voice', expect.objectContaining({
+    method: 'POST', body: 'v=0 offer',
+    headers: {
+      'X-Jay-Voice': '1', 'Content-Type': 'application/sdp', 'X-CSRF-TOKEN': 'first',
+      ...(id ? { 'X-Jay-Voice-Connection-Id': id } : {}),
+    },
+  }))
+  call.stop()
+})
+
 it('빈 SDP를 설정 조회 요청으로 바꾸지 않는다', async () => {
   const { fetchSession } = setup()
   await expect(voiceSession(new AbortController().signal, ' ')).rejects.toThrow('연결 정보')
@@ -381,7 +405,7 @@ it('초안을 만드는 동안 새로 말하거나 연결을 끝내면 늦은 �
   cancelRequests()
 })
 
-// ───────── 새 AI 서버(ai#18). 서버가 GPT-Live에 직접 붙고, 브라우저는 자막을 바로 보이고 화면 결과만 알린다 ─────────
+// ───────── Sideband(ai#19). 서버가 GPT-Live에 직접 붙고, 브라우저는 자막을 바로 보이고 화면 결과만 알린다 ─────────
 async function sideband() {
   const kit = setup()
   const call = startLive(kit.ui)
