@@ -1,0 +1,46 @@
+.tt {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: max-content;
+  height: auto;
+  max-width: min(18rem, calc(100vw - 16px));
+  padding: 0.36rem 0.62rem;
+  border: 0;
+  border-radius: 0.5rem;
+  overflow: visible;
+  background: var(--ink);
+  color: var(--ground);
+  box-shadow: 0 0.4rem 1.1rem rgb(0 0 0 / 0.22);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: left;
+  word-break: keep-all;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.97);
+  transition: opacity 0.125s cubic-bezier(0.23, 1, 0.32, 1), transform 0.125s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.tt.on {
+  opacity: 1;
+  transform: none;
+}
+
+.tt.now {
+  transition: none;
+}
+
+.tt kbd {
+  margin-left: 0.5em;
+  font: inherit;
+  font-weight: 500;
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tt {
+    transform: none;
+  }
+}

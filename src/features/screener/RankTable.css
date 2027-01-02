@@ -1,0 +1,274 @@
+.rank {
+  overflow: hidden;
+  container: rank / inline-size;
+}
+
+.rank-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.7rem;
+}
+
+.rank-top h2 {
+  margin: 0;
+}
+
+.rank-top .sub {
+  font-size: 0.88rem;
+}
+
+.rank-tag {
+  background: var(--well);
+  padding: 0.05rem 0.7rem;
+  font-size: 0.85rem;
+}
+
+/* 오른쪽 끝: 종목을 누르면 열 화면과 찾기 칸. 자리가 모자라면 찾기 칸이 줄어든다 */
+.rank-end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.7rem;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.rank-open {
+  flex: none;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--sub);
+}
+
+.rank-open select {
+  color: var(--ink);
+}
+
+.rank-top input {
+  flex: 0 1 17rem;
+  min-width: 0;
+  height: 2.1rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--well);
+  padding: 0 0.7rem;
+}
+
+.rank-scroll {
+  flex: 1;
+  min-height: 0;
+  margin-top: 0.5rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.rank table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.9rem;
+}
+
+.rank th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  padding: 0.15rem 0.45rem 0.35rem;
+  font-weight: 400;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.rank th button {
+  color: var(--sub);
+  padding: 0.1rem 0.3rem;
+}
+
+.rank th[aria-sort] > .sort {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.rank th[aria-sort='descending'] > .sort::after {
+  content: '▼';
+  margin-left: 0.3rem;
+  font-size: 0.6rem;
+}
+
+.rank th[aria-sort='ascending'] > .sort::after {
+  content: '▲';
+  margin-left: 0.3rem;
+  font-size: 0.6rem;
+}
+
+.rank .c-name {
+  text-align: left;
+}
+
+.rank th.c-name {
+  width: 28%;
+}
+
+.rank td.c-name {
+  max-width: 0;
+}
+
+.rank-markets {
+  margin-left: 0.8rem;
+}
+
+.rank th .rank-markets button {
+  font-size: 0.85rem;
+}
+
+.rank th .rank-markets button[aria-pressed='true'] {
+  background: var(--well);
+  color: var(--ink);
+}
+
+.rank th.c-spark {
+  color: var(--sub);
+  text-align: center;
+}
+
+.rank td {
+  padding: 0.3rem 0.5rem;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.rank td:first-child {
+  border-radius: 0.4rem 0 0 0.4rem;
+}
+
+.rank td:last-child {
+  border-radius: 0 0.4rem 0.4rem 0;
+}
+
+.rank tbody tr:not(.none, .more, .more-title) {
+  cursor: pointer;
+}
+
+.rank tbody tr:not(.none, .more, .more-title):hover td {
+  background: var(--hover);
+}
+
+.rank .c-n {
+  width: 2.2rem;
+  text-align: center;
+  color: var(--sub);
+}
+
+.rank-name {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.rank-name > button:not(.star) {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  min-width: 0;
+  text-align: left;
+}
+
+.rank-name b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.rank-name small {
+  font-size: 0.8rem;
+}
+
+.rank .c-spark {
+  width: 4.8rem;
+  text-align: center;
+}
+
+.rank .spark {
+  width: 4.4rem;
+  height: 1.3rem;
+  vertical-align: middle;
+}
+
+.rank .more-title td {
+  padding-top: 1rem;
+  text-align: left;
+  font-size: 0.82rem;
+  color: var(--sub);
+}
+
+.rank .more td {
+  color: var(--sub);
+}
+
+.rank .more b {
+  color: var(--ink);
+}
+
+.rank .more .rank-name {
+  align-items: baseline;
+  gap: 0.45rem;
+  padding-left: 1.75rem;
+}
+
+.rank .none td {
+  padding: 2.5rem;
+  text-align: center;
+  color: var(--sub);
+}
+
+/* 표가 좁아지면 덜 급한 칸부터 감춘다 */
+@container rank (max-width: 62rem) {
+  .rank .c-pbr {
+    display: none;
+  }
+}
+
+@container rank (max-width: 56rem) {
+  .rank .c-per {
+    display: none;
+  }
+}
+
+@container rank (max-width: 50rem) {
+  .rank .c-volume {
+    display: none;
+  }
+}
+
+@container rank (max-width: 44rem) {
+  .rank .c-high52Pct,
+  .rank .c-spark {
+    display: none;
+  }
+}
+
+@container rank (max-width: 36rem) {
+  .rank .c-capEok,
+  .rank .c-n,
+  .rank-name small,
+  .rank-markets {
+    display: none;
+  }
+
+  .rank th.c-name {
+    width: 42%;
+  }
+}
+
+.rank th.keep,
+.rank td.keep {
+  display: table-cell;
+}

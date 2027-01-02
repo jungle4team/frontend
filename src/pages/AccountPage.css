@@ -1,0 +1,62 @@
+/* 확인하는 화면이라 가운데에 좁게 둔다 */
+.account-page {
+  max-width: 72rem;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.account-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.8rem;
+  font-size: 0.9rem;
+}
+
+.account-tabs .seg {
+  max-width: 100%;
+  overflow-x: auto;
+  background: var(--panel);
+}
+
+.account-tabs .seg > i {
+  background: var(--well);
+}
+
+.account-tabs button[aria-pressed='true'] {
+  font-weight: 600;
+}
+
+.account-veil {
+  position: relative;
+}
+
+.account-veiled {
+  display: grid;
+  gap: 0.5rem;
+  max-height: 70vh;
+  overflow: hidden;
+  filter: blur(6px);
+  opacity: 0.5;
+  user-select: none;
+}
+
+.account-veil-note {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8rem;
+  font-weight: 600;
+}
+
+.account-veil-note button {
+  padding: 0.55rem 1.3rem;
+  border-radius: 0.5rem;
+  background: var(--ink);
+  color: var(--panel);
+}

@@ -1,0 +1,214 @@
+/* 글과 구분선 블록은 바탕 없이 놓인다 */
+.my-block[data-type='txt'],
+.my-block[data-type='line'] {
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  overflow: hidden;
+  background: none;
+}
+
+.my-block[data-type='txt'] > *,
+.my-block[data-type='line'] > * {
+  min-height: 0;
+}
+
+.my-text {
+  width: 100%;
+  margin: 0;
+  padding: 0 0.35rem;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+textarea.my-text {
+  max-height: 100%;
+  border: 0;
+  background: none;
+  resize: none;
+  field-sizing: content;
+  cursor: text;
+  user-select: text;
+  outline: none;
+}
+
+.my-text[data-color='sub'] {
+  color: var(--sub);
+}
+
+.my-text[data-color='teal'] {
+  color: var(--ai);
+}
+
+.my-text[data-color='up'] {
+  color: var(--up);
+}
+
+.my-text[data-color='dn'] {
+  color: var(--dn);
+}
+
+.my-line {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.my-line i {
+  width: 100%;
+  border-top: var(--line-width) var(--line-style) var(--sel);
+}
+
+.my-line[data-dir='v'] i {
+  width: 0;
+  height: 100%;
+  border-top: 0;
+  border-left: var(--line-width) var(--line-style) var(--sel);
+}
+
+.my-line[data-color='sub'] i {
+  border-color: var(--sub);
+}
+
+.my-line[data-color='teal'] i {
+  border-color: var(--ai);
+}
+
+.my-line[data-color='up'] i {
+  border-color: var(--up);
+}
+
+.my-line[data-color='dn'] i {
+  border-color: var(--dn);
+}
+
+/* 편집 중에는 빈 곳과 가려지도록 점선으로 자리를 보인다 */
+.my-page[data-editing] .my-block[data-type='txt'],
+.my-page[data-editing] .my-block[data-type='line'] {
+  padding-top: 0;
+  border: 1px dashed color-mix(in srgb, var(--sub) 45%, transparent);
+}
+
+.my-page[data-editing] .my-cell[data-selected] .my-block {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+/* 도구 줄 */
+.my-float-tools {
+  position: absolute;
+  z-index: 5;
+  top: calc(var(--edge) / 24 * 100%);
+  translate: 0 -100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem;
+  width: max-content;
+  max-width: 100%;
+  padding: 0.3rem;
+  border-radius: 0.7rem;
+  background: var(--float);
+  box-shadow:
+    0 0 0 1px var(--sel),
+    0 0.7rem 1.8rem rgb(0 0 0 / 0.18);
+  font-size: 0.86rem;
+}
+
+.my-float-tools[data-below] {
+  translate: none;
+}
+
+.my-float-tools button {
+  display: grid;
+  place-items: center;
+  min-width: 1.9rem;
+  height: 1.9rem;
+  padding: 0 0.3rem;
+  font-weight: 600;
+}
+
+.my-float-tools button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.my-float-tools button[aria-pressed='true'] {
+  background: var(--sel);
+}
+
+.my-float-tools button svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.my-float-tools .cut {
+  width: 1px;
+  height: 1.2rem;
+  margin: 0 0.2rem;
+  background: var(--line);
+}
+
+.my-float-tools .num {
+  min-width: 2.4rem;
+  text-align: center;
+  color: var(--sub);
+}
+
+.my-size {
+  display: flex;
+  align-items: center;
+  height: 1.9rem;
+  border-radius: 0.45rem;
+  background: var(--well);
+}
+
+.my-size input {
+  width: 2.6rem;
+  border: 0;
+  padding: 0 0 0 0.55rem;
+  background: none;
+}
+
+.my-size select {
+  padding: 0.35rem 0.45rem 0.35rem 0;
+  gap: 0;
+  background: none;
+}
+
+/* 목록에 빈 줄이 보이지 않게 */
+.my-size option[value=''] {
+  display: none;
+}
+
+.my-swatch {
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: inset 0 0 0 1px rgb(127 127 127 / 0.35);
+}
+
+.my-swatch[data-color='sub'] {
+  background: var(--sub);
+}
+
+.my-swatch[data-color='teal'] {
+  background: var(--ai);
+}
+
+.my-swatch[data-color='up'] {
+  background: var(--up);
+}
+
+.my-swatch[data-color='dn'] {
+  background: var(--dn);
+}
+
+/* 좁은 화면은 위아래로 쌓여서 세로선이 쓸모없다 */
+@media (max-width: 56rem) {
+  .my-cell:has(.my-line[data-dir='v']) {
+    display: none;
+  }
+}

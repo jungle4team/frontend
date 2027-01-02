@@ -1,0 +1,664 @@
+/* 내 탭의 배치 바꾸기. 청록(--ai)은 AI가 한 일과, 내 탭을 고치는 단추에 쓴다 */
+.my-arrange {
+  position: absolute;
+  right: 0.4rem;
+  bottom: 0.4rem;
+  padding: 0.45rem 0.85rem;
+  border: 1px solid var(--line);
+  background: var(--float);
+  box-shadow: 0 0.3rem 0.9rem rgb(0 0 0 / 0.14);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.my-primary {
+  padding: 0.45rem 1.4rem;
+  background: var(--ai);
+  color: #fff;
+  font-weight: 700;
+}
+
+.my-primary:hover {
+  filter: brightness(1.08);
+}
+
+.my-empty {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.7rem;
+  font-weight: 600;
+}
+
+/* 윗줄 */
+.my-editbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem;
+  border-radius: 0.9rem;
+  background: var(--float);
+  box-shadow:
+    0 0 0 1px var(--sel),
+    0 0.35rem 1rem rgb(0 0 0 / 0.07);
+  transition:
+    opacity var(--swap),
+    transform var(--swap);
+}
+
+@starting-style {
+  .my-editbar {
+    opacity: 0;
+    transform: translateY(-0.3rem);
+  }
+}
+
+.my-name {
+  width: 15rem;
+  height: 2.15rem;
+  padding: 0 0.75rem;
+  border: 1.5px solid var(--sel);
+  border-radius: 0.5rem;
+  background: var(--float);
+  font-weight: 700;
+}
+
+.my-name:focus {
+  outline: none;
+  border-color: var(--ai);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ai) 18%, transparent);
+}
+
+.my-first {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--sub);
+}
+
+.my-first select {
+  color: var(--ink);
+}
+
+.my-space {
+  flex: 1;
+}
+
+.my-rule {
+  width: 1px;
+  height: 1.1rem;
+  background: var(--line);
+}
+
+/* 단추 모양 없이 그림만 */
+.my-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  color: var(--sub);
+}
+
+.my-icon:hover:not(:disabled),
+.my-icon[aria-pressed='true'] {
+  color: var(--ai);
+}
+
+.my-editbar .sure {
+  color: var(--up);
+}
+
+.my-icon:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.my-icon svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+/* 격자 */
+.my-page[data-editing] .my-plane::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: calc(var(--rows) / 24 * 100%);
+  background: radial-gradient(circle, var(--sel) 1px, transparent 1.6px) 0 0 / calc(100% / 48) calc(100% / var(--rows));
+}
+
+.my-page[data-editing] .my-cell {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+  transition:
+    left 0.14s ease-out,
+    top 0.14s ease-out,
+    width 0.14s ease-out,
+    height 0.14s ease-out;
+}
+
+.my-page[data-editing] .my-cell[data-held] {
+  z-index: 3;
+  cursor: grabbing;
+  opacity: 0.85;
+  transition: none;
+}
+
+.my-page[data-editing] .my-block {
+  padding-top: 2rem;
+}
+
+.my-page[data-editing] .my-cell:hover .my-block {
+  box-shadow: 0 0 0 1px var(--sel);
+}
+
+.my-page[data-editing] .my-cell:focus-visible .my-block {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+.my-page[data-editing] .my-cell[data-held] .my-block {
+  box-shadow: 0 0.8rem 2rem rgb(0 0 0 / 0.25);
+}
+
+.my-page[data-editing] .my-cell[data-fresh] .my-block {
+  animation: my-fresh 1.2s ease-out;
+}
+
+@keyframes my-fresh {
+  from,
+  40% {
+    box-shadow: 0 0 0 2px var(--ink);
+  }
+  to {
+    box-shadow: 0 0 0 2px transparent;
+  }
+}
+
+/* 이름 줄 */
+.my-head {
+  position: absolute;
+  top: 0.25rem;
+  left: 0.25rem;
+  right: 0.25rem;
+  height: 2rem;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0.15rem 0 0.4rem;
+  border-radius: 0.55rem 0.55rem 0 0;
+  background: var(--well);
+  font-size: 0.85rem;
+  overflow: hidden;
+}
+
+.my-head > svg {
+  flex: none;
+  width: 0.95rem;
+  height: 0.95rem;
+  stroke-width: 2.6;
+  color: var(--sub);
+}
+
+.my-head b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.my-head select {
+  min-width: 0;
+  padding: 0.15rem 0.4rem;
+  background-color: var(--panel);
+  font-size: 0.8rem;
+}
+
+.my-head > span {
+  flex: 1;
+}
+
+.my-head .my-icon {
+  width: 1.7rem;
+  height: 1.7rem;
+}
+
+/* 크기 손잡이 */
+.my-rz {
+  position: absolute;
+  z-index: 1;
+}
+
+.my-rz[data-edge='n'],
+.my-rz[data-edge='s'] {
+  left: 0.9rem;
+  right: 0.9rem;
+  height: 0.55rem;
+  cursor: ns-resize;
+}
+
+.my-rz[data-edge='e'],
+.my-rz[data-edge='w'] {
+  top: 0.9rem;
+  bottom: 0.9rem;
+  width: 0.55rem;
+  cursor: ew-resize;
+}
+
+.my-rz[data-edge='n'],
+.my-rz[data-edge='nw'],
+.my-rz[data-edge='ne'] {
+  top: 0;
+}
+
+.my-rz[data-edge='s'],
+.my-rz[data-edge='sw'],
+.my-rz[data-edge='se'] {
+  bottom: 0;
+}
+
+.my-rz[data-edge='w'],
+.my-rz[data-edge='nw'],
+.my-rz[data-edge='sw'] {
+  left: 0;
+}
+
+.my-rz[data-edge='e'],
+.my-rz[data-edge='ne'],
+.my-rz[data-edge='se'] {
+  right: 0;
+}
+
+.my-rz[data-edge='nw'],
+.my-rz[data-edge='ne'],
+.my-rz[data-edge='sw'],
+.my-rz[data-edge='se'] {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.my-rz[data-edge='nw'],
+.my-rz[data-edge='se'] {
+  cursor: nwse-resize;
+}
+
+.my-rz[data-edge='ne'],
+.my-rz[data-edge='sw'] {
+  cursor: nesw-resize;
+}
+
+/* 가리킬 때 잡을 수 있는 변을 표시한다 */
+.my-cell:hover .my-rz::after,
+.my-cell:focus-visible .my-rz::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  border-radius: 1rem;
+  background: var(--sub);
+}
+
+.my-cell .my-rz[data-edge='n']::after,
+.my-cell .my-rz[data-edge='s']::after {
+  width: 1.4rem;
+  height: 0.2rem;
+}
+
+.my-cell .my-rz[data-edge='e']::after,
+.my-cell .my-rz[data-edge='w']::after {
+  width: 0.2rem;
+  height: 1.4rem;
+}
+
+.my-cell .my-rz:not([data-edge='n'], [data-edge='s'], [data-edge='e'], [data-edge='w'])::after {
+  width: 0.3rem;
+  height: 0.3rem;
+}
+
+/* 놓일 자리 */
+.my-page[data-editing] .my-drop {
+  pointer-events: none;
+}
+
+.my-drop i {
+  display: block;
+  height: 100%;
+  border: 2px dashed var(--sub);
+  border-radius: 0.55rem;
+}
+
+.my-tip {
+  position: fixed;
+  z-index: 30;
+  pointer-events: none;
+  padding: 0.3rem 0.55rem;
+  border-radius: 0.45rem;
+  background: var(--ink);
+  color: var(--panel);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+/* 블록 목록 */
+.my-side {
+  flex: none;
+  width: 16rem;
+  margin-left: 0.75rem;
+  overflow: hidden;
+  transition:
+    width 0.2s ease-out,
+    margin-left 0.2s ease-out,
+    visibility 0.2s;
+}
+
+.my-side[data-closed] {
+  width: 0;
+  margin-left: 0;
+  visibility: hidden;
+}
+
+@starting-style {
+  .my-side {
+    width: 0;
+    margin-left: 0;
+  }
+}
+
+.my-side > div {
+  display: flex;
+  flex-direction: column;
+  width: 16rem;
+  height: 100%;
+  overflow: hidden;
+  border: 1.5px solid var(--sel);
+  border-radius: 0.8rem;
+  background: var(--float);
+  interpolate-size: allow-keywords;
+}
+
+.my-side header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 0.7rem 0.7rem 0.55rem 0.9rem;
+}
+
+.my-side h2 {
+  flex: 1;
+  font-size: 1.12rem;
+}
+
+.my-side p {
+  flex-basis: 100%;
+  font-size: 0.8rem;
+}
+
+.my-side-close {
+  width: 1.8rem;
+  height: 1.8rem;
+  color: var(--sub);
+  font-size: 1.15rem;
+  line-height: 1;
+}
+
+.my-side-close:hover {
+  background: var(--well);
+  color: var(--ink);
+}
+
+.my-find {
+  flex: none;
+  height: 2.3rem;
+  margin: 0 0.7rem 0.6rem;
+  padding: 0 0.75rem;
+  border: 1.5px solid var(--sel);
+  border-radius: 0.5rem;
+  background: var(--float);
+  font-size: 0.9rem;
+  outline: none;
+}
+
+.my-find:focus {
+  border-color: var(--ai);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ai) 18%, transparent);
+}
+
+.my-groups {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sel) transparent;
+  border-top: 1px solid var(--line);
+}
+
+.my-side summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.8rem 0.6rem 0.9rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  list-style: none;
+  cursor: pointer;
+}
+
+.my-side summary::-webkit-details-marker {
+  display: none;
+}
+
+.my-side summary:hover {
+  background: var(--well);
+}
+
+.my-side summary::before {
+  content: '';
+  width: 0.42rem;
+  height: 0.42rem;
+  border: solid var(--ink);
+  border-width: 0 1.8px 1.8px 0;
+  rotate: -45deg;
+  transition: rotate var(--swap);
+}
+
+.my-side details[open] > summary::before {
+  rotate: 45deg;
+}
+
+.my-side summary b {
+  flex: 1;
+  font-size: 0.92rem;
+}
+
+.my-side summary span {
+  color: var(--sub);
+  font-size: 0.78rem;
+}
+
+.my-side summary em {
+  color: var(--ai);
+  font-style: normal;
+  font-weight: 700;
+}
+
+/* 묶음은 높이가 늘고 줄며 펴지고 접힌다 */
+.my-side details::details-content {
+  height: 0;
+  overflow: clip;
+  opacity: 0;
+  transition:
+    height 0.2s ease-out,
+    opacity 0.2s ease-out,
+    content-visibility 0.2s allow-discrete;
+}
+
+.my-side details[open]::details-content {
+  height: auto;
+  opacity: 1;
+}
+
+.my-side ul {
+  list-style: none;
+  padding: 0;
+}
+
+.my-side li {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.5rem 0.7rem 0.5rem 0.9rem;
+  border-bottom: 1px solid var(--line);
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.my-side li:hover {
+  background: color-mix(in srgb, var(--ai) 10%, transparent);
+}
+
+.my-side li[data-full] {
+  cursor: default;
+}
+
+.my-side li[data-full]:hover {
+  background: none;
+}
+
+.my-grip {
+  flex: none;
+  width: 10px;
+  height: 18px;
+  background: radial-gradient(circle, var(--sub) 1.3px, transparent 1.6px) 0 0 / 5px 6px;
+}
+
+.my-side li[data-full] .my-grip {
+  visibility: hidden;
+}
+
+.my-side li > span {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 0.92rem;
+}
+
+.my-side li > span > small {
+  overflow: hidden;
+  font-size: 0.76rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.my-side li[data-full] b {
+  color: var(--sub);
+  font-weight: 500;
+}
+
+.my-side li b small {
+  margin-left: 0.35rem;
+  font-weight: 500;
+  color: var(--sub);
+}
+
+.my-side li > button:not(.sure) {
+  flex: none;
+  min-width: 3.8rem;
+  height: 2rem;
+  padding: 0 0.55rem;
+  border: 1.5px solid var(--ai);
+  border-radius: 0.5rem;
+  background: var(--float);
+  color: var(--ai);
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.my-side li > button:not(.sure):hover:not(:disabled) {
+  background: var(--ai);
+  color: #fff;
+}
+
+.my-side li[data-full] > button:not(.sure) {
+  border-color: var(--sel);
+  color: var(--sub);
+  font-weight: 500;
+}
+
+.my-side li[data-full] > button:not(.sure):hover {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.my-card rect.none {
+  fill: none;
+  stroke: var(--sel);
+  stroke-dasharray: 4 3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .my-editbar,
+  .my-side,
+  .my-side details::details-content,
+  .my-page[data-editing] .my-cell {
+    transition: none;
+  }
+}
+
+/* 좁은 화면에서는 끌지 않고 목록의 넣기·빼기로 바꾼다 */
+@media (max-width: 56rem) {
+  .my-arrange {
+    position: fixed;
+  }
+
+  .my-work {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  /* 이름 줄이 제 블록에 붙게 칸은 기준점만 남긴다 */
+  .my-page[data-editing] .my-cell {
+    position: relative;
+    left: auto;
+    top: auto;
+    cursor: default;
+    touch-action: auto;
+  }
+
+  .my-page[data-editing] .my-plane::before {
+    display: none;
+  }
+
+  .my-page[data-editing] .my-block[data-type='chart'] {
+    height: 24rem;
+  }
+
+  .my-rz {
+    display: none;
+  }
+
+  .my-side li {
+    cursor: default;
+  }
+
+  .my-side,
+  .my-side > div {
+    width: auto;
+    margin-left: 0;
+  }
+
+  .my-side[data-closed] {
+    display: none;
+  }
+}

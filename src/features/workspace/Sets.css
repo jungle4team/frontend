@@ -1,0 +1,94 @@
+/* 블록 모음 */
+.my-side li[data-set] {
+  cursor: default;
+}
+
+.my-side li[data-set] button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.my-side li[data-fresh] {
+  animation: set-in 1.2s ease-out;
+}
+
+@keyframes set-in {
+  from {
+    box-shadow: 0 0 0 2px var(--ai);
+  }
+}
+
+.my-make-set {
+  width: calc(100% - 1.4rem);
+  margin: 0.5rem 0.7rem;
+  padding: 0.45rem;
+  font-size: 0.85rem;
+  background: var(--well);
+}
+
+.my-make-set:disabled {
+  opacity: 0.4;
+}
+
+.my-pick-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.7rem;
+  border-top: 1px solid var(--line);
+}
+
+.my-pick-box input {
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: var(--panel);
+}
+
+.my-pick-box footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.3rem;
+}
+
+.my-pick-box footer button {
+  padding: 0.3rem 0.8rem;
+  background: var(--well);
+}
+
+.my-pick-box footer button.ok {
+  background: var(--ai);
+  color: #fff;
+}
+
+.my-pick-box footer button:disabled {
+  opacity: 0.4;
+}
+
+/* 고르는 동안에는 옮기거나 크기를 바꾸지 않는다 */
+.my-grid[data-picking] .my-cell {
+  cursor: pointer;
+}
+
+.my-grid[data-picking] .my-cell .my-rz,
+.my-grid[data-picking] .my-head button,
+.my-grid[data-picking] .my-head select {
+  display: none;
+}
+
+.my-grid[data-picking] .my-cell[data-pick] .my-block {
+  box-shadow: 0 0 0 2px var(--ai);
+}
+
+/* 새 탭 만들기의 내 템플릿 */
+.my-own-title {
+  margin-top: 0.8rem;
+  font-size: 0.9rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .my-side li[data-fresh] {
+    animation: none;
+  }
+}

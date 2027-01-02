@@ -1,0 +1,52 @@
+.news-list ul {
+  list-style: none;
+  padding: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.news-list .more {
+  font-size: 0.82rem;
+  padding: 0.05rem 0.4rem;
+}
+
+.news-list .head {
+  display: block;
+  width: 100%;
+  padding: 0.3rem 0.4rem;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.news-list .head:hover {
+  background: var(--hover);
+}
+
+.news-list em {
+  margin-right: 0.4rem;
+  font-style: normal;
+  font-size: 0.82rem;
+}
+
+.news-list small {
+  display: block;
+  font-size: 0.78rem;
+}
+
+.news-list .body {
+  padding: 0 0.4rem 0.4rem;
+  font-size: 0.86rem;
+}
+
+.news-list .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.3rem;
+}
+
+.news-list .chips button {
+  background: var(--well);
+  padding: 0.05rem 0.55rem;
+}

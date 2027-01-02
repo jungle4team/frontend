@@ -1,0 +1,109 @@
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.5rem 0.6rem 0.5rem 1rem;
+}
+
+.tl,
+.set {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.tl {
+  gap: 1.2rem;
+  min-width: 0;
+}
+
+.logo {
+  font-weight: 700;
+  font-size: 1.15rem;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  padding-left: 0.3rem;
+}
+
+.tl nav {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.seg.menu {
+  flex: none;
+  background: var(--panel);
+  font-size: 0.92rem;
+}
+
+.seg.menu > i {
+  background: var(--ink);
+}
+
+.seg.menu button[aria-pressed='true'] {
+  color: var(--ground);
+}
+
+.pl,
+.sq {
+  background: var(--panel);
+  height: 2.15rem;
+  border-radius: 0.5rem;
+  font-size: 0.88rem;
+  white-space: nowrap;
+  padding: 0 0.8rem;
+}
+
+.pl:hover,
+.sq:hover {
+  background: var(--hover);
+}
+
+.sq {
+  width: 2.15rem;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+
+.sq[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.sq svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+/* 좁은 화면에서는 메뉴를 가로로 밀어 본다 */
+@media (max-width: 40rem) {
+  .tl {
+    gap: 0.6rem;
+  }
+
+  .tl nav {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .seg.menu button {
+    padding: 0.3rem 0.55rem;
+  }
+}
+
+/* 만든 탭이 많아도 가운데 AI 대화창 밑으로 들어가지 않고 옆으로 넘긴다 */
+@media (min-width: 56rem) {
+  .tl {
+    max-width: calc(50% - 7rem);
+  }
+}
+
+.server-state {
+  color: var(--warn);
+  font-size: 0.82rem;
+  white-space: nowrap;
+}

@@ -1,0 +1,47 @@
+name: "기능 추가·개선"
+description: "React · TypeScript · 화면 동작"
+body:
+  - type: dropdown
+    id: repositories
+    attributes:
+      label: "관련 레포 (복수 선택 가능)"
+      multiple: true
+      options:
+        - Backend
+        - Frontend
+        - AI
+        - Infra
+  - type: textarea
+    id: goal
+    attributes:
+      label: "기능 설명"
+      placeholder: |
+        차트 주기 전환 버튼 추가
+    validations:
+      required: true
+  - type: textarea
+    id: tasks
+    attributes:
+      label: "할 일"
+      placeholder: |
+        - [ ] 분봉·일봉·주봉 선택 UI 구현
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: "완료 조건"
+      placeholder: |
+        - [ ] 주기 변경 후에도 선택한 종목 유지
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: "관련 이슈"
+      placeholder: |
+        선행 작업 · 다른 레포 이슈 링크
+  - type: textarea
+    id: references
+    attributes:
+      label: "화면 · 디자인 링크 (선택)"
+      placeholder: |
+        대상 화면 · Figma · 연동 API
