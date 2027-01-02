@@ -1,0 +1,13 @@
+node_modules
+dist
+dist-wireframe
+*.log
+.vite
+# 열쇠가 든 파일은 절대 올리지 않음
+.env
+.env.*
+!.env.example
+# 목소리 시험 녹음은 올리지 않음
+docs/stt-test/rec/
+docs/stt-test/rec2/
+__pycache__/
