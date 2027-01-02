@@ -14,10 +14,10 @@ import { TodayOrders } from '../account/TodayOrders'
 import { useSession } from '../auth/session'
 import { EventList } from '../briefing/EventList'
 import { IssueCards } from '../briefing/Issues'
-import { EVENTS, FLOWS, INDEXES, LAST_DAY, NEWS, SECTOR_NOTE } from '../briefing/mock'
-import { NewsFeed } from '../briefing/NewsFeed'
+import { EVENTS, FLOWS, INDEXES, LAST_DAY, SECTOR_NOTE } from '../briefing/mock'
+import { Documents } from '../briefing/DocumentFeed'
 import { ClosingSummary, IndexGrid, InvestorFlows } from '../briefing/Signal'
-import { lookup, rateOf, SECTORS, useIssues } from '../briefing/stocks'
+import { lookup, rateOf, useIssues } from '../briefing/stocks'
 import { CandleChart } from '../chart/CandleChart'
 import { DrawingMenu } from '../chart/DrawingMenu'
 import { aggregate, isIntraday, type Frame } from '../chart/frames'
@@ -170,11 +170,8 @@ function IssueBlock({ account, onOpenStock }: Props) {
   return <IssueCards issues={issues} lookup={lookup} rateOf={rateOf} onOpenStock={onOpenStock} />
 }
 
-function NewsBlock({ account, onOpenStock }: Props) {
-  const holdings = holdingsOf(account)
-  const held = useMemo(() => holdings.map((holding) => holding.symbol), [holdings])
-  const watched = useList(watchList)
-  return <NewsFeed news={NEWS} lookup={lookup} sectors={SECTORS} held={held} watched={watched} lastDay={LAST_DAY} onOpenStock={onOpenStock} />
+function NewsBlock({ onOpenStock }: Props) {
+  return <Documents openStock={onOpenStock} />
 }
 
 function CalendarBlock({ account, onOpenStock }: Props) {

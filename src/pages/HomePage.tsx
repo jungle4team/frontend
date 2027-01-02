@@ -1,8 +1,8 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { holdingsOf, useAccount } from '../features/account/live'
 import { IndexStrip } from '../features/briefing/IndexStrip'
-import { INDEXES, NEWS } from '../features/briefing/mock'
-import { NewsList } from '../features/briefing/NewsList'
+import { INDEXES } from '../features/briefing/mock'
+import { Documents } from '../features/briefing/DocumentFeed'
 import { allRows, sectorsOf, type Row } from '../features/screener/rank'
 import { RankTable } from '../features/screener/RankTable'
 import { SectorList } from '../features/screener/SectorList'
@@ -72,10 +72,7 @@ export function HomePage() {
           ? account.text
           : '보유 종목이 없어요'
 
-  // 관심과 보유 종목의 소식을 먼저 보여 주고, 없으면 새 소식
   const mineSymbols = useMemo(() => [...new Set([...watched, ...holdings.map((holding) => holding.symbol)])], [watched, holdings])
-  const ownNews = NEWS.filter((news) => news.symbols.some((symbol) => mineSymbols.includes(symbol)))
-
   return (
     <div className="home-page">
       <h1 className="sr-only">홈</h1>
@@ -134,13 +131,7 @@ export function HomePage() {
       </div>
       <div className="home-side">
         <SectorList sectors={sectors} selected={sector} onSelect={(name) => setSector((now) => (now === name ? null : name))} />
-        <NewsList
-          title={ownNews.length ? '내 종목 소식' : '새 소식'}
-          items={(ownNews.length ? ownNews : NEWS).slice(0, 10)}
-          nameOf={(symbol) => bySymbol.get(symbol)?.name}
-          onOpenStock={open}
-          onAll={() => goPage('briefing')}
-        />
+        <Documents openStock={open} compact />
       </div>
     </div>
   )
