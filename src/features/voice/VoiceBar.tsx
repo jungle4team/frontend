@@ -31,7 +31,7 @@ export function VoiceBar({ started, command, order, close, undo }: Props) {
       setPhase('idle')
     }).catch(error => {
       if (check.signal.aborted) return
-      setCaption(error.name === 'Error' ? error.message : '로컬 음성 서버를 확인해 주세요.')
+      setCaption(error.name === 'Error' ? error.message : '음성 서버 연결을 확인해 주세요.')
       setPhase('error')
     })
     return () => {
