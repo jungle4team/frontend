@@ -1,6 +1,6 @@
 // 블록 모음: 여러 블록을 자리째로 한 번에 넣는다. 정해 둔 것과 사용자가 저장한 것(내 모음, 내 템플릿)
 import { useSyncExternalStore } from 'react'
-import { createStore } from '../../shared/store'
+import { memberStore } from './memberStorage'
 import { PRESETS, type Item } from './layout'
 import { NAME_LENGTH, readItems } from './tabs'
 
@@ -54,24 +54,8 @@ export function parseSets(text: string | null): BlockSet[] {
 /** 새것이 위로. 가득 차면 가장 오래된 것이 빠진다 */
 export const addSet = (list: BlockSet[], set: BlockSet) => [{ ...set, name: set.name.slice(0, NAME_LENGTH) }, ...list].slice(0, SET_MAX)
 
-const saved = () => {
-  try {
-    return localStorage.getItem(KEY)
-  } catch {
-    return null
-  }
-}
-
-const store = createStore<BlockSet[]>(() => parseSets(saved()))
-
-function setSets(next: BlockSet[]) {
-  store.set(next)
-  try {
-    localStorage.setItem(KEY, JSON.stringify(next))
-  } catch {
-    // 저장이 막힌 곳에서는 이 창에서만 남는다
-  }
-}
+const store = memberStore(KEY, parseSets)
+const setSets = store.set
 
 export const getSets = store.get
 export const useSets = () => useSyncExternalStore(store.subscribe, store.get)
