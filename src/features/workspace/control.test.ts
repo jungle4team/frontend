@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from 'vitest'
 import { createUiAgent, describeBlocks, editBlocks, isCommand } from './control'
 import { BLOCKS, blockInfo, overlaps, presetItems, type BlockType } from './layout'
-import { currentTab, getTabs, parseTabs, setTabs } from './tabs'
+import { canStep, currentTab, getTabs, parseTabs, setTabs } from './tabs'
 import { workspaceRequest } from './workspaceRequest'
 
 const agent = createUiAgent(() => true)
@@ -74,6 +74,20 @@ it('사용자가 요청한 탭만 추가하고 잘못된 문장은 실행하지 
   expect(run('호가 블록을 닫아줘')?.ok).toBe(true)
   expect(run('배치 되돌려줘')?.ok).toBe(true)
   expect(currentTab(getTabs())?.items).toEqual(presetItems('short'))
+})
+
+it('설명 요청이나 부정문은 블록과 실행 취소 이력을 그대로 둔다', () => {
+  const run = (text: string) => workspaceRequest(text, () => true)
+  expect(run('단타 탭 만들어줘')?.ok).toBe(true)
+  const before = structuredClone(getTabs())
+  const history = canStep(before.current)
+  for (const text of ['호가 블록 안 닫아도 돼', '호가 블록 닫는 방법 알려줘', '호가 블록 닫아도 돼?', '호가 블록 안 닫아줘', '단타 탭 만드는 방법 설명해 줘']) {
+    expect(run(text)?.ok).toBe(false)
+    expect(getTabs()).toEqual(before)
+    expect(canStep(before.current)).toEqual(history)
+  }
+  expect(run('호가 블록 닫아 주세요')?.ok).toBe(true)
+  expect(currentTab(getTabs())?.items.some(item => item.type === 'book')).toBe(false)
 })
 
 it('새 탭을 만들어도 홈에서 종목을 눌렀을 때 열리던 탭을 유지한다', () => {

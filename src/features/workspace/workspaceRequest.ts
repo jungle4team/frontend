@@ -20,7 +20,7 @@ export function workspaceRequest(text: string, available: () => boolean) {
   const back = /^배치(?:를)?(?:되돌|다시적용|원래대로)/.test(s)
   if (!create && !arrange && !edit && !back) return null
   const fail = (message: string) => ({ ok: false as const, message })
-  if (/지마|말아|말고|않아|취소|사줘|팔아|주문(?:해|넣)|(?:매수|매도)해|전량|\d+주/.test(s))
+  if (/안(?:닫|숨|감|꺼|빼|없애|열|켜|추가|넣|만들|옮|배치|해)|지말|않|필요없|방법|어떻게|알려|설명|궁금|해도돼|해도되|지마|말아|말고|취소|사줘|팔아|주문(?:해|넣)|(?:매수|매도)해|전량|\d+주/.test(s))
     return fail('배치를 그대로 뒀어요. 화면 요청만 따로 말씀해 주세요.')
   const agent = createUiAgent(available)
   if (create) return agent.execute({ op: 'create', preset: 'short' })
@@ -42,5 +42,9 @@ export function workspaceRequest(text: string, available: () => boolean) {
   }
   if (!edit || matches.length !== 1 || side) return null
   const { type, id } = matches[0]
-  return agent.execute(/닫|숨겨|빼줘/.test(s) ? { op: 'close', id } : { op: s.includes('하나더') ? 'add' : 'open', type })
+  if (/닫|숨겨|빼줘/.test(s)) {
+    if (!/(?:닫아|숨겨|감춰|빼|없애|꺼)(?:줘요?|주세요|주라|줄래요?|주실래요?|줄수있(?:어|을까)요?|주시겠어요?|라)?$/.test(s)) return fail('블록을 그대로 뒀어요. 닫으려면 “닫아 줘”라고 말씀해 주세요.')
+    return agent.execute({ op: 'close', id })
+  }
+  return agent.execute({ op: s.includes('하나더') ? 'add' : 'open', type })
 }
