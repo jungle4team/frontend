@@ -223,9 +223,9 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
           void ask(text, now, answer)
           return { text: '' }
         }
-      }
-      else if (!layout.ok) answer = { reply: { text: layout.message, failed: true } }
-      else {
+      } else if (!layout.ok) {
+        answer = { reply: { text: layout.message, failed: true } }
+      } else {
         if (now.screen !== 'my') controls.apply({ screen: 'my' })
         answer = { reply: { text: '내 탭에 적용했어요.' } }
       }

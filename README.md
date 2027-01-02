@@ -2,6 +2,18 @@
 
 React, TypeScript, Vite. 차트는 캔버스로 직접 그린다. 담당: 명준
 
+## React 운영 시연 통합 검증
+
+`test/react-demo-integration`은 프론트 #67, #74~#78, #80을 함께 검증하는 브랜치입니다. 저장소 루트에서 `npm ci` 후 `npm run dev`로 React 앱을 엽니다. 로컬에서는 Spring을 `localhost:8080`에서 실행하고 브라우저는 `http://localhost:5173`을 사용합니다.
+
+- 회원가입 시 `GET /api/auth/me`의 `data.termsVersion`과 화면의 버전, `POST /api/auth/signup`의 `termsVersion`이 일치해야 합니다. 현재 약관은 5개 항목의 요약을 표시합니다.
+- 가입 도중 버전이 바뀌면 같은 회원의 프로필은 유지하고 필수·선택 동의를 모두 해제합니다. 새 버전으로 자동 제출하지 않습니다.
+- 브리핑에서 서버가 연결한 종목은 상세 화면을 열 수 있고 연결 정보가 없는 코드는 텍스트로 남습니다.
+- 행동 로그는 동의 범위에서 브라우저에만 집계합니다. 서버 규격이 확정될 때까지 전송과 분석 결과 조회는 연결하지 않습니다.
+- 운영 환경에서 제공되지 않는 기능은 오류 또는 미지원 상태로 표시합니다. 음성은 Spring 중계가 준비된 환경에서 확인합니다.
+
+자동 검증은 `npm run lint`, `npm test`, `npm run build`로 실행합니다. 회원가입 재동의와 브리핑 종목 이동은 화면 테스트에 포함되어 있습니다.
+
 ## 음성으로 차트와 주문 확인
 
 GPT-Live로 종목, 봉 주기, 보조지표를 바꾸고 지정가 주문의 확인 창을 열 수 있습니다. 음성을 사용하려면 로그인과 Spring 음성 중계가 필요합니다. **주문 확인에는 실전계좌가 연결된 백엔드([backend#45](https://github.com/jungle4team/backend/pull/45))와 AI 서버의 주문 검토([ai#14](https://github.com/jungle4team/ai/pull/14))가 필요합니다.**
