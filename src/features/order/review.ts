@@ -2,6 +2,8 @@
 // 주문을 보내는 것은 confirmReview 하나이고, 확인 창의 주문 단추만 부른다
 import { useSyncExternalStore } from 'react'
 import { createStore } from '../../shared/store'
+import { tradingDay } from '../market/tradingDay'
+import { currentQuote, draftBlock, sendBlock } from './quote'
 import { reloadAccount } from '../account/live'
 import type { Venue } from '../market/types'
 import { createLiveCancel, createLiveDraft, forgetCapacity, liveCapacity, liveErrorText, matchesDraft, submitLive } from './live'
@@ -103,7 +105,7 @@ export async function startOrderReview({ symbol, venue, side, quantity, orderTyp
     }
     const [capacity, permit] = await Promise.all([liveCapacity(target.accountId, symbol, limitPrice), orderPermit(at)])
     if (mine !== turn) return fail(STALE)
-    const problem = orderProblem(side, limitPrice, quantity, capacity) || permitProblem(permit, venue, quantity)
+    const problem = orderProblem(side, limitPrice, quantity, capacity) || permitProblem(permit, venue, quantity) || draftBlock(symbol, venue)
     if (problem) {
       store.set(IDLE)
       return fail(problem)
@@ -157,7 +159,7 @@ export async function confirmReview() {
   if (!review || busy) return
   const { name, draft } = review
   // 확인할 수 있는 시간이 지난 초안은 보내지 않는다. 다시 눌러 새 초안을 확인한다
-  if (Date.now() >= Date.parse(draft.expiresAt)) {
+  if (!(Date.now() < Date.parse(draft.expiresAt))) {
     turn++
     store.set({ ...IDLE, refused: { symbol: draft.terms.symbol, message: '확인할 수 있는 시간이 지나 주문을 보내지 않았어요. 다시 확인해 주세요.' } })
     return
@@ -171,6 +173,13 @@ export async function confirmReview() {
   if (!target.ready || target.accountId !== draft.live.accountId) {
     const why = target.ready ? '주문 계좌가 바뀌었어요.' : blockedText(target.reason)
     store.set({ ...IDLE, refused: { symbol: draft.terms.symbol, message: `${why} 주문은 보내지 않았어요.` } })
+    return
+  }
+  // 권한을 기다리는 중에 날짜·시세·초안이 바뀔 수 있다. 취소에는 시세 검사를 적용하지 않는다.
+  const expired = !(Date.now() < Date.parse(draft.expiresAt)) || draft.live.terms.tradingDay !== tradingDay()
+  const message = expired ? '확인할 수 있는 시간이 지나 주문을 보내지 않았어요. 다시 확인해 주세요.' : sendBlock(draft, currentQuote())
+  if (message) {
+    store.set({ ...IDLE, refused: { symbol: draft.terms.symbol, message } })
     return
   }
   saveOrder({ name, view: draft, check: 'sending' })

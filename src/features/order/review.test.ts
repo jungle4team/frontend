@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setOrderQuote } from './quote'
 import { forgetCapacity } from './live'
 import { cancelReview, confirmReview, readOrderParams, resetReview, reviewState, startOrderReview, type ReviewParams } from './review'
 import { currentOrders, removeOrder } from './tracked'
@@ -10,6 +11,7 @@ const limit: ReviewParams = { symbol: '005930', venue: 'KRX', side: 'BUY', quant
 
 /** 상태, 가능 금액, 초안 만들기와 보내기를 흉내 내는 서버. 진짜 주문은 없다. 돌려주는 calls에는 초안과 보내기만 적는다 */
 function fakeServer() {
+  setOrderQuote({ symbol: limit.symbol, venue: limit.venue, block: '' })
   const calls: string[] = []
   const data = (value: unknown) => new Response(JSON.stringify({ data: value }))
   vi.stubGlobal(
