@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cancelRequests, handleResponse, trackRequest } from '../features/agent/actions'
 import type { AgentResponse } from '../features/agent/api'
+import { forgetCapacity } from '../features/order/live'
 import { cancelReview, resetReview, reviewState, startOrderReview, type ReviewParams } from '../features/order/review'
 import './agentActions'
 import { orderFill, rememberStockView, setOrderFill, stockView } from './stockView'
@@ -22,11 +23,15 @@ function fakeServer() {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
+      const data = (value: unknown) => new Response(JSON.stringify({ data: value }))
+      // 상태와 가능 금액은 바로 답하고 세지 않는다. 붙잡고 세는 것은 초안이다
+      if (url === '/api/trading/status') return data({ mode: 'LIVE', accountId: 7, accountConnected: true, orderEnabled: true, orderLocked: false, executionFeedConnected: true, reason: 'READY' })
+      if (url.includes('/order-capacity')) return data({ buyableAmountKrw: 10_000_000, sellableQuantity: 0 })
       calls.push(url)
-      const id = `o${calls.length}`
       const terms = JSON.parse(String(init?.body))
+      const review = { id: `o${calls.length}`, accountId: 7, terms, riskPrice: terms.limitPrice, expiresAt: '2030-01-01T00:00:00Z', estimatedPrice: null, expectedAmount: null, projectedWeightPercent: null }
       await gate
-      return new Response(JSON.stringify({ data: { id, terms, expiresAt: '2030-01-01T00:00:00Z', state: 'DRAFT', cancelPending: false, filledQuantity: 0, remainingQuantity: terms.quantity, rejection: null } }))
+      return data({ review, state: 'DRAFT' })
     }),
   )
   return { calls, release: () => release() }
@@ -40,6 +45,7 @@ beforeEach(() => {
 afterEach(() => {
   cancelRequests()
   resetReview()
+  forgetCapacity()
   setOrderFill(undefined)
   vi.unstubAllGlobals()
   vi.stubGlobal('location', { hash: '' })

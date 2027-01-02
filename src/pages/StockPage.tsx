@@ -16,6 +16,7 @@ import { referencePrice, visibleBook } from '../features/market/state'
 import { useMarket, type Market } from '../features/market/useMarket'
 import { MINUTE_FRAMES, minuteBars, prevCloseOf, VENUES, type MinuteFrame } from '../features/market/view'
 import { OrderPanel } from '../features/order/OrderPanel'
+import { orderTarget } from '../features/order/target'
 import { dailyBars, orderBook, quote } from '../features/stock/mock'
 import { useHistory } from '../features/stock/history'
 import { HistoryEmpty } from '../features/stock/HistoryEmpty'
@@ -60,6 +61,10 @@ export function StockPage() {
     })
   }, [])
   if (fill && fill.symbol !== view.symbol) setFill(undefined)
+  // 시세를 다시 받기 시작하면 주문 상태도 다시 묻는다. 개인 체결통보는 시세 연결과 함께 붙는다
+  useEffect(() => {
+    if (state.subscribed) void orderTarget()
+  }, [state.subscribed])
   const change = (next: Partial<StockView>) => rememberStockView(next)
   const chart = useSyncExternalStore(subscribeSettings, loadSettings)
   const dark = useIsDark()
@@ -182,8 +187,8 @@ export function StockPage() {
       </section>
       <div className="stock-order">
         <OrderPanel
-          // 예시에서 실시간으로 바뀌면 새로 만들어, 예시 값이 주문 칸에 남지 않게 한다
-          key={`${stock.symbol}:${live ? 'live' : 'sample'}:${round}`}
+          // 시세가 붙어도 새로 만들지 않아 직접 넣은 가격이 남는다. 예시 값은 sample일 때 주문 칸에 들어가지 않는다
+          key={`${stock.symbol}:${round}`}
           symbol={stock.symbol}
           name={stock.name}
           price={reference}

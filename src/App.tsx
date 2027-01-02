@@ -6,6 +6,7 @@ import { SignupScreen } from './features/auth/SignupScreen'
 import { Notch } from './features/chat/Notch'
 import { NoticeBell } from './features/order/NoticeBell'
 import { OrderReview } from './features/order/OrderReview'
+import { watchOrderTarget } from './features/order/target'
 import { TabStrip } from './features/workspace/TabStrip'
 import { AccountPage } from './pages/AccountPage'
 import './pages/agentActions'
@@ -49,6 +50,7 @@ export default function App() {
   useEffect(() => {
     void refreshSession()
   }, [])
+  useEffect(() => watchOrderTarget(), [])
   useEffect(() => {
     if (gate && session.status === 'member') location.replace('#home')
   }, [gate, session.status])

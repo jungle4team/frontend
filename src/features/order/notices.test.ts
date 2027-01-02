@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readStatus } from './target'
 import { reloadAccount } from '../account/live'
 import { currentNotices, loadOlder, markRead, noticeText, parseNotice, waitingSymbols, watchNotices, type Stream } from './notices'
 import { applyLookup, canCancel, currentOrders, noteFill, removeOrder, saveOrder, settleSubmit, statusText, type Tracked } from './tracked'
@@ -30,7 +31,7 @@ const tracked = (state: OrderState = 'OPEN'): Tracked => {
   return {
     name: '삼성전자',
     check: 'ok',
-    view: { id: 'o-1', terms: { clientOrderId: 'c-1', symbol: '005930', side: 'BUY', quantity: 5, limitPrice: 70_000 }, expiresAt: live.expiresAt, state, cancelPending: false, filledQuantity: 0, remainingQuantity: 5, rejection: null, live },
+    view: { id: 'o-1', terms: { clientOrderId: 'c-1', symbol: '005930', side: 'BUY', quantity: 5, limitPrice: 70_000 }, expiresAt: live.expiresAt, state, cancelPending: false, filledQuantity: 0, remainingQuantity: 5, live },
   }
 }
 
@@ -95,6 +96,29 @@ afterEach(() => {
 })
 
 describe('체결·거부 알림', () => {
+  it.each(['계좌 해제', '로그아웃'])('READY → DISABLED에서는 같은 스트림을 유지하고 %s 시 닫는다', async (end) => {
+    fakeServer()
+    const source = streams()
+    const ready = { mode: 'LIVE', accountId: 7, accountConnected: true, orderEnabled: true, orderLocked: false, reason: 'READY' }
+    const live = readStatus({ ok: true, data: ready })
+    const disabled = readStatus({ ok: true, data: { ...ready, mode: 'DISABLED', orderEnabled: false, reason: 'LIVE_DISABLED' } })
+    const closed = end === '계좌 해제'
+      ? readStatus({ ok: true, data: { ...ready, mode: 'DISABLED', accountConnected: false } })
+      : readStatus({ ok: false, error: { status: 401, code: 'UNAUTHORIZED', message: '' } })
+    let id: number | undefined
+    for (const target of [live, disabled, closed]) {
+      if (target.accountId !== id) {
+        if (id !== undefined) stop()
+        id = target.accountId
+        if (id !== undefined) stop = watchNotices(id, source.open)
+      }
+      await settle()
+      expect(source.made).toHaveLength(1)
+      expect(source.made[0].closed).toBe(target === closed)
+    }
+    expect(currentNotices().list).toEqual([])
+  })
+
   it('목록의 마지막 번호 뒤부터 듣고, 빈 목록이면 0부터다', async () => {
     fakeServer({ list: [notice(12), notice(9)] })
     const first = streams()

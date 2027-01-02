@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { formatNumber } from '../../shared/format'
 import { useLiveCapacity } from './live'
-import { orderCapacity } from './mock'
 import { clearRefused, startOrderReview, useReview } from './review'
 import { askedPrice, maxQuantity, orderProblem, parseAmount, SIDE_LABEL, stepPrice } from './rules'
-import { useOrderTarget } from './target'
+import { blockedText, orderTarget, useOrderTarget } from './target'
 import { isBlocking, useOrders } from './tracked'
 import { TrackedOrders } from './TrackedOrders'
 import type { Side } from './types'
@@ -19,7 +18,7 @@ type Props = {
   bestBid: number | null
   /** 실시간 시세가 늦거나 끊겨서 참고가를 쓸 수 없다 */
   stale?: boolean
-  /** 시세 서버에 닿기 전이라 호가와 참고가가 예시 값이다 */
+  /** 시세 서버에 닿기 전이라 호가와 참고가가 예시 값이다. 주문 칸에는 채우지 않는다 */
   sample?: boolean
   /** 지금 화면의 시세로는 실전 주문이 막히는 까닭. 괜찮으면 빈 글 */
   quoteProblem?: string
@@ -28,6 +27,8 @@ type Props = {
 }
 
 const PERCENTS = [10, 25, 50, 100]
+/** 개인 체결통보가 붙지 않았을 때 다시 묻는 간격 */
+const RECHECK = 10_000
 
 /**
  * 지정가 주문서. 사용자가 확인 창(OrderReview)에서 눌러야만 보낸다.
@@ -37,17 +38,20 @@ const PERCENTS = [10, 25, 50, 100]
 export function OrderPanel({ symbol, name, price: givenPrice, bestAsk: givenAsk, bestBid: givenBid, stale = false, sample = false, quoteProblem = '', initial }: Props) {
   const target = useOrderTarget()
   const orders = useOrders()
-  const real = target?.mode === 'live'
-  // 가상 주문이라고 확인되기 전에는 예시 시세를 채우거나 누르게 하지 않는다
-  const hidden = sample && target?.mode !== 'virtual'
-  const price = hidden ? null : givenPrice
-  const bestAsk = hidden ? null : givenAsk
-  const bestBid = hidden ? null : givenBid
+  const ready = target?.ready === true
+  const accountId = target?.ready ? target.accountId : undefined
+  const feedOff = target?.ready === true && !target.feed
+  // 실제 계좌로 나가므로 예시 시세는 채우거나 누르게 하지 않는다
+  const price = sample ? null : givenPrice
+  const bestAsk = sample ? null : givenAsk
+  const bestBid = sample ? null : givenBid
   const [side, setSide] = useState<Side>(initial?.side ?? 'BUY')
-  // 사람이 넣은 값이 먼저다. 그전에는 처음 받은 참고가를 그대로 두어 시세를 따라 움직이지 않게 하고, 시세가 늦어지면 비운다
+  // 사람이 넣은 값이 먼저다. 그전에는 처음 받은 참고가를 그대로 두어 시세를 따라 움직이지 않게 하고, 시세가 늦어지면 비운다.
+  // 양쪽 호가가 있을 때만 새로 채운다
+  const quoted = bestAsk !== null && bestBid !== null
   const [typed, setTyped] = useState<number | null>(initial?.limitPrice ?? null)
-  const [adopted, setAdopted] = useState(price)
-  if (price === null ? adopted !== null : adopted === null) setAdopted(price)
+  const [adopted, setAdopted] = useState(quoted ? price : null)
+  if (price === null ? adopted !== null : adopted === null && quoted) setAdopted(price)
   const limit = typed ?? adopted ?? 0
   const [quantity, setQuantity] = useState(initial?.quantity ?? 1)
   const [filled, setFilled] = useState(initial !== undefined)
@@ -66,12 +70,17 @@ export function OrderPanel({ symbol, name, price: givenPrice, bestAsk: givenAsk,
     orderButton.current?.focus()
   }, [reviewing, busy])
 
-  // 실전 계좌의 주문 가능 금액은 서버에서 읽는다. 가상 주문만 예시 잔고를 쓴다
-  const liveCapacity = useLiveCapacity(target?.mode === 'live' ? target.accountId : undefined, symbol, askedPrice(limit), orders)
-  const capacity = target?.mode === 'virtual' ? orderCapacity(symbol) : (liveCapacity ?? null)
-  // 실전 매수의 참고값은 지정가마다 다르다. 지금 가격의 것이 오기 전에는 보이지 않는다
-  const shown = real && side === 'BUY' && capacity?.at !== askedPrice(limit) ? null : capacity
-  const checking = !target ? '주문 서버를 확인하는 중이에요.' : real && liveCapacity === undefined ? '주문 가능 금액을 확인하는 중이에요.' : ''
+  useEffect(() => {
+    if (!feedOff) return
+    const timer = setInterval(() => void orderTarget(), RECHECK)
+    return () => clearInterval(timer)
+  }, [feedOff])
+
+  const liveCapacity = useLiveCapacity(accountId, symbol, askedPrice(limit), orders)
+  const capacity = liveCapacity ?? null
+  // 매수 참고값은 지정가마다 다르다. 지금 가격의 것이 오기 전에는 보이지 않는다
+  const shown = side === 'BUY' && capacity?.at !== askedPrice(limit) ? null : capacity
+  const checking = !target ? '주문 서버를 확인하는 중이에요.' : ready && liveCapacity === undefined ? '주문 가능 금액을 확인하는 중이에요.' : ''
   const max = maxQuantity(side, limit, shown)
   const problem = orderProblem(side, limit, quantity, capacity)
   const blocked = orders.some(isBlocking)
@@ -88,7 +97,7 @@ export function OrderPanel({ symbol, name, price: givenPrice, bestAsk: givenAsk,
   // 초안을 만들고 확인 창을 띄운다. 아직 주문은 나가지 않는다
   async function review(event: FormEvent) {
     event.preventDefault()
-    if (inFlight.current || busy || blocked || problem || checking) return
+    if (inFlight.current || busy || blocked || problem || checking || !ready) return
     inFlight.current = true
     setMessage('')
     const result = await startOrderReview({ symbol, side, quantity, orderType: 'LIMIT', limitPrice: limit }, name)
@@ -98,14 +107,13 @@ export function OrderPanel({ symbol, name, price: givenPrice, bestAsk: givenAsk,
   }
 
   const late = !stale ? '' : limit ? '시세가 늦어지고 있어요. 가격을 확인해 주세요.' : '시세가 늦거나 끊겨 참고가를 비웠어요.'
-  const warning = message || (refused?.symbol === symbol ? refused.message : '') || (blocked && !busy ? '접수 여부를 모르는 주문부터 확인해 주세요.' : (!limit && late) || problem || late)
-  const unread =
-    target?.mode === 'unknown'
-      ? '주문 서버를 확인하지 못했어요. 주문 단추를 누르면 다시 확인해요.'
-      : real && liveCapacity === null
-        ? '주문 가능 금액을 확인하지 못했어요. 주문할 때 서버가 다시 확인해요.'
-        : ''
-  const notice = warning || checking || (real ? quoteProblem : '') || unread || (filled ? '초안을 담았어요. 확인하고 직접 넣어 주세요.' : '')
+  const notSent = refused?.symbol === symbol ? refused.message : ''
+  const warning = message || notSent || (blocked && !busy ? '접수 여부를 모르는 주문부터 확인해 주세요.' : (!limit && late) || problem || late)
+  const closed = target && !target.ready ? target.reason : null
+  const unread = ready && liveCapacity === null ? '주문 가능 금액을 확인하지 못했어요. 주문할 때 서버가 다시 확인해요.' : ''
+  // 보내려다 안 보낸 것은 막힌 까닭보다 먼저 알린다
+  const notice =
+    notSent || (closed ? blockedText(closed) : '') || warning || checking || (ready ? quoteProblem : '') || unread || (filled ? '초안을 담았어요. 확인하고 직접 넣어 주세요.' : '')
   const quoteButton = (of: Side, label: string, value: number | null) => (
     <button type="button" className={of === 'BUY' ? 'buy' : 'sell'} aria-pressed={side === of} disabled={value === null} onClick={() => edit({ side: of, limit: value! })}>
       <span>{label}</span>
@@ -117,9 +125,9 @@ export function OrderPanel({ symbol, name, price: givenPrice, bestAsk: givenAsk,
     <section className="order-panel" aria-labelledby="order-title" data-agent="fill-only">
       <header>
         <h2 id="order-title">주문</h2>
-        {target?.mode === 'virtual' && <span className="order-tag">가상 주문</span>}
-        {real && <span className="order-tag live">실전 주문</span>}
+        {ready && <span className="order-tag live">실전 주문</span>}
       </header>
+      {feedOff && <p className="order-feed sub">개인 체결통보 미연결</p>}
 
       <form onSubmit={review} noValidate>
         <div className="quotes">
@@ -183,17 +191,23 @@ export function OrderPanel({ symbol, name, price: givenPrice, bestAsk: givenAsk,
           <div>
             <dt>
               {side === 'BUY' ? '쓸 수 있는 돈' : '팔 수 있는 수량'}
-              {target?.mode === 'virtual' && ' (예시)'}
-              {real && side === 'BUY' && ' (참고)'}
+              {side === 'BUY' && ' (참고)'}
             </dt>
             <dd>{!shown ? '–' : side === 'BUY' ? `${formatNumber(shown.cash)}원` : `${formatNumber(shown.sellableQuantity)}주`}</dd>
           </div>
         </dl>
 
-        <p className="order-notice" data-tone={warning ? undefined : 'info'} role="status">
-          {notice}
+        <p className="order-notice" data-tone={warning || closed ? undefined : 'info'} role="status">
+          {notice}{' '}
+          {closed === 'ACCOUNT_REQUIRED' && <a href="#mypage">계좌 연결하기</a>}
+          {closed === 'ORDER_LOCKED' && <a href="#mypage">마이페이지에서 로그아웃</a>}
+          {closed === 'UNKNOWN' && (
+            <button type="button" className="order-recheck" onClick={() => void orderTarget()}>
+              다시 확인
+            </button>
+          )}
         </p>
-        <button ref={orderButton} type="submit" className={`order-button ${side === 'BUY' ? 'buy' : 'sell'}`} disabled={busy || blocked || !!problem || !!checking}>
+        <button ref={orderButton} type="submit" className={`order-button ${side === 'BUY' ? 'buy' : 'sell'}`} disabled={busy || blocked || !!problem || !!checking || !ready}>
           {SIDE_LABEL[side]}
         </button>
         <p className="order-ai sub">AI는 채우기만 해요. 매수·매도는 직접 눌러 주세요.</p>
