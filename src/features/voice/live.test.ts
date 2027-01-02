@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { cancelRequests, handleResponse, registerAction, trackRequest } from '../agent/actions'
-import { liveError, startLive } from './live'
+import { liveError, startLive, type ScreenResult } from './live'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -14,11 +14,11 @@ const action = { type: 'update_chart', params: {
 function setup() {
   vi.useFakeTimers()
   const ui = {
-    ready: vi.fn(), caption: vi.fn(), command: vi.fn(() => '주봉으로 바꿨어요.'), ended: vi.fn(), blocked: vi.fn(),
+    ready: vi.fn(), caption: vi.fn(), command: vi.fn((): ScreenResult => ({ status: 'applied', message: '주봉으로 바꿨어요.' })), ended: vi.fn(), blocked: vi.fn(),
     started: vi.fn(trackRequest),
-    order: vi.fn<Parameters<typeof startLive>[0]['order']>(async () => '조건을 확인해 주세요.'),
+    order: vi.fn<Parameters<typeof startLive>[0]['order']>(async () => ({ status: 'applied', message: '조건을 확인해 주세요.' })),
   }
-  const track = { stop: vi.fn() }
+  const track = { stop: vi.fn(), enabled: true }
   const mic = { getTracks: () => [track], getAudioTracks: () => [track] }
   const dc = { readyState: 'open', send: vi.fn(), close: vi.fn(), onmessage: vi.fn<(event: { data: string }) => void>() }
   const emit = (event: object) => dc.onmessage({ data: JSON.stringify(event) })
@@ -42,7 +42,7 @@ function setup() {
   vi.stubGlobal('window', Object.assign(new EventTarget(), { RTCPeerConnection: Peer }))
   vi.stubGlobal('RTCPeerConnection', Peer)
   vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => mic } })
-  const socket = { send: vi.fn(), close: vi.fn(), onopen: vi.fn(), onclose: vi.fn(), onmessage: vi.fn<(event: { data: string }) => void>() }
+  const socket = { onerror: vi.fn(), send: vi.fn(), close: vi.fn(), onopen: vi.fn(), onclose: vi.fn(), onmessage: vi.fn<(event: { data: string }) => void>() }
   const receive = (message: object) => socket.onmessage({ data: JSON.stringify(message) })
   vi.stubGlobal('WebSocket', class {
     constructor() {
@@ -54,10 +54,15 @@ function setup() {
   return { socket, receive, track, emit, ui, dc, fetchSession, pause, setMuted }
 }
 
+/** 예전 서버는 인사가 없다. 그만큼 기다린 뒤 브라우저가 중계하는 방식으로 붙는다 */
+const connect = () => vi.advanceTimersByTimeAsync(1000)
+/** 약속과 그리기가 끝나게 한다 */
+const flush = () => vi.advanceTimersByTimeAsync(0)
+
 it('GPT-Live 답변 중 새 발화나 중단 요청이 와도 프론트가 재생을 제어하지 않는다', async () => {
   const { receive, socket, emit, ui, pause, setMuted } = setup()
   const call = startLive(ui)
-  await vi.advanceTimersByTimeAsync(0)
+  await connect()
   emit({ type: 'session.started' })
   emit({ type: 'session.output_transcript.delta', delta: '삼성전자 차트를' })
   emit({ type: 'session.input_transcript.delta', delta: '잠깐만!' })
@@ -66,8 +71,10 @@ it('GPT-Live 답변 중 새 발화나 중단 요청이 와도 프론트가 재�
   vi.advanceTimersByTime(1500)
   expect(socket.send).toHaveBeenCalledTimes(2)
   expect(ui.command).not.toHaveBeenCalled()
+  // 전사는 서버를 기다리지 않고 바로 보이고, 멈추라는 말 다음은 새 자막이다
+  expect(ui.caption.mock.calls).toEqual([['잠깐만!'], ['아니, 하이닉스 주봉 보여 줘.']])
   receive({ type: 'caption', text: '아니, 하이닉스' })
-  expect(ui.caption).toHaveBeenCalledWith('아니, 하이닉스')
+  expect(ui.caption).toHaveBeenCalledTimes(2)
   receive({ type: 'command', action, text: '아니, 하이닉스 주봉 보여 줘.' })
   expect(ui.command).toHaveBeenCalledWith('아니, 하이닉스 주봉 보여 줘.', action)
   expect(setMuted).not.toHaveBeenCalled()
@@ -79,13 +86,14 @@ it('GPT-Live 답변 중 새 발화나 중단 요청이 와도 프론트가 재�
 it('세션 시작 후 차트 처리 결과를 같은 위임에 전달하고 제한 시간에 마이크를 끈다', async () => {
   const { receive, track, emit, ui, dc, fetchSession } = setup()
   startLive(ui)
-  await vi.advanceTimersByTimeAsync(0)
+  await connect()
   expect(fetchSession).toHaveBeenCalledWith('/__jay/voice', expect.objectContaining({ method: 'POST', body: 'v=0 offer' }))
   emit({ type: 'session.started' })
   emit({ type: 'session.input_transcript.delta', delta: '주봉으로 바꿔 줘.' })
   emit({ type: 'session.delegation.created', delegation: { target: 'client', id: 'a' } })
   vi.advanceTimersByTime(500)
   receive({ type: 'command', action, text: '주봉으로 바꿔 줘.', delegation_id: 'a' })
+  await flush()
   expect(ui.command).toHaveBeenCalledWith('주봉으로 바꿔 줘.', action)
   expect(JSON.parse(dc.send.mock.calls[0][0])).toMatchObject({
     type: 'session.commentary.append', delegation_id: 'a', content: '주봉으로 바꿨어요.',
@@ -99,11 +107,12 @@ it('세션 시작 후 차트 처리 결과를 같은 위임에 전달하고 제�
 it('다시 말해 주세요는 직전 결과만 읽고 차트를 다시 조작하지 않는다', async () => {
   const { receive, emit, ui, dc, track } = setup()
   const call = startLive(ui)
-  await vi.advanceTimersByTimeAsync(0)
+  await connect()
   emit({ type: 'session.started' })
   emit({ type: 'session.input_transcript.delta', delta: '주봉으로 바꿔 줘.' })
   vi.advanceTimersByTime(1500)
   receive({ type: 'command', action, text: '주봉으로 바꿔 줘.' })
+  await flush()
   emit({ type: 'session.output_transcript.delta', delta: '주봉으로' })
   emit({ type: 'session.input_transcript.delta', delta: '다시 말해주세요.' })
   emit({ type: 'session.delegation.created', delegation: { target: 'client', id: 'repeat' } })
@@ -129,7 +138,7 @@ it('권한 실패 시 필요한 권한만 보여주고 연결을 닫는다', asy
   const error = { code: 'missing_scope', message: 'account details: missing api.responses.write.' }
   expect(liveError(error)).toBe('OpenAI 키·프로젝트 권한 부족 · api.responses.write')
   startLive(ui)
-  await vi.advanceTimersByTimeAsync(0)
+  await connect()
   emit({ type: 'error', error })
   expect(ui.ended).toHaveBeenCalledWith(liveError(error))
   expect(track.stop).toHaveBeenCalledOnce()
@@ -138,7 +147,7 @@ it('권한 실패 시 필요한 권한만 보여주고 연결을 닫는다', asy
 it('AI 연결이 끊기면 마이크를 끄고 늦게 온 명령을 무시한다', async () => {
   const { socket, receive, track, emit, ui } = setup()
   startLive(ui)
-  await vi.advanceTimersByTimeAsync(0)
+  await connect()
   emit({ type: 'session.started' })
   socket.onclose()
   receive({ type: 'command', action, text: '월봉으로' })
@@ -150,7 +159,7 @@ it('AI 연결이 끊기면 마이크를 끄고 늦게 온 명령을 무시한다
 it('다른 동작과 서버 오류를 차트 명령으로 재해석하지 않는다', async () => {
   const { receive, emit, ui, dc } = setup()
   const call = startLive(ui)
-  await vi.advanceTimersByTimeAsync(0)
+  await connect()
   emit({ type: 'session.started' })
   receive({ type: 'command', text: '주봉 보여줘', action: { type: 'open_order_review' } })
   receive({ type: 'command', text: '주봉 보여줘', answer: '모델 설정이 필요해요.', delegation_id: 'b' })
@@ -162,9 +171,10 @@ it('다른 동작과 서버 오류를 차트 명령으로 재해석하지 않는
 it('성공 뒤 서버가 실패를 안내하면 연속 다시 듣기도 그 실패를 읽는다', async () => {
   const { receive, emit, ui, dc } = setup()
   const call = startLive(ui)
-  await vi.advanceTimersByTimeAsync(0)
+  await connect()
   emit({ type: 'session.started' })
   receive({ type: 'command', action, text: '주봉으로' })
+  await flush()
   const answer = '차트 요청을 처리하지 못했어요.'
   receive({ type: 'command', answer, text: '월봉으로' })
   for (const id of ['first', 'second']) {
@@ -189,7 +199,7 @@ const begin = (id: string) => ({ type: 'request_started', request_id: id, delega
 async function live() {
   const kit = setup()
   const call = startLive(kit.ui)
-  await vi.advanceTimersByTimeAsync(0)
+  await connect()
   kit.emit({ type: 'session.started' })
   const said = () => kit.dc.send.mock.calls.map(([raw]) => JSON.parse(raw)).filter(({ type }) => type === 'session.commentary.append')
   return { ...kit, call, said }
@@ -198,7 +208,7 @@ async function live() {
 it('시작한 요청의 주문을 전사 문장과 함께 한 번만 넘기고, 창이 열린 뒤에 같은 위임으로 안내한다', async () => {
   const { receive, ui, said, call } = await live()
   let open: (text: string) => void = () => {}
-  ui.order.mockImplementationOnce(() => new Promise(resolve => { open = resolve }))
+  ui.order.mockImplementationOnce(() => new Promise(resolve => { open = message => resolve({ status: 'applied', message }) }))
   receive(begin('r1'))
   expect(ui.started).toHaveBeenCalledExactlyOnceWith('r1')
   receive(command('r1', 'BUY'))
@@ -275,7 +285,7 @@ it('초안을 만드는 동안 새로 말하거나 연결을 끝내면 늦은 �
     halt.mockClear()
     const { receive, ui, said, call } = await live()
     let open: (text: string) => void = () => {}
-    ui.order.mockImplementationOnce(() => new Promise(resolve => { open = resolve }))
+    ui.order.mockImplementationOnce(() => new Promise(resolve => { open = message => resolve({ status: 'applied', message }) }))
     const id = 'late-' + interrupt
     receive(begin(id))
     receive(command(id, 'BUY'))
@@ -291,4 +301,186 @@ it('초안을 만드는 동안 새로 말하거나 연결을 끝내면 늦은 �
     vi.useRealTimers()
   }
   cancelRequests()
+})
+
+// ───────── 새 AI 서버(ai#18). 서버가 GPT-Live에 직접 붙고, 브라우저는 자막을 바로 보이고 화면 결과만 알린다 ─────────
+async function sideband() {
+  const kit = setup()
+  const call = startLive(kit.ui)
+  await flush()
+  kit.receive({ type: 'connection_ready', connection_id: 'c1' })
+  await flush()
+  const sent = () => kit.socket.send.mock.calls.map(([raw]) => JSON.parse(raw))
+  return { ...kit, call, sent }
+}
+async function listening() {
+  const kit = await sideband()
+  kit.receive({ type: 'sideband_ready' })
+  kit.emit({ type: 'session.started' })
+  return kit
+}
+
+it.each([['서버', 'WebRTC'], ['WebRTC', '서버']])('연결 ID를 넘기고, %s 준비가 먼저 와도 둘 다 끝나야 마이크를 연다', async (first) => {
+  const { receive, emit, ui, track, fetchSession, call } = await sideband()
+  expect(fetchSession).toHaveBeenCalledWith('/__jay/voice', expect.objectContaining({ headers: expect.objectContaining({ 'X-Jay-Voice-Connection-Id': 'c1' }) }))
+  expect(track.enabled).toBe(false)
+  const steps = [() => receive({ type: 'sideband_ready' }), () => emit({ type: 'session.started' })]
+  if (first === 'WebRTC') steps.reverse()
+  steps[0]()
+  expect(ui.ready).not.toHaveBeenCalled()
+  expect(track.enabled).toBe(false)
+  steps[1]()
+  expect(ui.ready).toHaveBeenCalledOnce()
+  expect(track.enabled).toBe(true)
+  call.stop()
+})
+
+it('전사를 바로 쌓아 보이고, 같은 조각은 한 번만, 다음 발화는 새 자막으로 시작한다', async () => {
+  const { receive, emit, ui, dc, sent, call } = await listening()
+  const heard = (event_id: string, delta: string, end_ms: number) => emit({ type: 'session.input_transcript.delta', event_id, delta, start_ms: end_ms - 300, end_ms })
+  heard('1', '하이닉스', 500)
+  heard('2', ' 주봉으로', 900)
+  heard('2', ' 주봉으로', 900)
+  expect(ui.caption.mock.calls.map(([text]) => text)).toEqual(['하이닉스', '하이닉스 주봉으로'])
+  receive(begin('r1'))
+  heard('3', '아니 일봉', 1300)
+  expect(ui.caption).toHaveBeenLastCalledWith('아니 일봉')
+  heard('4', '삼성전자', 4000)
+  expect(ui.caption).toHaveBeenLastCalledWith('삼성전자')
+  emit({ type: 'session.delegation.created', delegation: { target: 'client', id: 'a' } })
+  // 전사와 위임을 서버로 중계하지도, 음성 안내를 직접 보내지도 않는다
+  expect(sent()).toEqual([])
+  expect(dc.send).not.toHaveBeenCalled()
+  call.stop()
+})
+
+it('차트와 주문의 결과를 요청마다 한 번만, 화면에서 끝난 뒤에 알린다', async () => {
+  const { receive, ui, dc, sent, call } = await listening()
+  receive(begin('c1'))
+  receive({ type: 'command', request_id: 'c1', status: 'success', text: '주봉으로', answer: '', action })
+  receive({ type: 'command', request_id: 'c1', status: 'success', text: '주봉으로', answer: '', action })
+  await flush()
+  expect(ui.command).toHaveBeenCalledOnce()
+  expect(sent()).toEqual([{ type: 'action_result', request_id: 'c1', status: 'applied', message: '주봉으로 바꿨어요.' }])
+
+  for (const [id, side] of [['r1', 'BUY'], ['r2', 'SELL']] as const) {
+    let open: (result: ScreenResult) => void = () => {}
+    ui.order.mockImplementationOnce(() => new Promise(resolve => { open = resolve }))
+    const before = sent().length
+    receive(begin(id))
+    receive(command(id, side))
+    await flush()
+    expect(sent()).toHaveLength(before)
+    open({ status: 'applied', message: '조건을 확인해 주세요.' })
+    await flush()
+    expect(sent().at(-1)).toEqual({ type: 'action_result', request_id: id, status: 'applied', message: '조건을 확인해 주세요.' })
+  }
+  expect(dc.send).not.toHaveBeenCalled()
+  call.stop()
+})
+
+it('못 한 까닭은 한 줄로 보내고, 화면에만 둘 말은 보내지 않으며, 건너뛰면 말을 비운다', async () => {
+  const { receive, ui, sent, call } = await listening()
+  const results: ScreenResult[] = [
+    { status: 'failed', message: '오늘 쓸 수 있는 횟수를 모두 썼어요.\n시세와 주문은 그대로 쓸 수 있어요.' },
+    { status: 'failed', message: '팔 수 있는 수량은 3주예요.', spoken: '까닭은 화면에 적어 두었어요.' },
+    { status: 'skipped' },
+  ]
+  for (const [i, result] of results.entries()) {
+    ui.order.mockResolvedValueOnce(result)
+    receive(begin('f' + i))
+    receive(command('f' + i, 'SELL'))
+    await flush()
+  }
+  ui.order.mockRejectedValueOnce(Error('내부 오류 원문'))
+  receive(begin('f3'))
+  receive(command('f3', 'BUY'))
+  await flush()
+  receive(begin('f4'))
+  receive({ type: 'command', request_id: 'f4', status: 'success', text: '메일 보내 줘', answer: '네', action: { type: 'send_mail', params: {} } })
+  await flush()
+  expect(sent().map(({ status, message }) => [status, message])).toEqual([
+    ['failed', '오늘 쓸 수 있는 횟수를 모두 썼어요. 시세와 주문은 그대로 쓸 수 있어요.'],
+    ['failed', '까닭은 화면에 적어 두었어요.'],
+    ['skipped', null],
+    ['failed', '화면에서 처리하지 못했어요.'],
+    ['failed', '이 동작은 아직 화면에서 할 수 없어요.'],
+  ])
+  expect(ui.caption).toHaveBeenCalledWith('팔 수 있는 수량은 3주예요.')
+  call.stop()
+})
+
+it('화면에서 할 일이 없는 답은 보여 주기만 하고 회신하지 않는다', async () => {
+  const { receive, ui, dc, sent, call } = await listening()
+  receive(begin('q1'))
+  receive({ type: 'command', request_id: 'q1', status: 'needs_clarification', text: '매수해 줘', answer: '몇 주인가요?', action: null })
+  await flush()
+  expect(ui.caption).toHaveBeenLastCalledWith('몇 주인가요?')
+  expect([sent(), dc.send.mock.calls]).toEqual([[], []])
+  call.stop()
+})
+
+it.each(['취소', '새 요청'])('초안을 만드는 동안 %s 오면 멈추고, 늦은 결과를 보내지 않는다', async (kind) => {
+  const halt = vi.fn()
+  registerAction('open_order_review', async () => null, halt)
+  const { receive, ui, sent, call } = await listening()
+  let open: (result: ScreenResult) => void = () => {}
+  ui.order.mockImplementationOnce(() => new Promise(resolve => { open = resolve }))
+  receive(begin('slow-' + kind))
+  receive(command('slow-' + kind, 'BUY'))
+  await flush()
+  halt.mockClear()
+  receive({ type: 'request_cancelled', request_id: 'other' })
+  expect(halt).not.toHaveBeenCalled()
+  receive({ type: 'request_cancelled', request_id: 'slow-' + kind })
+  if (kind === '새 요청') receive(begin('next-' + kind))
+  expect(halt).toHaveBeenCalled()
+  open({ status: 'applied', message: '조건을 확인해 주세요.' })
+  await flush()
+  expect(sent()).toEqual([])
+  expect(ui.caption).not.toHaveBeenCalledWith('조건을 확인해 주세요.')
+  call.stop()
+  cancelRequests()
+})
+
+it('종료하면 마이크를 바로 끄고 서버가 닫았다고 할 때까지만 연결을 둔다', async () => {
+  for (const answer of [true, false]) {
+    const { receive, socket, sent, track, ui, dc, call } = await listening()
+    call.stop()
+    expect(track.stop).toHaveBeenCalledOnce()
+    expect(ui.ended).toHaveBeenCalledOnce()
+    expect(sent()).toEqual([{ type: 'session_stop' }])
+    expect(dc.send).not.toHaveBeenCalled()
+    expect(socket.close).not.toHaveBeenCalled()
+    if (answer) receive({ type: 'session_closed' })
+    else await vi.advanceTimersByTimeAsync(3000)
+    expect(socket.close).toHaveBeenCalled()
+    expect(dc.close).toHaveBeenCalled()
+    expect(ui.ended).toHaveBeenCalledOnce()
+    vi.useRealTimers()
+  }
+})
+
+it('서버가 먼저 끝내면 까닭을 보이고 다시 종료를 보내지 않는다', async () => {
+  const { receive, sent, track, ui, socket } = await listening()
+  receive({ type: 'session_closed' })
+  expect(ui.ended).toHaveBeenCalledExactlyOnceWith('음성 세션이 종료됐어요.')
+  expect(track.stop).toHaveBeenCalledOnce()
+  expect(sent()).toEqual([])
+  expect(socket.close).toHaveBeenCalled()
+})
+
+it('예전 서버면 연결 ID 없이 붙어 중계하고, 되돌아온 전사 자막은 또 띄우지 않는다', async () => {
+  const { receive, emit, socket, fetchSession, ui, call } = await live()
+  const init = (fetchSession.mock.calls as unknown as [string, RequestInit][])[0][1]
+  expect(init.headers).not.toHaveProperty('X-Jay-Voice-Connection-Id')
+  emit({ type: 'session.input_transcript.delta', delta: '주봉으로' })
+  emit({ type: 'session.input_transcript.delta', delta: ' 바꿔 줘' })
+  expect(socket.send).toHaveBeenCalledTimes(2)
+  const shown = ui.caption.mock.calls.length
+  receive({ type: 'caption', text: '주봉으로 바꿔 줘' })
+  expect(ui.caption).toHaveBeenCalledTimes(shown)
+  receive({ type: 'caption', text: '듣고 있어요. 이어서 말씀하세요.' })
+  expect(ui.caption).toHaveBeenLastCalledWith('듣고 있어요. 이어서 말씀하세요.')
+  call.stop()
 })

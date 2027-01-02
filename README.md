@@ -34,7 +34,31 @@ Node.js 22.12 이상과 마이크가 있는 Chrome 또는 Edge를 권장합니�
 
 ### 동작 방식
 
-Vite가 음성 시연 경로만 FastAPI에 중계합니다. 브라우저는 /__jay/voice에서 연결 설정을 교환한 뒤 GPT-Live와 WebRTC로 직접 음성을 주고받습니다. 전사 조각과 위임 이벤트는 /__jay/voice/events WebSocket으로 AI 서버에 전달합니다. AI 서버는 실시간 자막을 보내고 확정된 문장을 오케스트레이터로 전달합니다. 서버는 발화마다 `request_started`로 요청 ID를 먼저 알리고, 브라우저는 마지막 요청의 첫 `command`만 받습니다. `update_chart`는 검증해 차트에 반영하고, `open_order_review`는 텍스트 대화와 같은 길(`features/agent/actions.ts`)로 확인 창을 엽니다. 확인 창이 떠 있거나 주문 칸에 직접 적던 값이 있으면 음성으로 덮어쓰지 않습니다. 결과는 GPT-Live에 전달합니다. GPT-Live와 별도로 AI 서버의 `OPENAI_MODEL` 호출에도 비용이 발생할 수 있습니다. “다시 말해 줘”는 모델에 명령을 다시 보내지 않고 직전 결과를 읽습니다. “잠깐”은 실행 대기 중인 요청을 취소합니다.
+Vite가 음성 시연 경로만 FastAPI에 중계합니다. 브라우저는 `/__jay/voice`에서 연결 설정을 교환한 뒤 GPT-Live와 WebRTC로 직접 음성을 주고받습니다. AI 서버와의 규격은 [ai#19](https://github.com/jungle4team/ai/pull/19)의 README를 따릅니다.
+
+| 하는 곳 | 하는 일 |
+| --- | --- |
+| 브라우저 ↔ GPT-Live | 마이크 입력과 음성 재생. DataChannel로 온 입력 전사를 **바로 임시 자막으로** 보여 준다 |
+| AI 서버 ↔ GPT-Live | 같은 세션에 직접 붙어(Sideband) 전사와 위임을 받고, 결과를 음성으로 안내한다 |
+| 브라우저 ↔ AI 서버 | 요청 시작(`request_started`), 화면 명령(`command`), 취소(`request_cancelled`), 화면 결과(`action_result`), 종료 |
+
+- **준비**: `connection_ready`로 받은 ID를 SDP 요청의 `X-Jay-Voice-Connection-Id` 헤더로 보냅니다. `sideband_ready`와 `session.started`가 모두 와야 마이크를 엽니다.
+- **요청**: 마지막 요청의 첫 `command`만 한 번 실행합니다. `update_chart`는 차트에 반영하고, `open_order_review`는 텍스트 대화와 같은 길(`features/agent/actions.ts`)로 확인 창을 엽니다. 확인 창이 떠 있거나 주문 칸에 직접 적던 값이 있으면 덮어쓰지 않습니다.
+- **결과**: 화면에 그린 뒤에 `applied`, 못 했으면 `failed`와 까닭, 건너뛰었으면 `skipped`를 보냅니다. 까닭에 숫자가 있으면(팔 수 있는 수량 등) 화면에만 적고 보내지 않습니다.
+- **취소**: 화면에서 처리하는 동안에도 `request_cancelled`를 받으면 만들던 초안을 버립니다. 이미 열린 확인 창은 사람이 닫습니다.
+- **종료**: 마이크를 바로 끄고 `session_stop`을 보냅니다. 서버의 `session_closed`를 최대 3초 기다렸다가 연결을 정리합니다.
+
+`connection_ready`를 보내지 않는 예전 AI 서버(ai#14)면 1초 뒤 전사와 위임을 중계하던 방식으로 붙습니다. 연결할 때 한 번만 정하므로 두 방식이 같은 명령을 함께 처리하지 않습니다. ai#19가 합쳐지면 이 부분을 지웁니다.
+
+GPT-Live와 별도로 AI 서버의 `OPENAI_MODEL` 호출에도 비용이 발생할 수 있습니다.
+
+**자막 지연 재기**: 개발 모드에서 말할 때마다 브라우저 콘솔에 `[음성 자막 지연]`이 한 줄씩 나옵니다. 시간만 적고 말한 내용은 적지 않습니다.
+
+| 값 | 뜻 |
+| --- | --- |
+| `toText` | 말을 시작한 때(마이크 소리 크기) → 첫 전사를 받은 때 |
+| `toScreen` | 첫 전사를 받은 때 → 화면에 그린 때 |
+| `toServer` | 첫 전사를 받은 때 → 예전 서버가 자막을 돌려준 때. 예전 방식이면 이만큼 더 늦게 보였다 |
 
 ## 일반 개발
 

@@ -5,12 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../../pages/agentActions'
 import { orderFill, rememberStockView, setOrderFill, stockView } from '../../pages/stockView'
 import { viewControls } from '../../pages/viewControls'
+import { dropRequest } from '../agent/actions'
 import type { AgentResponse } from '../agent/api'
 import { forgetCapacity } from '../order/live'
 import { setOrderQuote } from '../order/quote'
 import { confirmReview, dropOtherDraft, resetReview, reviewState, setOrderWriting, startOrderReview } from '../order/review'
 import { currentOrders, removeOrder } from '../order/tracked'
-import { startLive } from '../voice/live'
+import { startLive, type ScreenResult } from '../voice/live'
 import { usedToday } from './history'
 import { Notch } from './Notch'
 import type { ChartAction } from './voiceChart'
@@ -60,7 +61,7 @@ it('주문 확인 중에는 음성 종목 변경과 횟수 차감을 막고 닫�
   const { command } = vi.mocked(startLive).mock.calls[0][0]
   const dialog = document.body.appendChild(document.createElement('dialog'))
   dialog.open = true
-  expect(command('삼성전자 보여줘', action)).toContain('주문 확인 창을 닫은 뒤')
+  expect(command('삼성전자 보여줘', action)).toEqual({ status: 'failed', message: '주문 확인 창을 닫은 뒤 다시 말씀해 주세요.' })
   expect(apply).not.toHaveBeenCalled()
   expect(usedToday()).toBe(0)
   expect(undoButton()).toBeUndefined()
@@ -110,14 +111,18 @@ const spoken = (id: string, params: object = {}): AgentResponse => ({
   request_id: id, status: 'success', answer: '삼성전자 1주 주당 150,000원 지정가 조건을 확인해 주세요.',
   action: { type: 'open_order_review', params: { symbol: '005930', side: 'BUY', quantity: 1, order_type: 'LIMIT', limit_price: 150_000, ...params } },
 })
-async function speak(id: string, params?: object, text = said) {
+async function order(id: string, params?: object, text = said) {
   const ui = vi.mocked(startLive).mock.calls[0][0]
-  let answer: string | null = null
+  let result: ScreenResult = { status: 'skipped' }
   await act(async () => {
     ui.started(id)
-    answer = await ui.order(spoken(id, params), text)
+    result = await ui.order(spoken(id, params), text)
   })
-  return answer
+  return result as ScreenResult
+}
+const speak = async (id: string, params?: object, text = said) => {
+  const result = await order(id, params, text)
+  return result.status === 'skipped' ? null : result.message
 }
 const DRAFTS = '/api/accounts/7/live-orders/drafts'
 
@@ -173,12 +178,46 @@ describe('음성 주문', () => {
   it.each([
     ['시장가', { order_type: 'MARKET', limit_price: null }, '시장가'],
     ['수량이 없는', { quantity: null }, '읽지 못해'],
-    ['팔 수량을 넘는', { side: 'SELL', quantity: 4 }, '팔 수 있는 수량'],
+    ['팔 수량을 넘는', { side: 'SELL', quantity: 4 }, '팔 수 있는 수량은 3주'],
   ])('%s 주문은 초안을 만들지 않고 까닭을 읽어 준다', async (name, params, reason) => {
     const posts = fakeServer()
     expect(await speak('bad-' + name, params)).toContain(reason)
     expect(posts).toEqual([])
     expect(reviewState().review).toBeNull()
+  })
+
+  it('팔 수 있는 수량은 화면에만 보이고 AI 서버로 보낼 말에는 넣지 않는다', async () => {
+    fakeServer()
+    const result = await order('private', { side: 'SELL', quantity: 4 })
+    expect(result).toMatchObject({ status: 'failed', message: '팔 수 있는 수량은 3주예요.', spoken: '주문 확인을 열지 못했어요. 까닭은 화면에 적어 두었어요.' })
+  })
+
+  it('초안을 만드는 동안 취소하면 확인 창이 뒤늦게 열리지 않고, 이미 열린 창은 그대로 둔다', async () => {
+    fakeServer()
+    const quick = vi.mocked(fetch).getMockImplementation()!
+    let arrive = () => {}
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (String(url) === DRAFTS) await new Promise<void>(resolve => { arrive = resolve })
+      return quick(url, init)
+    })
+    const ui = vi.mocked(startLive).mock.calls[0][0]
+    let late: Promise<ScreenResult> | undefined
+    await act(async () => {
+      ui.started('late')
+      late = ui.order(spoken('late'), said)
+      await vi.waitFor(() => expect(reviewState().busy).toBe('draft'))
+      await new Promise(resolve => setTimeout(resolve))
+      dropRequest('late')
+      arrive()
+      await late
+    })
+    expect(await late).toEqual({ status: 'skipped' })
+    expect(reviewState()).toMatchObject({ busy: null, review: null })
+
+    vi.mocked(fetch).mockImplementation(quick)
+    expect(await order('shown')).toMatchObject({ status: 'applied' })
+    dropRequest('shown')
+    expect(reviewState().review?.draft.terms.quantity).toBe(1)
   })
 
   it('확인 창이 떠 있으면 그 주문을 바꾸지 않는다', async () => {

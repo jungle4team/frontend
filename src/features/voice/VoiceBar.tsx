@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { AgentResponse } from '../agent/api'
 import type { ChartAction } from '../chat/voiceChart'
-import { startLive, voiceSession } from './live'
+import { startLive, voiceSession, type ScreenResult } from './live'
 import './voice.css'
 
 type Props = {
   started: (requestId: string) => void
-  command: (text: string, action: ChartAction) => string
-  order: (response: AgentResponse, transcript: string) => Promise<string | null>
+  command: (text: string, action: ChartAction) => ScreenResult
+  order: (response: AgentResponse, transcript: string) => Promise<ScreenResult>
   close: () => void
   undo?: () => string
 }

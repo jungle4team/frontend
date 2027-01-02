@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type Mous
 import { sideScroll } from '../../shared/ui/sideScroll'
 import { cancelRequests, handleResponse, trackRequest } from '../agent/actions'
 import { askAgent, type AgentResponse, type AgentResult } from '../agent/api'
+import type { ScreenResult } from '../voice/live'
 import { VoiceBar } from '../voice/VoiceBar'
 import { before, changed, forAgent, respond, type Answer } from './commands'
 import { voiceChart, type ChartAction } from './voiceChart'
@@ -205,9 +206,9 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
       : { text: '바꾸기 전으로 되돌렸어요.', actions: [{ label: '다시 바꾸기', kind: 'redo' }] }
   }
 
-  const run = (text: string, voice?: ChartAction) => {
+  const run = (text: string, voice?: ChartAction): Reply => {
     // 모달이 뒤쪽 클릭을 막아도 이미 연결된 음성 명령은 계속 들어온다.
-    if (voice && document.querySelector('dialog[open]')) return '주문 확인 창을 닫은 뒤 다시 말씀해 주세요.'
+    if (voice && document.querySelector('dialog[open]')) return { text: '주문 확인 창을 닫은 뒤 다시 말씀해 주세요.', failed: true }
     const now = controls.read()
     const asked = !!last?.asks
     stopAsking()
@@ -217,7 +218,7 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
       answer = voice ? voiceChart(voice, now, text) : respond(text, now)
       if (!voice && forAgent(text, now, asked)) {
         void ask(text, now, answer)
-        return ''
+        return { text: '' }
       }
     }
     let reply = answer.back ? stepBack(answer.back === 'redo') : answer.reply
@@ -226,11 +227,16 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
     if (answer.past) {
       show('open')
       setFocus({ on: 'find' })
-      return reply.text
+      return reply
     }
     setView({ ...now, ...answer.change })
     if (mode !== 'open' && !voice) show('msg')
-    return reply.text
+    return reply
+  }
+
+  const voiceCommand = (text: string, action: ChartAction): ScreenResult => {
+    const reply = run(text, action)
+    return { status: reply.failed ? 'failed' : 'applied', message: reply.text }
   }
 
   // 음성은 마이크가 켜진 막대를 그대로 두고 대화 기록에만 남긴다
@@ -239,12 +245,14 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
     trackRequest(requestId)
   }
 
-  const voiceOrder = async (response: AgentResponse, transcript: string) => {
+  const voiceOrder = async (response: AgentResponse, transcript: string): Promise<ScreenResult> => {
     const id = response.request_id
     const chat = add(controls.read(), [{ text: transcript, me: true }, { text: '확인하고 있어요', pending: id }])
-    const done = (text: string, failed?: boolean) => {
-      settle(chat, id, { text, failed })
-      return text
+    const done = (message: string, failed?: boolean): ScreenResult => {
+      settle(chat, id, { text: message, failed })
+      if (!failed) return { status: 'applied', message }
+      // 못 연 까닭에는 팔 수 있는 수량 같은 계좌 값이 들어 있을 수 있다. 숫자가 있으면 화면에만 적고 AI 서버로 보내지 않는다
+      return { status: 'failed', message, spoken: /\d/.test(message) ? '주문 확인을 열지 못했어요. 까닭은 화면에 적어 두었어요.' : undefined }
     }
     // 떠 있는 확인 창의 조건을 바꾸지 않는다. 누르려던 주문이 다른 주문이 되면 안 된다
     if (document.querySelector('dialog[open]')) return done('주문 확인 창을 닫은 뒤 다시 말씀해 주세요.', true)
@@ -254,7 +262,7 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
     if (outcome.kind === 'failed') return done(outcome.message, true)
     if (outcome.kind !== 'skipped') return done(response.answer)
     done('이 요청은 멈췄어요.')
-    return null
+    return { status: 'skipped' }
   }
 
   const applyHistory = (redo: boolean) => {
@@ -381,7 +389,7 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
       onClickCapture={early}
     >
       {mode === 'voice' && (
-        <VoiceBar started={voiceStarted} command={run} order={voiceOrder} close={open} undo={done.length ? () => applyHistory(false) : undefined} />
+        <VoiceBar started={voiceStarted} command={voiceCommand} order={voiceOrder} close={open} undo={done.length ? () => applyHistory(false) : undefined} />
       )}
       <div className="notch-bar" inert={mode === 'msg' || mode === 'voice'}>
         <span className="wave" aria-hidden="true">
