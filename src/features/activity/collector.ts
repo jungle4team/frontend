@@ -38,8 +38,9 @@ const clean = (v: View): View | null => {
   const article = (screen === 'news' || screen === 'file') && contentId && /^[a-zA-Z0-9_.:-]{1,256}$/.test(contentId)
   return { type, symbol, screen, ...(article ? { contentId } : {}) }
 }
+// nextId()가 붙인 복제 번호는 블록에만 허용한다. 집계에는 원래 키를 그대로 쓴다.
 function increment(map: ByBlock, name: string, action: Action) {
-  if (!safeKey(name) || !Object.hasOwn(counts(), action)) return
+  if (typeof name !== 'string' || name.length > 96 || !safeKey(name.replace(/~(?:[2-9]|[1-9]\d+)$/, '')) || !Object.hasOwn(counts(), action)) return
   if (!map[name] && Object.keys(map).length >= 256) return
   const row = map[name] ??= counts()
   row[action]++

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createActivity, type ActivityPort } from './collector'
+import { nextId } from '../workspace/layout'
 
 const session = () => true
 const stock = { type: 'stock_view', symbol: '005930' } as const
@@ -13,6 +14,21 @@ function transport(views = true, screens = true, usage = false) {
 }
 
 describe('수집 범위와 중복 방지', () => {
+  it('같은 종류의 블록도 nextId 번호에 따라 로컬 집계와 사용량 묶음에 따로 남는다', async () => {
+    const a = createActivity(), port = transport(false, false, true)
+    await a.start(session, port)
+    a.setLocal(true)
+    const second = nextId([{ id: 'book', type: 'book', x: 0, y: 0, w: 9, h: 12 }], 'book')
+    const keys = ['my.book.book', 'my.book.' + second]
+    for (const key of keys) for (const action of ['click', 'hover', 'wheel'] as const) a.count(key, action)
+    for (const bad of ['my.book.book~X', 'book~2~3', 'book~1', 'book~', '__proto__~2', 'x'.repeat(95) + '~2']) a.count(bad, 'click')
+    const blocks = a.snapshot().summary.blocks
+    expect(Object.keys(blocks)).toEqual(keys)
+    for (const key of keys) expect(blocks[key]).toMatchObject({ click: 1, hover: 1, wheel: 1 })
+    await a.flush()
+    expect(port.sendUsage.mock.calls[0][0].blocks).toEqual(blocks)
+    a.stop()
+  })
   it('서버 또는 로컬 허용이 없으면 집계하거나 전송하지 않는다', async () => {
     const a = createActivity()
     await a.start(session)
