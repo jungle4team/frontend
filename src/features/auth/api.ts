@@ -6,6 +6,8 @@ export type Profile = { nickname: string; style: string; interests: string[] }
 
 export type Me = {
   userId: number
+  /** 가입 전 서버가 제시한 약관 버전. 누락된 경우 동의를 받지 않는다. */
+  termsVersion?: string
   registered: boolean
   nextStep: 'AGREEMENTS' | 'STOCK'
   kisConnected: boolean
