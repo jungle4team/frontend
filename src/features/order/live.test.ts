@@ -88,7 +88,15 @@ describe('주문 상태', () => {
     expect(read({ reason })).toMatchObject({ ready: false, reason })
   })
 
-  it('DISABLED는 계좌를 쓰지 않는다', () => {
+  it('DISABLED에서 계좌 연결이 확인된 경우에만 알림용 ID를 유지한다', () => {
+    const disabled = { mode: 'DISABLED', orderEnabled: false, reason: 'LIVE_DISABLED' }
+    expect(read(disabled)).toEqual({ ready: false, reason: 'LIVE_DISABLED', accountId: 7 })
+    for (const invalid of [{ accountConnected: false }, { accountId: 0 }, { accountId: '7' }, { accountId: 7.1 }]) {
+      expect(read({ ...disabled, ...invalid }).accountId).toBeUndefined()
+    }
+  })
+
+  it('DISABLED에서 미연결 계좌를 쓰지 않는다', () => {
     expect(read({ mode: 'DISABLED', accountId: null, reason: 'LIVE_DISABLED' })).toEqual({ ready: false, reason: 'LIVE_DISABLED' })
   })
 
