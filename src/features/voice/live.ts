@@ -1,5 +1,6 @@
 import { dropRequest } from '../agent/actions'
 import { readAgentResponse, type AgentResponse } from '../agent/api'
+import { currentSession, refreshSession } from '../auth/session'
 import type { ChartAction } from '../chat/voiceChart'
 import { createCaption, type Heard } from './caption'
 import { createDelay, painted, watchVoice } from './delay'
@@ -51,16 +52,39 @@ export function liveError(error?: { code?: string; message?: string }) {
 }
 
 export async function voiceSession(signal: AbortSignal, sdp?: string, connectionId?: string): Promise<{ limit: number; sdp?: string }> {
+  if (sdp !== undefined && !sdp.trim()) throw Error('음성 연결 정보를 다시 만들어 주세요.')
+  const headers: Record<string, string> = { 'X-Jay-Voice': '1', 'Content-Type': 'application/sdp' }
+  if (sdp) {
+    // 마이크 권한과 WebSocket 연결을 기다리는 사이에 세션이 바뀔 수 있다.
+    const session = currentSession()
+    if (session.status !== 'member' || !session.me.csrfToken?.trim()) {
+      throw Error('로그인 상태를 확인한 뒤 음성을 다시 시작해 주세요.')
+    }
+    headers['X-CSRF-TOKEN'] = session.me.csrfToken
+    if (connectionId) headers['X-Jay-Voice-Connection-Id'] = connectionId
+  }
   const response = await fetch('/__jay/voice', {
     method: sdp ? 'POST' : 'GET',
-    headers: { 'X-Jay-Voice': '1', 'Content-Type': 'application/sdp', ...(connectionId && { 'X-Jay-Voice-Connection-Id': connectionId }) },
+    mode: 'same-origin',
+    credentials: 'same-origin',
+    cache: 'no-store',
+    redirect: 'error',
+    headers,
     body: sdp,
     signal,
   })
-  const data = await response.json().catch(() => {
-    throw Error('AI 음성 서버 연결을 확인해 주세요.')
-  })
-  if (!response.ok || !data.limit || (sdp && !data.sdp)) throw Error(data.error ?? '로컬 음성 서버를 확인해 주세요.')
+  if (response.status === 404) throw Error('음성 중계에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.')
+  const data = await response.json().catch(() => null)
+  if (response.status === 403 && data?.code === 'CSRF_INVALID') {
+    // 연결 ID는 일회용이므로 같은 SDP를 자동으로 다시 보내지 않는다.
+    void refreshSession()
+    throw Error(data.error ?? '로그인 정보가 바뀌었어요. 음성을 다시 시작해 주세요.')
+  }
+  const validLimit = Number.isFinite(data?.limit) && data.limit > 0
+  const validAnswer = sdp === undefined || (typeof data?.sdp === 'string' && data.sdp.trim() !== '')
+  if (!response.ok || !validLimit || !validAnswer) {
+    throw Error(typeof data?.error === 'string' && data.error ? data.error : '음성 서버 연결을 확인해 주세요.')
+  }
   return data
 }
 

@@ -4,7 +4,7 @@ React, TypeScript, Vite. 차트는 캔버스로 직접 그린다. 담당: 명준
 
 ## 음성으로 차트와 주문 확인
 
-GPT-Live로 종목, 봉 주기, 보조지표를 바꾸고 지정가 주문의 확인 창을 열 수 있습니다. 차트는 프론트와 AI 서버만 있으면 되고 Spring과 시세 서버 없이도 예시 차트가 열립니다. **주문 확인에는 로그인과 실전계좌가 연결된 백엔드([backend#45](https://github.com/jungle4team/backend/pull/45))와 AI 서버의 주문 검토([ai#14](https://github.com/jungle4team/ai/pull/14))가 필요합니다.**
+GPT-Live로 종목, 봉 주기, 보조지표를 바꾸고 지정가 주문의 확인 창을 열 수 있습니다. 음성을 사용하려면 로그인과 Spring 음성 중계가 필요합니다. **주문 확인에는 실전계좌가 연결된 백엔드([backend#45](https://github.com/jungle4team/backend/pull/45))와 AI 서버의 주문 검토([ai#14](https://github.com/jungle4team/ai/pull/14))가 필요합니다.**
 
 ### 처음 실행할 때
 
@@ -12,7 +12,8 @@ Node.js 22.12 이상과 마이크가 있는 Chrome 또는 Edge를 권장합니�
 
 1. AI 저장소에서 .env.example을 참고해 .env에 GPT-Live 사용 권한이 있는 OPENAI_API_KEY를 설정합니다. 기존 .env는 유지하고 필요한 항목만 추가하세요. 이전 프론트의 .env.local 및 JAY_VOICE_ENV는 음성 설정에 사용하지 않습니다.
 2. AI 저장소에서 `docker compose up --build`로 FastAPI를 실행합니다. 로컬 기본 주소는 http://127.0.0.1:8000입니다.
-3. 프론트 저장소에서 `npm ci` 후 `npm run dev`로 실행하고 http://localhost:5173을 엽니다. AI 포트가 다르면 실행 전에 VOICE_AI_TARGET 환경 변수를 설정하세요.
+3. 회원 인증과 음성 HTTP·WebSocket 중계를 지원하는 Spring을 `localhost:8080`에서 실행합니다. 서버 간 인증 토큰은 Spring과 AI 서버에서만 설정합니다.
+4. 프론트 저장소에서 `npm ci` 후 `npm run dev`로 실행하고 http://localhost:5173에서 로그인합니다.
 
 ### 시연 순서
 
@@ -34,21 +35,34 @@ Node.js 22.12 이상과 마이크가 있는 Chrome 또는 Edge를 권장합니�
 
 ### 동작 방식
 
-Vite가 음성 시연 경로만 FastAPI에 중계합니다. 브라우저는 `/__jay/voice`에서 연결 설정을 교환한 뒤 GPT-Live와 WebRTC로 직접 음성을 주고받습니다. AI 서버와의 규격은 [ai#19](https://github.com/jungle4team/ai/pull/19)의 README를 따릅니다.
+브라우저는 같은 출처의 Spring을 통해 세션을 준비하고 GPT-Live와 WebRTC로 음성을 주고받습니다. 현재 운영 연동 기준은 [ai#60](https://github.com/jungle4team/ai/pull/60)입니다. Spring이 로그인 세션을 확인하고 서버 간 인증을 처리합니다. 프론트에는 Bearer 토큰이나 OpenAI 키를 설정하지 않습니다.
+
+- `GET /__jay/voice`로 제한 시간(`limit`)을 확인합니다. GET과 POST 모두 `X-Jay-Voice: 1`을 보냅니다.
+- `WebSocket /__jay/voice/events`가 열리고 1초 안에 `connection_ready`가 오지 않으면 AI #60 방식으로 연결합니다. 이때 연결 ID는 보내지 않고 브라우저가 전사와 위임을 중계합니다.
+- `POST /__jay/voice`에만 현재 회원의 `X-CSRF-TOKEN`과 `application/sdp` 원문을 보냅니다. 성공 응답은 최상위 `sdp`와 `limit`, 오류 응답은 `error`를 사용합니다. 서버가 연결 ID를 보낸 경우에만 `X-Jay-Voice-Connection-Id`에 그대로 담습니다.
+- `CSRF_INVALID`가 오면 회원 정보를 갱신하고 자동 재전송하지 않습니다. 다시 시작하면 새 세션을 사용합니다. 404가 오면 Spring 중계 및 운영 라우팅을 확인하세요.
+
+### 프론트 반영 순서
+
+1. 기존 PR의 기준 브랜치를 따라 #49 → #54 → #55 → #56 → #58 → #59 → #63 → #65 → #67 → #78 순으로 변경이 `develop`에 포함되는지 확인합니다. #78의 기준은 #67입니다.
+2. `develop`의 CI와 ECR 이미지 발행을 확인합니다. Spring의 HTTP·WebSocket 중계와 운영 라우팅이 준비되면 로그인한 브라우저에서 설정 조회, 이벤트 연결, SDP 응답을 확인합니다.
+3. 운영 반영 시에만 `develop` → `main` 릴리스 PR을 열고 CI 통과 후 **Create a merge commit**으로 머지합니다. 이미지 동기화와 Flux 배포가 끝나면 운영에서 다시 확인합니다.
+
+### 추후 [ai#19](https://github.com/jungle4team/ai/pull/19) Sideband 연동
+
+아래 동작은 서버가 `connection_ready`를 보내는 경우에만 적용합니다. 한 세션에서 두 방식이 함께 명령을 처리하지 않습니다.
 
 | 하는 곳 | 하는 일 |
 | --- | --- |
 | 브라우저 ↔ GPT-Live | 마이크 입력과 음성 재생. DataChannel로 온 입력 전사를 **바로 임시 자막으로** 보여 준다 |
 | AI 서버 ↔ GPT-Live | 같은 세션에 직접 붙어(Sideband) 전사와 위임을 받고, 결과를 음성으로 안내한다 |
-| 브라우저 ↔ AI 서버 | 요청 시작(`request_started`), 화면 명령(`command`), 취소(`request_cancelled`), 화면 결과(`action_result`), 종료 |
+| 브라우저 ↔ Spring ↔ AI 서버 | 요청 시작(`request_started`), 화면 명령(`command`), 취소(`request_cancelled`), 화면 결과(`action_result`), 종료 |
 
 - **준비**: `connection_ready`로 받은 ID를 SDP 요청의 `X-Jay-Voice-Connection-Id` 헤더로 보냅니다. `sideband_ready`와 `session.started`가 모두 와야 마이크를 엽니다.
 - **요청**: 마지막 요청의 첫 `command`만 한 번 실행합니다. `update_chart`는 차트에 반영하고, `open_order_review`는 텍스트 대화와 같은 길(`features/agent/actions.ts`)로 확인 창을 엽니다. 확인 창이 떠 있거나 주문 칸에 직접 적던 값이 있으면 덮어쓰지 않습니다.
 - **결과**: 화면에 그린 뒤에 `applied`, 못 했으면 `failed`와 까닭, 건너뛰었으면 `skipped`를 보냅니다. 까닭에 숫자가 있으면(팔 수 있는 수량 등) 화면에만 적고 보내지 않습니다.
 - **취소**: 화면에서 처리하는 동안에도 `request_cancelled`를 받으면 만들던 초안을 버립니다. 이미 열린 확인 창은 사람이 닫습니다.
 - **종료**: 마이크를 바로 끄고 `session_stop`을 보냅니다. 서버의 `session_closed`를 최대 3초 기다렸다가 연결을 정리합니다.
-
-`connection_ready`를 보내지 않는 예전 AI 서버(ai#14)면 1초 뒤 전사와 위임을 중계하던 방식으로 붙습니다. 연결할 때 한 번만 정하므로 두 방식이 같은 명령을 함께 처리하지 않습니다. ai#19가 합쳐지면 이 부분을 지웁니다.
 
 GPT-Live와 별도로 AI 서버의 `OPENAI_MODEL` 호출에도 비용이 발생할 수 있습니다.
 
@@ -103,7 +117,7 @@ MARKET_WS_TARGET=ws://127.0.0.1:18080 npm run dev       # PowerShell: $env:MARKE
 - 화면의 값은 백엔드 API에서 받은 것만 쓴다. 목업이나 예시 값으로 채우지 않고, 받지 못한 값은 비우고 까닭을 적는다. 시험 자료(`testData.ts`)는 자동 시험에서만 불러온다.
 - 종목 이름과 `stockId`는 로그인한 뒤 `/api/stocks`를 한 번 받아 쓴다(`features/stock/catalog.ts`). 관심 종목은 `/api/watchlists`에 회원마다 저장한다.
 - `shared`는 `features`를 가져오지 않고, `features`는 `pages`를 가져오지 않는다.
-- `/api`로 시작하는 요청은 개발할 때 `localhost:8080`(backend)으로, `/agent`는 `localhost:8000`(AI 서버, `AGENT_TARGET`으로 바꿈)으로 넘어간다. 로컬 음성 경로(`/__jay/voice`)도 Vite가 AI 서버에 직접 중계한다. AI 서버를 켜지 않으면 대화창은 정해 둔 말로만 답한다.
+- 개발할 때 Vite는 `/api`와 `/__jay/voice` 하위 경로를 Spring(`localhost:8080`)으로 전달한다. 텍스트 대화용 `/agent`는 AI 서버(`localhost:8000`, `AGENT_TARGET`으로 변경)에 연결한다.
 - AI 응답의 `action`은 `pages/agentActions.ts`에 건 기능만 실행한다. AI는 주문 칸을 채우고 확인 창을 여는 데까지만 하고, 주문은 사용자가 확인 창에서 누른다.
 - 주문은 실전 주문(`live-orders`)뿐이고 가상 주문 같은 대체 경로는 두지 않는다. `GET /api/trading/status`가 `READY`일 때만 주문 검토를 연다(`features/order/target.ts`). 조회하지 못하거나 모르는 답이면 주문을 막는다. 실제 계좌로 나가므로, 결과를 모르는 주문은 다시 보내지 않는다. 시험은 가짜 응답으로만 한다.
 - 실전 주문의 체결·거부는 `live-notifications`(SSE)로 받아 위 줄의 알림함에 보인다. 취소는 그 종목의 KRX 시세를 보고 있어야 하므로, 결과를 기다리는 KRX 주문이 있으면 그 종목들(최대 3개)의 시세를 붙여 둔다(backend `docs/krx-live-frontend.md`).

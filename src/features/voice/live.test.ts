@@ -1,6 +1,14 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cancelRequests, handleResponse, registerAction, trackRequest } from '../agent/actions'
-import { liveError, startLive, type ScreenResult } from './live'
+import { liveError, startLive, voiceSession, type ScreenResult } from './live'
+
+const auth = vi.hoisted(() => ({ currentSession: vi.fn(), refreshSession: vi.fn() }))
+vi.mock('../auth/session', () => auth)
+
+beforeEach(() => {
+  auth.currentSession.mockReturnValue({ status: 'member', me: { csrfToken: 'first' } })
+  auth.refreshSession.mockClear()
+})
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -42,10 +50,11 @@ function setup() {
   vi.stubGlobal('window', Object.assign(new EventTarget(), { RTCPeerConnection: Peer }))
   vi.stubGlobal('RTCPeerConnection', Peer)
   vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => mic } })
-  const socket = { onerror: vi.fn(), send: vi.fn(), close: vi.fn(), onopen: vi.fn(), onclose: vi.fn(), onmessage: vi.fn<(event: { data: string }) => void>() }
+  const socket = { url: '', onerror: vi.fn(), send: vi.fn(), close: vi.fn(), onopen: vi.fn(), onclose: vi.fn(), onmessage: vi.fn<(event: { data: string }) => void>() }
   const receive = (message: object) => socket.onmessage({ data: JSON.stringify(message) })
   vi.stubGlobal('WebSocket', class {
-    constructor() {
+    constructor(url: string) {
+      socket.url = url
       queueMicrotask(() => socket.onopen())
       return socket
     }
@@ -54,10 +63,103 @@ function setup() {
   return { socket, receive, track, emit, ui, dc, fetchSession, pause, setMuted }
 }
 
-/** 예전 서버는 인사가 없다. 그만큼 기다린 뒤 브라우저가 중계하는 방식으로 붙는다 */
+/** AI #60은 연결 ID를 보내지 않아 브라우저가 전사와 위임을 중계한다. */
 const connect = () => vi.advanceTimersByTimeAsync(1000)
 /** 약속과 그리기가 끝나게 한다 */
 const flush = () => vi.advanceTimersByTimeAsync(0)
+
+it('설정 GET은 그대로 두고 SDP POST 직전의 회원 토큰만 보낸다', async () => {
+  const { fetchSession } = setup()
+  const signal = new AbortController().signal
+  fetchSession.mockResolvedValueOnce(Response.json({ limit: 15 }))
+  await expect(voiceSession(signal)).resolves.toEqual({ limit: 15 })
+  expect(fetchSession).toHaveBeenNthCalledWith(1, '/__jay/voice', expect.objectContaining({
+    method: 'GET', mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+    headers: { 'X-Jay-Voice': '1', 'Content-Type': 'application/sdp' },
+  }))
+  auth.currentSession.mockReturnValue({ status: 'member', me: { csrfToken: 'renewed' } })
+  await expect(voiceSession(signal, 'v=0 offer', 'c1')).resolves.toEqual({ sdp: 'v=0 answer', limit: 15 })
+  expect(fetchSession).toHaveBeenNthCalledWith(2, '/__jay/voice', expect.objectContaining({
+    method: 'POST', body: 'v=0 offer', signal,
+    headers: {
+      'X-Jay-Voice': '1', 'Content-Type': 'application/sdp',
+      'X-Jay-Voice-Connection-Id': 'c1', 'X-CSRF-TOKEN': 'renewed',
+    },
+  }))
+})
+
+it.each([
+  { status: 'guest' }, { status: 'pending', me: { csrfToken: 'pending' } },
+  { status: 'member', me: { csrfToken: '' } },
+])('회원 토큰이 없으면 SDP를 전송하지 않는다 ($status)', async (session) => {
+  const { fetchSession } = setup()
+  auth.currentSession.mockReturnValue(session)
+  await expect(voiceSession(new AbortController().signal, 'v=0 offer', 'c1')).rejects.toThrow('로그인')
+  expect(fetchSession).not.toHaveBeenCalled()
+})
+
+it.each([undefined, 'c1'])('설정 조회 → 이벤트 연결 → SDP 전송을 한 번씩만 한다 (연결 ID %s)', async id => {
+  const { fetchSession, socket, receive, ui } = setup()
+  fetchSession.mockResolvedValueOnce(Response.json({ limit: 15 }))
+  await voiceSession(new AbortController().signal)
+  expect(fetchSession).toHaveBeenCalledWith('/__jay/voice', expect.objectContaining({ method: 'GET' }))
+  expect(socket.url).toBe('')
+  const call = startLive(ui)
+  await flush()
+  expect(socket.url).toBe('/__jay/voice/events')
+  expect(fetchSession).toHaveBeenCalledOnce()
+  if (id) receive({ type: 'connection_ready', connection_id: id })
+  // 서버가 ID를 보낸 경우에도 대기 타이머가 끝날 때 SDP를 다시 보내면 안 된다.
+  await connect()
+  expect(fetchSession).toHaveBeenCalledTimes(2)
+  expect(fetchSession).toHaveBeenNthCalledWith(2, '/__jay/voice', expect.objectContaining({
+    method: 'POST', body: 'v=0 offer',
+    headers: {
+      'X-Jay-Voice': '1', 'Content-Type': 'application/sdp', 'X-CSRF-TOKEN': 'first',
+      ...(id ? { 'X-Jay-Voice-Connection-Id': id } : {}),
+    },
+  }))
+  call.stop()
+})
+
+it('빈 SDP를 설정 조회 요청으로 바꾸지 않는다', async () => {
+  const { fetchSession } = setup()
+  await expect(voiceSession(new AbortController().signal, ' ')).rejects.toThrow('연결 정보')
+  expect(fetchSession).not.toHaveBeenCalled()
+})
+
+it('Spring 중계 경로가 없으면 HTML 404도 안내하고 다른 서버로 우회하지 않는다', async () => {
+  const { fetchSession } = setup()
+  fetchSession.mockResolvedValueOnce(new Response('<html></html>', { status: 404 }))
+  await expect(voiceSession(new AbortController().signal)).rejects.toThrow('음성 중계')
+  expect(fetchSession).toHaveBeenCalledOnce()
+})
+
+it.each([null, { data: { limit: 15, sdp: 'answer' } }, { limit: '15', sdp: 'answer' }, { limit: 15, sdp: ' ' }])(
+  '음성 응답의 최상위 limit과 SDP를 확인한다 (%j)', async body => {
+    const { fetchSession } = setup()
+    fetchSession.mockResolvedValueOnce(Response.json(body))
+    await expect(voiceSession(new AbortController().signal, 'v=0 offer')).rejects.toThrow('음성 서버')
+    expect(fetchSession).toHaveBeenCalledOnce()
+  },
+)
+
+it('CSRF 거절 시 로그인 상태만 갱신하고 같은 연결 ID로 음성 세션을 재요청하지 않는다', async () => {
+  const { fetchSession } = setup()
+  fetchSession.mockResolvedValueOnce(Response.json({ code: 'CSRF_INVALID' }, { status: 403 }))
+  await expect(voiceSession(new AbortController().signal, 'v=0 offer', 'c1')).rejects.toThrow('로그인')
+  expect(auth.refreshSession).toHaveBeenCalledOnce()
+  expect(fetchSession).toHaveBeenCalledOnce()
+})
+
+it('연결 ID가 만료되면 로그인 갱신 없이 음성 서버의 오류를 그대로 전달한다', async () => {
+  const { fetchSession } = setup()
+  const error = '음성 연결이 만료됐어요. 다시 시작해 주세요.'
+  fetchSession.mockResolvedValueOnce(Response.json({ error }, { status: 409 }))
+  await expect(voiceSession(new AbortController().signal, 'v=0 offer', 'c1')).rejects.toThrow(error)
+  expect(auth.refreshSession).not.toHaveBeenCalled()
+  expect(fetchSession).toHaveBeenCalledOnce()
+})
 
 it('GPT-Live 답변 중 새 발화나 중단 요청이 와도 프론트가 재생을 제어하지 않는다', async () => {
   const { receive, socket, emit, ui, pause, setMuted } = setup()
@@ -303,7 +405,7 @@ it('초안을 만드는 동안 새로 말하거나 연결을 끝내면 늦은 �
   cancelRequests()
 })
 
-// ───────── 새 AI 서버(ai#18). 서버가 GPT-Live에 직접 붙고, 브라우저는 자막을 바로 보이고 화면 결과만 알린다 ─────────
+// ───────── Sideband(ai#19). 서버가 GPT-Live에 직접 붙고, 브라우저는 자막을 바로 보이고 화면 결과만 알린다 ─────────
 async function sideband() {
   const kit = setup()
   const call = startLive(kit.ui)
@@ -321,8 +423,11 @@ async function listening() {
 }
 
 it.each([['서버', 'WebRTC'], ['WebRTC', '서버']])('연결 ID를 넘기고, %s 준비가 먼저 와도 둘 다 끝나야 마이크를 연다', async (first) => {
-  const { receive, emit, ui, track, fetchSession, call } = await sideband()
-  expect(fetchSession).toHaveBeenCalledWith('/__jay/voice', expect.objectContaining({ headers: expect.objectContaining({ 'X-Jay-Voice-Connection-Id': 'c1' }) }))
+  const { receive, emit, ui, track, socket, fetchSession, call } = await sideband()
+  expect(socket.url).toBe('/__jay/voice/events')
+  expect(fetchSession).toHaveBeenCalledWith('/__jay/voice', expect.objectContaining({
+    headers: expect.objectContaining({ 'X-Jay-Voice-Connection-Id': 'c1', 'X-CSRF-TOKEN': 'first' }),
+  }))
   expect(track.enabled).toBe(false)
   const steps = [() => receive({ type: 'sideband_ready' }), () => emit({ type: 'session.started' })]
   if (first === 'WebRTC') steps.reverse()
@@ -470,10 +575,15 @@ it('서버가 먼저 끝내면 까닭을 보이고 다시 종료를 보내지 �
   expect(socket.close).toHaveBeenCalled()
 })
 
-it('예전 서버면 연결 ID 없이 붙어 중계하고, 되돌아온 전사 자막은 또 띄우지 않는다', async () => {
+it('AI #60에서는 연결 ID 없이 같은 출처로 중계하고, 되돌아온 전사 자막은 또 띄우지 않는다', async () => {
   const { receive, emit, socket, fetchSession, ui, call } = await live()
-  const init = (fetchSession.mock.calls as unknown as [string, RequestInit][])[0][1]
-  expect(init.headers).not.toHaveProperty('X-Jay-Voice-Connection-Id')
+  expect(socket.url).toBe('/__jay/voice/events')
+  expect(fetchSession).toHaveBeenCalledOnce()
+  expect(fetchSession).toHaveBeenCalledWith('/__jay/voice', expect.objectContaining({
+    method: 'POST', mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+    headers: { 'X-Jay-Voice': '1', 'Content-Type': 'application/sdp', 'X-CSRF-TOKEN': 'first' },
+    body: 'v=0 offer',
+  }))
   emit({ type: 'session.input_transcript.delta', delta: '주봉으로' })
   emit({ type: 'session.input_transcript.delta', delta: ' 바꿔 줘' })
   expect(socket.send).toHaveBeenCalledTimes(2)
