@@ -6,7 +6,7 @@ import type { Selection } from '../market/types'
 import type { MinuteFrame } from '../market/view'
 import type { Quote } from '../stock/quotes'
 
-export type Screen = 'home' | 'account' | 'my' | 'settings' | 'mypage' | 'stock'
+export type Screen = 'home' | 'briefing' | 'account' | 'my' | 'settings' | 'mypage' | 'stock'
 
 export type View = {
   screen: Screen

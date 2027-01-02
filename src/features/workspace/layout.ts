@@ -23,6 +23,7 @@ export const BLOCKS = {
   tabs: { name: '탭 나누기', about: '탭을 누르면 안의 블록이 바뀜', group: '꾸미기', min: [12, 5], size: [24, 14], many: true },
   chart: { name: '차트', about: '봉 차트, 지표, 그리기', group: '종목', min: [14, 9], size: [24, 14], many: true },
   watch: { name: '관심 종목', about: '관심·보유·최근', group: '종목', min: [6, 5], size: [10, 12] },
+  brNews: { name: '뉴스·공시', about: '종목과 업종별 문서 조회', group: '종목', min: [12, 7], size: [18, 12] },
   book: { name: '호가', about: '팔려는 값과 사려는 값', group: '종목', min: [6, 7], size: [11, 12], many: true },
   acSum: { name: '계좌 요약', about: '총자산과 평가 손익', group: '내 계좌', min: [14, 4], size: [24, 5] },
   acHold: { name: '보유 종목', about: '종목별 수량과 손익', group: '내 계좌', min: [14, 6], size: [24, 11] },

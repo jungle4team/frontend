@@ -35,6 +35,7 @@ const NO_AGENT: Record<Exclude<Extract<AgentResult, { ok: false }>['reason'], 'u
 const HOME_ASKS = ['삼성전자 보여줘', '내 계좌 어때?', '보유 종목 알려줘', '어두운 화면으로 바꿔줘', '예수금 얼마 있어?', '주문 내역 보여줘']
 const ASKS: Record<Screen, string[]> = {
   home: HOME_ASKS,
+  briefing: ['홈으로 가줘', '내 계좌 보여줘', '내 탭으로 가줘'],
   account: ['예수금 얼마 있어?', '보유 종목 알려줘', '주문 내역 보여줘', '홈으로 가줘', '밝은 화면으로 바꿔줘'],
   my: HOME_ASKS,
   mypage: HOME_ASKS,

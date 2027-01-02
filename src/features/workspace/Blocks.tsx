@@ -11,6 +11,7 @@ import { HoldingsTable } from '../account/HoldingsTable'
 import { accountNote, reloadAccount, type AccountData } from '../account/live'
 import { TodayOrders } from '../account/TodayOrders'
 import { useSession } from '../auth/session'
+import { Documents } from '../briefing/DocumentFeed'
 import { CandleChart } from '../chart/CandleChart'
 import { DrawingMenu } from '../chart/DrawingMenu'
 import { isIntraday, type Frame } from '../chart/frames'
@@ -155,6 +156,9 @@ function LiveWatchBlock({ market, account, onOpenStock }: Props & { market: Mark
   )
 }
 
+function NewsBlock({ onOpenStock }: Props) {
+  return <Documents openStock={onOpenStock} />
+}
 function AccountBlock({ item, account, onOpenStock }: Props) {
   if (account.kind !== 'live') {
     return (
@@ -207,6 +211,8 @@ export function Block(props: Props) {
       return feed((own) => <BookBlock market={own} own={item.symbol} />)
     case 'watch':
       return market && <LiveWatchBlock {...props} market={market} />
+    case 'brNews':
+      return <NewsBlock {...props} />
     default:
       return <AccountBlock {...props} />
   }

@@ -24,7 +24,7 @@ const no = (text: string, more: Partial<Reply> = {}): Answer => say(text, { ...m
 
 const openStock = (label: string, symbol: string): Action => ({ label, kind: 'apply', change: { screen: 'stock', symbol } })
 
-const SCREEN_NAMES: Record<Screen, string> = { home: '홈', account: '내 계좌', my: '내 탭', settings: '설정', mypage: '마이페이지', stock: '상세 창' }
+const SCREEN_NAMES: Record<Screen, string> = { home: '홈', briefing: '브리핑', account: '내 계좌', my: '내 탭', settings: '설정', mypage: '마이페이지', stock: '상세 창' }
 
 /** 서버에 아직 없는 자료. 다른 값으로 바꿔 답하지 않는다 */
 const noData = (name: string) => no(`${josa(name, '은')} 서버에 아직 없어서 보여 드릴 수 없어요.`)

@@ -5,6 +5,17 @@
   gap: 0.5rem;
 }
 
+.home-side {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  min-height: 0;
+  gap: .5rem;
+}
+
+.home-side .jay-documents {
+  overflow: auto;
+}
+
 .home-panel {
   display: flex;
   flex-direction: column;

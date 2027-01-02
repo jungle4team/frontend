@@ -15,6 +15,7 @@ import { TabStrip } from './features/workspace/TabStrip'
 import { AccountPage } from './pages/AccountPage'
 import './pages/agentActions'
 import { HomePage } from './pages/HomePage'
+import { BriefingPage } from './pages/BriefingPage'
 import { MyPage } from './pages/MyPage'
 import { goPage, TABS, usePage, type TabId } from './pages/routes'
 import { SettingsPage } from './pages/SettingsPage'
@@ -145,6 +146,8 @@ export default function App() {
             <SettingsPage mode={mode} onModeChange={setMode} />
           ) : under === 'home' ? (
             <HomePage />
+          ) : under === 'briefing' ? (
+            <BriefingPage />
           ) : under === 'account' ? (
             <AccountPage />
           ) : (

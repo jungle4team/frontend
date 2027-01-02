@@ -4,6 +4,7 @@ import { useSession } from '../features/auth/session'
 import { listed, searchCatalog, useCatalog, useStockNames } from '../features/stock/catalog'
 import { useQuotes } from '../features/stock/quotes'
 import { activity } from '../features/activity/collector'
+import { Documents } from '../features/briefing/DocumentFeed'
 import { StockList, type StockLine } from '../features/stock/StockList'
 import { StockTable, type StockRow } from '../features/stock/StockTable'
 import { toggleWatch, useRecent, useWatched } from '../features/stock/watch'
@@ -114,12 +115,15 @@ export function HomePage() {
         )}
         <StockTable rows={symbols.map(rowOf)} held={mine === 'held' && !searching} empty={empty} watched={watch.symbols} onOpen={open} onToggle={(symbol) => void toggleWatch(symbol)} />
       </section>
+      <div className="home-side">
       <section className="home-panel home-recent" aria-labelledby="recent-title">
         <header>
           <h2 id="recent-title">최근 본</h2>
         </header>
         <StockList items={recent.map(lineOf)} empty="종목을 열어 보면 여기에 쌓여요" watched={watch.symbols} onOpen={open} onToggle={(symbol) => void toggleWatch(symbol)} />
       </section>
+      <Documents openStock={open} compact />
+      </div>
     </div>
   )
 }
