@@ -27,6 +27,11 @@ export type Balance = {
 export type OrderStatus = 'PENDING' | 'PARTIALLY_FILLED' | 'FILLED' | 'CANCELLED' | 'REJECTED' | 'UNKNOWN'
 
 export type TodayOrder = {
+  /** 실전 주문 API의 review.id. 이 서비스로 내지 않은 주문이면 null이다 */
+  orderId?: string | null
+  clientOrderId?: string | null
+  /** 서버가 지금 취소할 수 있다고 본 주문. NXT와 다른 앱의 주문은 false다 */
+  cancelable?: boolean
   orderNo: string
   originalOrderNo: string | null
   orderRole: 'ORIGINAL' | 'AMEND_OR_CANCEL'

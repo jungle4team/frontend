@@ -73,7 +73,7 @@ function Balance() {
       <PlanList onUse={fillFromPlan} />
       <HoldingsTable holdings={shown.balance.holdings} canOpen={canShowStock} onOpen={openStock} />
       {shown.orders ? (
-        <TodayOrders orders={shown.orders} />
+        <TodayOrders orders={shown.orders} accountId={account.kind === 'live' ? account.accountId : undefined} />
       ) : (
         <p className="account-panel account-empty sub" role="alert">
           오늘 주문을 불러오지 못했어요.

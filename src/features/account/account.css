@@ -183,3 +183,24 @@
   padding: 1.6rem;
   text-align: center;
 }
+
+.account-settle {
+  margin-left: 0.5em;
+  padding: 0.05em 0.6em;
+  border-radius: 0.35rem;
+  background: var(--well);
+}
+
+.account-panel .account-settlement td {
+  text-align: left;
+  white-space: normal;
+  line-height: 1.7;
+}
+
+.account-settlement td > * {
+  margin-right: 1em;
+}
+
+.account-settlement small {
+  display: block;
+}

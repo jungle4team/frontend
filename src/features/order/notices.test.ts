@@ -149,7 +149,7 @@ describe('체결·거부 알림', () => {
     await settle()
     const view = currentOrders()[0].view
     expect([view.state, view.filledQuantity, view.remainingQuantity]).toEqual(['PARTIALLY_FILLED', 3, 2])
-    expect(statusText(currentOrders()[0])).toBe('3주 체결, 2주 남았어요. 남은 주문 취소는 한국투자증권 앱에서 해 주세요.')
+    expect(statusText(currentOrders()[0])).toBe('3주 체결, 2주 남았어요.')
     // 읽는 중에 온 것까지 두 번이면 된다
     expect(calls.filter((call) => call.url === '/api/accounts/7/live-orders/o-1')).toHaveLength(2)
     expect(reloadAccount).not.toHaveBeenCalled()
@@ -229,6 +229,14 @@ describe('체결·거부 알림', () => {
     expect(noticeText(parseNotice(notice(1, { kind: 'REJECTION', cumulative: 0 }))!)).toBe('주문이 거부됐어요.')
   })
 
+  it('체결 알림에 방향, 남은 수량, 서버가 확인한 평균 체결가를 적는다', () => {
+    const text = (over: object) => noticeText(parseNotice(notice(1, over))!)
+    expect(text({ side: 'BUY', remainingQuantity: 2, averageFillPriceKrw: 49_950.5 })).toBe('매수 누적 1주 체결, 2주 남음. 평균 49,950.5원')
+    // 대금을 확인하지 못했으면 지정가로 대신하지 않는다
+    expect(text({ side: 'SELL', remainingQuantity: 0, averageFillPriceKrw: null })).toBe('매도 누적 1주 체결. 체결가 미확인')
+    expect(text({})).toBe('누적 1주 체결. 체결가 미확인')
+  })
+
   it('100건이면 더 앞의 것을 before로 읽는다', async () => {
     const calls = fakeServer({ list: Array.from({ length: 100 }, (_, i) => notice(200 - i)) })
     stop = watchNotices(7, streams().open)
@@ -285,7 +293,7 @@ describe('늦게 온 제출 응답', () => {
     settleSubmit('o-1', tracked('OPEN').view)
     applyLookup('o-1', { view: tracked('OPEN').view, manual: false })
     expect(held().view).toMatchObject({ state: 'PARTIALLY_FILLED', filledQuantity: 2, remainingQuantity: 3 })
-    expect(canCancel(held())).toBe(false)
+    expect(canCancel(held())).toBe(true)
   })
 
   it('응답을 잃어도 이미 확인한 체결은 모르는 주문이 되지 않는다', () => {

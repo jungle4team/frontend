@@ -7,7 +7,8 @@ import { refreshSession } from '../auth/session'
 import { call, forgetCapacity } from './live'
 import { refreshLive, refreshUnfinished } from './refresh'
 import { isWorking, noteFill, type Tracked } from './tracked'
-import { venueOf, type OrderVenue } from './types'
+import { SIDE_LABEL } from './rules'
+import { venueOf, type OrderVenue, type Side } from './types'
 
 export type Notice = {
   id: number
@@ -19,21 +20,36 @@ export type Notice = {
   kind: 'FILL' | 'REJECTION'
   /** 누적 체결 수량이나 누적 거부 수량. 더하지 않는다 */
   cumulative: number
+  side?: Side
+  /** 그때 남은 수량. 모르면 없다 */
+  remaining?: number
+  /** 서버가 체결 대금으로 계산한 누적 평균 체결가. 대금을 확인하지 못했으면 없다. 지정가로 대신하지 않는다 */
+  average?: number
   createdAt: string
   readAt: string | null
 }
 
 export function parseNotice(value: unknown): Notice | null {
   if (!value || typeof value !== 'object') return null
-  const { id, orderId, symbol, venue, kind, cumulative, createdAt, readAt } = value as Record<string, unknown>
+  const { id, orderId, symbol, venue, kind, cumulative, side, remainingQuantity, averageFillPriceKrw, createdAt, readAt } = value as Record<string, unknown>
   if (!Number.isSafeInteger(id) || (id as number) <= 0 || !Number.isSafeInteger(cumulative) || (cumulative as number) < 0) return null
   if (typeof orderId !== 'string' || typeof symbol !== 'string' || typeof createdAt !== 'string') return null
   if (kind !== 'FILL' && kind !== 'REJECTION') return null
-  return { id, orderId, symbol, ...(venue === 'KRX' || venue === 'NXT' ? { venue } : undefined), kind, cumulative, createdAt, readAt: typeof readAt === 'string' ? readAt : null } as Notice
+  const known = {
+    ...((venue === 'KRX' || venue === 'NXT') && { venue }),
+    ...((side === 'BUY' || side === 'SELL') && { side }),
+    ...(Number.isSafeInteger(remainingQuantity) && (remainingQuantity as number) >= 0 && { remaining: remainingQuantity }),
+    ...(typeof averageFillPriceKrw === 'number' && averageFillPriceKrw > 0 && { average: averageFillPriceKrw }),
+  }
+  return { id, orderId, symbol, ...known, kind, cumulative, createdAt, readAt: typeof readAt === 'string' ? readAt : null } as Notice
 }
 
-export function noticeText({ kind, cumulative }: Notice): string {
-  if (kind === 'FILL') return `누적 ${formatNumber(cumulative)}주 체결됐어요.`
+export function noticeText({ kind, cumulative, side, remaining, average }: Notice): string {
+  if (kind === 'FILL') {
+    const left = remaining ? `, ${formatNumber(remaining)}주 남음` : ''
+    const price = average === undefined ? '체결가 미확인' : `평균 ${average.toLocaleString('ko-KR', { maximumFractionDigits: 2 })}원`
+    return `${side ? `${SIDE_LABEL[side]} ` : ''}누적 ${formatNumber(cumulative)}주 체결${left}. ${price}`
+  }
   // 보내기 전에 막힌 주문은 거부 수량이 0일 수 있다
   return cumulative > 0 ? `누적 ${formatNumber(cumulative)}주가 거부됐어요.` : '주문이 거부됐어요.'
 }
