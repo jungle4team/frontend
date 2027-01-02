@@ -6,11 +6,10 @@ import { sym, tickOf } from '../src/market/index.js';
 import { frameOf } from '../src/market/venue.js';
 import { ChartEngine } from '../src/chart/ChartEngine.js';
 import { family, loadFont } from './fonts.js';
+import { STOCKED, DECO } from './workspace-actions.js';
+export { STOCKED, DECO, MULTI } from './workspace-actions.js';
 
 export const typ = id => id.split('~')[0];
-export const STOCKED = ['chart', 'book', 'trades', 'why', 'flow', 'info', 'cmp'];
-export const DECO = ['txt', 'line', 'tabs'];
-export const MULTI = [...STOCKED, ...DECO];
 const item = id => S.my.find(i => i[0] === id);
 export const opt = id => item(id)?.[5] ?? {};
 export const pinOf = id => S.tab === 'my' ? opt(id).s : undefined;

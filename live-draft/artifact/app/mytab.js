@@ -36,11 +36,11 @@ export function removeTab(id) { const x = myRemove(id); if (!x) return; gone.set
 export function restoreTab(v) { const x = gone.get(String(v)); if (!x || myTabs().length >= MYMAX) return; gone.delete(String(v)); myRestore(x); S.tab === 'my' ? apply() : go.tab('my') }
 
 /* ───────── 새 탭 만들기 ───────── */
-const GROUP = [['새로 꾸미기', ['blank', 'mix', 'trade', 'crash']], ['있는 화면 그대로', ['stock', 'account']]];
-const ABOUT = { blank: '블록을 직접 골라 담기', mix: '관심종목, 차트, 주문, 내 주식', trade: '차트, 호가, 주문, 투자자', crash: '관심종목, 차트, 이유' };
+const GROUP = [['새로 꾸미기', ['blank', 'mix', 'trade', 'short', 'crash']], ['있는 화면 그대로', ['stock', 'account']]];
+const ABOUT = { blank: '블록을 직접 골라 담기', mix: '관심종목, 차트, 주문, 내 주식', trade: '차트, 호가, 주문, 투자자', short: '1분봉, 체결, 호가, 주문, 관심종목', crash: '관심종목, 차트, 종목 정보, 움직임, 수급' };
 /* 배치 그림. 가로 48칸 세로 24칸을 그대로 줄여 그림. 종목을 보는 블록은 초록 칸 */
 const thumb = L => `<span class="my-th" aria-hidden="true">${L.length ? L.map(([k, x, y, w, h]) => `<b class="${STOCK.includes(k) ? 's' : ''}" style="left:${x / 48 * 100}%;top:${y / 24 * 100}%;width:${w / 48 * 100}%;height:${h / 24 * 100}%"></b>`).join('') : '<span>+</span>'}</span>`;
-const card = k => `<button type="button" class="my-tp" data-tp="${k}" aria-pressed="false">${thumb(PRESETS[k].my(false))}<strong>${PRESETS[k].label.replace(' 그대로', '')}</strong>${ABOUT[k] ? `<small>${ABOUT[k]}</small>` : ''}</button>`;
+const card = k => `<button type="button" class="my-tp" data-tp="${k}" aria-pressed="false">${thumb(flat(PRESETS[k].my(false)))}<strong>${PRESETS[k].label.replace(' 그대로', '')}</strong>${ABOUT[k] ? `<small>${ABOUT[k]}</small>` : ''}</button>`;
 /* 저장해 둔 템플릿과 모음으로도 탭을 만듦. 왼쪽 위에 붙여서 놓음 */
 const placed = items => { const L = structuredClone(items), top = L.filter(i => !i[5]?.p), x0 = Math.min(...top.map(i => i[1])), y0 = Math.min(...top.map(i => i[2])); for (const i of top) { i[1] -= x0; i[2] -= y0 } return L };
 const flat = L => L.filter(i => shown(L, i)).map(i => [i[0].split('~')[0], ...absOf(L, i)]);

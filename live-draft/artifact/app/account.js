@@ -2,7 +2,9 @@
 // 지난 날의 주문, 총자산 흐름, 배당은 백엔드에 아직 없어서 두지 않음
 // 주문을 바꾸는 칸과 단추에는 data-agent="off-limits"를 붙여서 사람이 직접 누른 것만 받음 (main.js의 guard)
 import { account, sym } from '../src/market/index.js';
-import { settlement, stuck } from './bank.js';
+import { settlement, stuck, checkPending } from './bank.js';
+import { showSnapshots } from './snapshots.js';
+import { showActivity } from './activity.js';
 import { S, A, BANK, cv, esc, won, pct, cls, signed, fp, q, p, worth, setAccount, go, ACCT, md, pageNow } from './core.js';
 import { morph, showSym } from './layout.js';
 import { cancelOrders } from './order.js';
@@ -18,10 +20,13 @@ const rows = () => Object.entries(A.now.holdings).map(([c, h]) => {
 });
 
 /* ───────── 요약 ───────── */
+const waitingData = () => '<p class="void" role="status">' + esc(BANK.fail || '계좌 자료를 불러오고 있어요.') + '</p>';
+const historyButton = '<button class="tlink" data-agent="off-limits" data-a="snapshots">장마감 기록</button> · <button class="tlink" data-agent="off-limits" data-a="activity">행동 로그</button>';
 function sum() {
+  if (!BANK.loaded) return head('총자산', historyButton) + waitingData();
   const R = rows(), a = A.now, value = R.reduce((s, r) => s + r.value, 0), cost = R.reduce((s, r) => s + r.cost, 0), gain = value - cost;
   const item = (label, v, small, c = '') => `<div><span class="sub">${label}</span><b class="${c}">${v}</b><small class="${c || 'sub'}">${small}</small></div>`;
-  return `<div class="kpis"><div class="total"><span class="sub">총자산</span><b>${won(worth())}원</b><small class="sub">${ACCT}, 주식과 현금</small></div>`
+  return `<div class="kpis"><div class="total"><span class="sub">총자산</span><b>${won(worth())}원</b><small class="sub">${ACCT} · ${historyButton}</small></div>`
     + item('평가 손익', wons(gain), cost ? pct(gain / cost * 100) : '–', cls(gain))
     + item('평가 금액', won(value) + '원', `${R.length}종목`)
     + item('예수금', won(a.cash) + '원', '이틀 뒤 정산까지 반영') + '</div>' + (BANK.fail ? `<p class="warn" role="status">${esc(BANK.fail)} 마지막으로 받은 잔고예요.</p>` : '');
@@ -37,6 +42,7 @@ const th = t => {
   return `<th aria-sort="${on ? (up ? 'ascending' : 'descending') : 'none'}"><button data-a="sort" data-v="${t}" title="${t} 순으로 정렬">${t}<i>${up ? '▲' : '▼'}</i></button></th>`;
 };
 function hold() {
+  if (!BANK.loaded) return head('보유 종목') + waitingData();
   const total = worth(), R = rows().sort((a, b) => (SORT[V.sort](a) - SORT[V.sort](b)) * V.dir);
   const T = head('보유 종목', `${R.length}종목, 이익 ${R.filter(r => r.gain > 0).length}, 손실 ${R.filter(r => r.gain < 0).length}`);
   return T + `<div class="list">${!R.length ? '<div class="void">가진 종목이 없어요</div>' : `<table class="tb hl"><tr>${COLS.map(th).join('')}</tr>${R.map(r => {
@@ -63,12 +69,13 @@ function orderRow(o) {
   const got = o.fills.reduce((s, f) => s + f.qty, 0), why = o.state === '대기' && !o.pending ? stuck(o) : '';
   const state = o.pending ? '취소 확인 중' : o.state === '대기' ? '미체결' : o.state;
   const qty = got && got < o.qty ? `${won(got)}/${won(o.qty)}주 체결` : `${won(o.qty)}주`;
-  return `<tr><td class="sub">${o.time.slice(0, 5)}</td><td>${side(o)} ${link(o.code)}</td><td>${qty}, ${o.kind === '시장가' && !got ? '시장가' : fp(o.code, o.price)}</td>`
-    + `<td><em class="${KIND.거부(o) || waiting(o) ? 'w' : ''}">${state}</em>${o.state === '대기' && !o.pending ? why ? `<small class="sub" title="${esc(why)}">${o.venue === 'NXT' || !o.mine ? '한투 앱에서 취소' : '취소 대기'}</small>` : `<button class="cx" data-a="cancel" data-v="${o.id}">취소</button>` : ''}${o.lid && got ? `<button class="cx" data-a="settle" data-v="${o.id}" aria-expanded="${V.settle === o.id}">정산</button>` : ''}</td><td class="sub">${o.venue ?? ''}${o.from === '외부' ? ' 외부' : ''}</td></tr>`
+  return `<tr><td class="sub">${o.time.slice(0, 5)}</td><td>${side(o)} ${link(o.code)}</td><td>${qty}, ${o.kind === '취소' ? '취소' : o.kind === '시장가' && !got ? '시장가' : fp(o.code, o.price)}</td>`
+    + `<td><em class="${KIND.거부(o) || waiting(o) ? 'w' : ''}">${state}</em>${o.state === '대기' && !o.pending ? why ? `<small class="sub" title="${esc(why)}">취소 불가</small>` : `<button class="cx" data-agent="off-limits" data-a="cancel" data-v="${o.id}">취소</button>` : ''}${o.manual ? '<button class="cx" data-agent="off-limits" data-a="pending">상태 확인</button>' : ''}${o.lid && got ? `<button class="cx" data-a="settle" data-v="${o.id}" aria-expanded="${V.settle === o.id}">정산</button>` : ''}</td><td class="sub">${o.venue ?? ''}${o.from === '외부' ? ' 외부' : ''}</td></tr>`
     + (V.settle === o.id ? `<tr class="rsn settle"><td></td><td colspan="4">${settleView(o)}</td></tr>` : '')
     + (o.why ? `<tr class="rsn"><td></td><td colspan="4">${esc(o.why)}</td></tr>` : '');
 }
 function ord() {
+  if (!BANK.loaded) return head('오늘 주문') + waitingData();
   const T = A.now.orders.filter(o => o.day === account.today()), L = T.filter(KIND[V.kind]).sort((x, y) => y.time.localeCompare(x.time));
   return head('오늘 주문')
     + `<div class="acct-row"><span class="tx" role="group" aria-label="주문 상태">${Object.keys(KIND).map(k => `<button data-a="kind" data-v="${k}" aria-pressed="${k === V.kind}">${k} ${T.filter(KIND[k]).length}</button>`).join('')}</span><span class="said" role="status">${V.at === 'ord' ? V.msg : ''}</span></div>`
@@ -108,14 +115,17 @@ export function syncAccount() {
 /* ───────── 누르기와 적기 ───────── */
 let quiet = 0;
 const say = t => { V.msg = t; clearTimeout(quiet); if (t) quiet = setTimeout(() => { V.msg = ''; drawAccount(true) }, 4000) };
-export function accountClick(b) {
+export function accountClick(b, direct = false) {
   const a = b.dataset.a, v = b.dataset.v;
   V.at = b.closest('[data-p]')?.dataset.p ?? null; // 알림 글을 누른 칸에 띄움
-  if (a === 'go') return showSym(v);
+  if (a === 'go') return showSym(v, direct);
+  if (a === 'snapshots') return showSnapshots();
+  if (a === 'activity') return showActivity();
+  if (a === 'pending') { b.disabled = true; return checkPending() }
   if (a === 'sort') { V.dir = V.sort === v ? -V.dir : -1; V.sort = v } else if (a === 'kind') V.kind = v;
   else if (a === 'memo') V.memo = V.memo === v ? null : v;
-  else if (a === 'settle') V.settle = V.settle === +v ? null : +v;
-  else if (a === 'cancel') { cancelOrders([+v]); say('취소를 보냈어요') }
+  else if (a === 'settle') V.settle = V.settle === v ? null : v;
+  else if (a === 'cancel') return cancelOrders([v]);
   else return;
   const box = b.closest('.bd, .acct-page'); // 누른 자리. 내 탭에서는 블록 안
   go.levels(); go.redraw('order', 'book'); drawAccount(true);

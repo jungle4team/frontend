@@ -9,8 +9,10 @@ import { aiKey, run, say, touch, takeBack, choose, talkSoon, hush } from './ai.j
 import { syncAccount, drawAccount, accountClick, accountInput, accountChange, memoDone } from './account.js';
 import { syncPages, LOCKED } from './mypage.js';
 import { syncHome } from './home.js';
+import { syncBriefing } from './briefing.js';
+import { startActivity, screenOpened } from './activity.js';
 import { readNotices, setWatch, watchlist } from './team.js';
-import { first, noticeText } from './bank.js';
+import { first, noticeText, feedText } from './bank.js';
 import './extra.js';
 import { syncStrip, restoreTab } from './mytab.js';
 import './myedit.js';
@@ -24,10 +26,10 @@ const ICON = { acct: 'M4 7h16v11H4zM4 11h16M15 15h2', watch: 'M12 4l2.400 5 5.60
 $('#dock').innerHTML = dock.map(([k, s, n]) => `<button data-act="on" data-v="${k}" title="${n} 켜고 끄기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg><span>${s}</span></button>`).join('');
 let shownTab = '';
 function bars() {
-  $$('#dock [data-act=on]').forEach(b => b.setAttribute('aria-pressed', isOn(b.dataset.v))); const cur = S.tab === 'stock' ? S.opener : S.tab, i = { home: 0, account: 1 }[cur] ?? -1, aside = i < 0 && cur !== 'my', menu = $('#menu'); if (i >= 0) menu.style.setProperty('--i', i); menu.classList.toggle('off', i < 0); menu.hidden = aside; $('#back').hidden = !aside; // 마이페이지와 설정에서는 탭 대신 돌아가기
+  $$('#dock [data-act=on]').forEach(b => b.setAttribute('aria-pressed', isOn(b.dataset.v))); const cur = S.tab === 'stock' ? S.opener : S.tab, i = { home: 0, briefing: 1, account: 2 }[cur] ?? -1, aside = i < 0 && cur !== 'my', menu = $('#menu'); if (i >= 0) menu.style.setProperty('--i', i); menu.classList.toggle('off', i < 0); menu.hidden = aside; $('#back').hidden = !aside; // 마이페이지와 설정에서는 탭 대신 돌아가기
   $$('#menu button').forEach((b, j) => { const shut = !S.linked && Object.values(LOCKED).includes(b.dataset.tab); b.setAttribute('aria-pressed', j === i); b.classList.toggle('locked', shut); b.title = shut ? 'KIS API를 연결하면 쓸 수 있어요' : '' });
   const blocks = S.tab === 'stock' || S.tab === 'my' && S.linked; // 블록을 켜고 끄는 아래 줄은 블록이 보이는 화면에서만
-  $('#dock').style.visibility = blocks ? '' : 'hidden'; $('#dock').classList.toggle('idle', !blocks); syncPair(); cv.setAttribute('aria-label', S.tab === 'stock' ? '종목 상세' : aside ? (S.tab === 'mypage' ? '마이페이지' : '설정') : i < 0 ? '내 탭' : $$('#menu button')[i].dataset.tab); syncHome(); syncAccount(); syncPages(); syncStrip();
+  $('#dock').style.visibility = blocks ? '' : 'hidden'; $('#dock').classList.toggle('idle', !blocks); syncPair(); cv.setAttribute('aria-label', S.tab === 'stock' ? '종목 상세' : aside ? (S.tab === 'mypage' ? '마이페이지' : '설정') : i < 0 ? '내 탭' : $$('#menu button')[i].dataset.tab); syncHome(); syncBriefing(); syncAccount(); syncPages(); syncStrip();
   /* 내 계좌는 블록이 아니라서, 탭에 들어온 순간에 칸마다 같은 움직임을 줌. 처음 열 때와 상세 창을 닫을 때는 그냥 보여 줌 */
   const at = pageNow(); if (shownTab && shownTab !== at) $$('.acct-page:not([hidden]) .pn:not([hidden])', cv).forEach(appear);
   shownTab = at;
@@ -38,10 +40,15 @@ function state() {
   const ph = market(), s = M.feed.status(), old = oldAt(), t = $('#openTag'), o = old ? `시세 ${s.word}` : ph, last = s.at && new Date(s.at + 9 * 36e5).toISOString().slice(11, 19);
   /* 위 줄의 장 상태. 끊기면 그 자리에서 바로 알리고, 평소에는 마우스를 올렸을 때 연결 상태와 마지막 수신 시각을 보여 줌 */
   const say2 = [{ 정상: '시세 연결 정상', 끊김: '시세가 끊겼어요', 지연: '시세가 늦게 오고 있어요', '복구 중': '실시간 시세를 다시 잇는 중이에요', '장 닫힘': '장이 닫혔어요' }[s.word], last ? `마지막 수신 ${last}` : ''];
-  const h = `<span>${o}${old ? ` ${old}` : ''}</span><span class="tip2" id="feedTip" role="tooltip"><b>${say2[0]}</b>${say2[1]}${S.linked ? `<b>${BANK.feed ? '개인 체결통보 연결됨' : '개인 체결통보 미연결'}</b>${BANK.feed ? '' : '체결 알림이 늦을 수 있어요'}` : ''}</span>`; if (t.innerHTML !== h) t.innerHTML = h; t.dataset.on = !old && ph === '장중'; t.dataset.bad = old ? s.word : '';
+  const h = `<span>${o}${old ? ` ${old}` : ''}</span><span class="tip2" id="feedTip" role="tooltip"><b>${say2[0]}</b>${say2[1]}${S.linked ? `<b>${feedText()}</b>${BANK.feed ? '' : '체결 알림이 늦을 수 있어요'}` : ''}</span>`; if (t.innerHTML !== h) t.innerHTML = h; t.dataset.on = !old && ph === '장중'; t.dataset.bad = old ? s.word : '';
   if (!!old !== oldOn) { oldOn = !!old; $('#app').classList.toggle('old', oldOn); look(); redraw('order') } link(s, ph === '장중'); // 마지막 값을 지금 가격처럼 보이지 않게
   const on = S.linked, n = on ? box.filter(b => !b.read).length : 0, B = $('#inboxBtn b'); B.hidden = !n; B.textContent = n; $('#stopbar').hidden = !on || !A.now.stopped; 
-  $('#noticeTag').hidden = !on || BANK.feed !== false;
+  const tagInfo = $('#noticeTag'), partial = ['INCOMPLETE', 'FAILED'].includes(BANK.executionFeed?.reconciliation);
+  tagInfo.hidden = !on || !(BANK.stream === false || partial || BANK.feed === false);
+  if (on) {
+    tagInfo.textContent = BANK.stream === false ? '브라우저 알림 끊김' : partial ? '주문 대조 확인 필요' : '체결통보 미연결';
+    tagInfo.title = feedText() + ' · 오늘 주문에서 확인해 주세요.';
+  }
   const tag = $('#acctTag'), label = on ? ACCT : '연결 전'; if (tag.textContent !== label) { tag.textContent = label; tag.classList.toggle('paper', !on); tag.title = on ? '백엔드로 연결한 내 계좌예요. 주문을 넣으면 진짜로 나가요' : BANK.why }
 }
 /* 시세가 끊기거나 다시 이어지면 알려 줌 */
@@ -109,9 +116,9 @@ function ring(C) {
 /* ───────── 멈춤: 알림을 멈추고, 고른 주문을 같이 취소함. 이미 접수된 주문은 고르지 않으면 남음. 멈출지는 사람이 확인하고 누름 ───────── */
 const ST = $('#stopAsk');
 const askStop = () => {
-  const n = alerts.filter(a => a.on).length, D = A.now.orders.filter(o => o.state === '대기' && !o.pending && o.can), W = A.now.orders.filter(o => o.state === '확인 중' || o.pending).length, off = A.now.stopped; if (off && !D.length) return;
-  ST.innerHTML = `<p class="lead">${off ? '접수된 주문을 취소할까요?' : '알림을 멈출까요?'}</p>${off ? '' : `<p class="det">알림 ${n}건이 바로 멈춰요. 직접 넣는 주문은 계속 할 수 있어요.</p>`}${D.length ? `<p class="det">이미 접수된 주문 ${D.length}건은 그대로 남아요. 함께 취소할 것을 골라 주세요.</p><div class="picks">${D.length > 1 ? '<label class="all"><input type="checkbox" data-all> 모두 고르기</label>' : ''}${D.map(o => `<label><input type="checkbox" value="${o.id}"> ${sym(o.code).name} <b class="${o.side === 'buy' ? 'up' : 'dn'}">${o.side === 'buy' ? '매수' : '매도'}</b> ${won(o.left)}주<span>${fp(o.code, o.price)}</span></label>`).join('')}</div>` : ''}${W ? `<p class="det">답을 기다리는 주문 ${W}건은 확인이 끝난 뒤에 주문 칸에서 취소할 수 있어요.</p>` : ''}<div class="go2"><button data-act="stopno">돌아가기</button><button class="main" style="--c:var(--up)" data-act="stopyes"></button></div>`;
-  ST.hidden = false; const say2 = () => { const k = $$('.picks input[value]:checked', ST).length, b = $('[data-act=stopyes]', ST); b.textContent = off ? `${k}건 취소하기` : k ? `멈추고 ${k}건 취소하기` : '멈추기'; b.disabled = off && !k }; say2();
+  const n = alerts.filter(a => a.on).length, D = A.now.orders.filter(o => BANK.order && o.state === '대기' && !o.pending && o.can), W = A.now.orders.filter(o => o.state === '확인 중' || o.pending).length, off = A.now.stopped; if (off && !D.length) return;
+  ST.innerHTML = `<p class="lead">${off ? '접수된 주문을 취소할까요?' : '알림을 멈출까요?'}</p>${off ? '' : `<p class="det">알림 ${n}건이 바로 멈춰요. 직접 넣는 주문은 계속 할 수 있어요.</p>`}${D.length ? `<p class="det">이미 접수된 주문 ${D.length}건은 그대로 남아요. 취소할 주문은 한 건씩 확인해 주세요.</p><div class="picks">${D.length > 1 ? '<label class="all"><input type="checkbox" data-all> 모두 고르기</label>' : ''}${D.map(o => `<label><input type="checkbox" value="${o.id}"> ${sym(o.code).name} <b class="${o.side === 'buy' ? 'up' : 'dn'}">${o.side === 'buy' ? '매수' : '매도'}</b> ${won(o.left)}주<span>${fp(o.code, o.price)}</span></label>`).join('')}</div>` : ''}${W ? `<p class="det">답을 기다리는 주문 ${W}건은 확인이 끝난 뒤에 주문 칸에서 취소할 수 있어요.</p>` : ''}<div class="go2"><button data-act="stopno">돌아가기</button><button class="main" style="--c:var(--up)" data-act="stopyes"></button></div>`;
+  ST.hidden = false; const say2 = () => { const k = $$('.picks input[value]:checked', ST).length, b = $('[data-act=stopyes]', ST); b.textContent = off ? `${k}건 취소 검토` : k ? `멈추고 ${k}건 취소 검토` : '멈추기'; b.disabled = off && !k }; say2();
   ST.onchange = e => { if (e.target.matches('[data-all]')) $$('.picks input[value]', ST).forEach(i => i.checked = e.target.checked); say2() }; $('[data-act=stopno]', ST).focus();
 };
 
@@ -139,7 +146,7 @@ function theme(mode = S.dark ? 'light' : 'dark') {
   document.startViewTransition && !calm.matches ? document.startViewTransition(f) : f();
 }
 sysDark.addEventListener('change', () => { if (S.mode === 'system') theme('system') });
-const fromHash = () => { const h = location.hash.slice(1); return ['account', 'mypage', 'settings', 'my', 'stock'].find(t => h.startsWith(t)) ?? 'home' };
+const fromHash = () => { const h = location.hash.slice(1); return ['briefing', 'account', 'mypage', 'settings', 'my', 'stock'].find(t => h.startsWith(t)) ?? 'home' };
 const hashOf = t => '#' + t;
 const shutNote = t => say({ t: `${josa(LOCKED[t], '은')} KIS API를 연결하면 쓸 수 있어요.\n마이페이지에서 연결할 수 있어요.`, acts: [['tab', 'mypage', '연결하기']] });
 let from = 'home'; // 마이페이지와 설정에서 돌아갈 탭
@@ -152,30 +159,33 @@ function goTab(t) {
 }
 const levels = () => go.levels();
 /* 위 메뉴. 연결 전에는 내 계좌와 내 탭이 잠겨 있음 */
-const PAGE = { 홈: 'home', '내 계좌': 'account', '내 탭': 'my' };
+const PAGE = { 홈: 'home', 브리핑: 'briefing', '내 계좌': 'account', '내 탭': 'my' };
 const page = t => PAGE[t] && goTab(PAGE[t]);
 Object.assign(go, { bars, note, look: () => look(), follow: () => follow(), sym: setSym, pick, theme, tab: goTab, state,
   venue: v => { if (S.venue === v) return; S.venue = v; orderVenue(); M.feed.look(S.sym, venueOf()); look(true); redraw('book', 'trades', 'order'); syncPair(); syncCharts() } });
 
+/* 관심종목의 별: 백엔드에 저장하고, 백엔드가 돌려준 목록으로 바꿈. 못 바꿨으면 까닭을 돌려줌. quiet면 말하지 않음 */
+go.star = async (v, quiet) => {
+  const on = !S.list.includes(v), show = L => { S.list = L; follow(); redraw('watch'); go.home() }, was = S.list, bad = (t, why) => { if (!quiet) say({ t, note: why }); return why ? `${t}\n${why}` : t };
+  if (!BANK.userId) return bad('로그인하면 관심종목을 쓸 수 있어요.'); if (sym(v).id == null) return bad('백엔드의 종목 목록에 없어서 관심종목에 넣을 수 없어요.');
+  show(on ? [v, ...was] : was.filter(x => x !== v)); const r = await setWatch(sym(v).id, on); if (r.ok) return show(r.codes); show(was); return bad(`관심종목을 ${on ? '넣지' : '빼지'} 못했어요.`, r.why);
+};
+
 /* ───────── 누르기 ───────── */
 const DO = {
   pair: () => { S.pair = { sym: S.sym === '000660' ? '005930' : '000660', venue: 'KRX' }; follow(); bars() }, unpair: () => { S.pair = null; follow(); bars(); tick() },
-  sym: v => { S.watch.q = ''; const same = v === S.sym; showSym(v); if (same) touch('chart'); redraw('watch'); go.home() }, closeSheet: v => { if (v === 'out' && $('#scrim').dataset.hold) return; hush(); goTab(S.opener) }, on: v => { toggle(v) }, big: v => enlarge(v), ev: v => pick(v), ask: v => run(v), tab: v => { hush(); openBox(false); goTab(v) }, back: () => goTab(!S.linked && LOCKED[from] ? 'home' : from), inbox: () => openBox(), stop: askStop,
+  sym: (v, direct) => { S.watch.q = ''; const same = v === S.sym; showSym(v, direct); if (same) touch('chart'); redraw('watch'); go.home() }, closeSheet: v => { if (v === 'out' && $('#scrim').dataset.hold) return; hush(); goTab(S.opener) }, on: v => { toggle(v) }, big: v => enlarge(v), ev: v => pick(v), ask: v => run(v, null), tab: v => { hush(); openBox(false); goTab(v) }, back: () => goTab(!S.linked && LOCKED[from] ? 'home' : from), inbox: () => openBox(), stop: askStop,
   stopno: () => { ST.hidden = true }, stopyes: () => {
-    const L = $$('.picks input[value]:checked', ST).map(i => +i.value), first = !A.now.stopped; ST.hidden = true; if (first) setAccount({ ...A.now, stopped: true }); cancelOrders(L);
-    const done = L.length ? `주문 ${L.length}건의 취소를 보냈어요` : ''; note('정지', first ? `알림을 멈췄어요${done && `. ${done}`}` : done); levels(); state(); redraw('order', 'book'); drawAccount(true);
+    const L = $$('.picks input[value]:checked', ST).map(i => i.value), first = !A.now.stopped; ST.hidden = true; if (first) setAccount({ ...A.now, stopped: true }); cancelOrders(L);
+    const done = L.length ? `주문 ${L.length}건을 하나씩 검토해 주세요` : ''; note('정지', first ? `알림을 멈췄어요${done && `. ${done}`}` : done); levels(); state(); redraw('order', 'book'); drawAccount(true);
   },
   unstop: () => { setAccount({ ...A.now, stopped: false }); note('정지', '알림을 다시 켰어요'); state(); drawAccount(true) },
-  aiundo: () => takeBack(), undo: () => takeBack(), airedo: () => takeBack(true), pickSym: v => choose(v), page: v => page(v),
+  aiundo: () => takeBack(), undo: () => takeBack(), airedo: () => takeBack(true), pickSym: v => choose(v), pick: v => go.pick2(+v), page: v => page(v),
   mytabUndo: v => restoreTab(v), myUndo: () => go.myUndo?.(), alertSave: v => { const a = drafts.get(v); drafts.delete(v); talkSoon(!a ? { t: '이미 저장했거나 지난 알림이에요. 다시 말해 주세요.' } : addAlert(a) ? { t: `${josa(target(a), '을')} 지켜보기 시작했어요.\n${cond(a)} 알려 드려요.`, note: A.now.stopped ? '지금은 알림이 멈춰 있어서, 다시 켜면 움직여요.' : '이 화면이 열려 있는 동안 울려요. 알림함에서 지울 수 있어요.', acts: [['inbox', '', '알림함 보기']] } : { t: '같은 알림이 이미 있어요.', acts: [['inbox', '', '알림함 보기']] }) },
   alertOne: v => { const a = drafts.get(v); if (!a) return; drafts.delete(v); go.showDraft({ ...a, sym: S.sym }) }, alertNo: v => { drafts.delete(v); talkSoon({ t: '알림을 만들지 않았어요.' }) },
-  unalert: v => { alerts = alerts.filter(a => a.id !== +v); keepBox(); drawBox(); levels() }, note: v => { const b = box.find(x => String(x.id) === v); if (b?.sym) showSym(b.sym) },
+  unalert: v => { alerts = alerts.filter(a => a.id !== +v); keepBox(); drawBox(); levels() }, note: (v, direct) => { const b = box.find(x => String(x.id) === v); if (b?.sym) showSym(b.sym, direct) },
   watchTab: v => { S.watch.tab = v; S.watch.q = ''; redraw('watch') },
-  /* 별: 백엔드에 저장하고, 백엔드가 돌려준 목록으로 바꿈 */
-  star: async v => {
-    const on = !S.list.includes(v), show = L => { S.list = L; follow(); redraw('watch'); go.home() }, was = S.list; if (!BANK.userId) return say({ t: '로그인하면 관심종목을 쓸 수 있어요.' }); if (sym(v).id == null) return say({ t: '백엔드의 종목 목록에 없어서 관심종목에 넣을 수 없어요.' });
-    show(on ? [v, ...was] : was.filter(x => x !== v)); const r = await setWatch(sym(v).id, on); if (r.ok) return show(r.codes); show(was); say({ t: `관심종목을 ${on ? '넣지' : '빼지'} 못했어요.`, note: r.why });
-  },
+  star: v => go.star(v),
   flow: v => { S.flow = v; redraw('flow') }, retry: () => { M.feed.retry(); look(true); repaintAll() },
 };
 /* 주문과 관련된 곳은 사람이 직접 한 입력만 받음. 스크립트가 만든 누르기와 적기는 여기서 버림 */
@@ -185,8 +195,15 @@ document.addEventListener('click', e => {
   shutMenus(e.target); if (!IN.hidden && !IN.contains(e.target) && !e.target.closest('#inboxBtn,[data-act=inbox]')) openBox(false); if (!ST.hidden && !ST.contains(e.target) && !e.target.closest('[data-act=stop]')) ST.hidden = true;
   const b = e.target.closest('button'); if (!b || b.disabled) return; if (S.edit && b.closest('.block')) return; const d = b.dataset;
   if (S.tab === 'my' && ownBlock(b, d)) return;
-  if (d.a) return accountClick(b); if (d.o) return orderClick(b); if (d.act === 'px') return price(d.v);
-  if (d.act) return DO[d.act]?.(d.v); if (b.id === 'edit') go.myEdit(); else if (d.tab) page(d.tab);
+  if (d.a) return accountClick(b, e.isTrusted); if (d.o) return orderClick(b); if (d.act === 'px') return price(d.v);
+  if (d.act) {
+    const result = ['sym', 'note'].includes(d.act) ? DO[d.act](d.v, e.isTrusted) : DO[d.act]?.(d.v);
+    // 기본 배치로 뜬 차트와 호가는 직접 열람에서 제외한다.
+    if (e.isTrusted && ['book', 'chart'].includes(d.v) &&
+      ((d.act === 'on' && isOn(d.v)) || (d.act === 'big' && S.big === d.v))) screenOpened(d.v, S.sym);
+    return result;
+  }
+  if (b.id === 'edit') go.myEdit(); else if (d.tab) page(d.tab);
 });
 /* 내 탭의 블록을 눌렀을 때. 수급의 기간은 블록마다 따로 고르고, 종목을 따로 고른 블록에서 값이나 날을 누르면 그 종목으로 바꾼 뒤에 이어 감 */
 function ownBlock(b, d) {
@@ -215,12 +232,30 @@ let shift = false; document.addEventListener('keydown', e => { shift = e.shiftKe
 document.addEventListener('beforeinput', e => { const t = e.target, d = t.dataset; if (shift || e.inputType !== 'insertLineBreak' || d.a !== 'memoText' && d.o !== 'memoText') return; e.preventDefault(); d.a ? memoDone(t) : orderMemoDone(t) });
 
 /* ───────── 실시간: 들어온 변화를 모아서 화면이 새로 그려질 때 한 번만 반영 ───────── */
-let hit = new Set(), raf = 0, slow = 0, why0 = '';
+let hit = new Set(), raf = 0, slow = 0, delayed = 0, why0 = '';
+// 장 마감 후에는 다음 체결이 오지 않는다. 제한 시간 안에 받은 마지막 REST 응답도 반드시 그린다.
+function refreshDetails() {
+  clearTimeout(delayed);
+  delayed = 0;
+  if (S.edit) return;
+  slow = performance.now();
+  refresh(['why', 'flow', 'info', 'cmp']);
+  const w = movesOf().map(m => m.pct.toFixed(1)).join('|');
+  if (w !== why0) { why0 = w; marks() }
+}
 function flush() {
   raf = 0; const C = hit; hit = new Set();
   if (S.linked) { ring(C); drawAccount() }
   if (C.has(S.sym) && !S.rg[0] && daysOf().length) { firstRange(); marks(); if (!S.edit) redraw('why', 'flow', 'cmp') }
-  if (C.has(S.sym)) tick(); pairTick(C); syncCharts(C); const t = performance.now(), L = ['watch', 'acct']; if (C.has(S.sym)) L.push('book', 'trades', ...(S.linked ? ['order'] : [])); /* 연결 전의 흐린 주문 칸은 다시 그리지 않음 */ if (t - slow > 1200) { slow = t; L.push('why', 'flow', 'info', 'cmp'); const w = movesOf().map(m => m.pct.toFixed(1)).join('|'); if (w !== why0) { why0 = w; marks() } } if (!S.edit) refresh(L);
+  if (C.has(S.sym)) tick();
+  pairTick(C);
+  syncCharts(C);
+  const L = ['watch', 'acct'];
+  if (C.has(S.sym)) L.push('book', 'trades', ...(S.linked ? ['order'] : []));
+  if (!S.edit) refresh(L);
+  const remaining = 1200 - (performance.now() - slow);
+  if (remaining <= 0) refreshDetails();
+  else delayed ||= setTimeout(refreshDetails, remaining);
 }
 const wake = L => { L.forEach(c => hit.add(c)); raf ||= requestAnimationFrame(flush) };
 
@@ -230,6 +265,7 @@ go.bank = a => { if (a === A.now) return; setAccount(a); levels(); refresh(['ord
 async function connect() {
   if (BANK.step === 'off') throw Error(BANK.why);
   const [rows, W] = await Promise.all([master(), BANK.userId ? watchlist() : { ok: true, codes: [] }]); useMaster(rows);
+  startActivity(rows, () => myTabs().find(t => t.on)?.id);
   S.list = W.ok ? W.codes : []; S.listWhy = W.ok ? '' : W.why; S.recent = S.recent.filter(known); if (!known(S.sym)) S.sym = S.list[0] ?? '005930';
   M.feed = Feed.start(S.sym, venueOf()); void first();
 }
