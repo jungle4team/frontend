@@ -45,3 +45,173 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* 브리핑 탭에서만 조회 조건을 왼쪽에 묶는다. 홈과 내 탭은 각 블록의 너비를 따른다. */
+.br-page:has(> .jay-documents),
+.jay-briefing > .jay-documents {
+  max-width: 84rem;
+}
+
+:is(.br-page, .jay-briefing) > .jay-documents {
+  --doc-pad: clamp(1rem, 1.5vw, 1.5rem);
+  --doc-base: 1.25rem;
+  display: grid;
+  grid-template-columns: 21rem minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr auto auto;
+  column-gap: .75rem;
+  background: transparent;
+  padding: 0;
+  align-items: start;
+}
+
+:is(.br-page, .jay-briefing) > .jay-documents > header {
+  grid-column: 1;
+  grid-row: 1;
+  margin: 0;
+  background: var(--panel);
+  padding: var(--doc-base) var(--doc-base) 1rem;
+  border-radius: .9rem .9rem 0 0;
+}
+
+:is(.br-page, .jay-briefing) > .jay-documents h2 {
+  font-size: 1.34rem;
+  letter-spacing: -.04em;
+}
+
+:is(.br-page, .jay-briefing) > .jay-documents > header small {
+  font-variant-numeric: tabular-nums;
+}
+
+:is(.br-page, .jay-briefing) > .jay-documents > .doc-filter {
+  grid-column: 1;
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.3fr);
+  gap: .7rem .35rem;
+  background: var(--panel);
+  padding: 0 var(--doc-base) var(--doc-base);
+  border-radius: 0 0 .9rem .9rem;
+}
+
+:is(.br-page, .jay-briefing) > .jay-documents > .doc-filter > * {
+  min-width: 0;
+  margin: 0;
+  text-align: center;
+  padding-inline: .15rem;
+}
+
+:is(.br-page, .jay-briefing) > .jay-documents > .doc-filter button:last-child {
+  grid-area: 1 / 4;
+  font-weight: 550;
+  margin-left: .1rem;
+}
+
+:is(.br-page, .jay-briefing) > .jay-documents > .doc-filter input {
+  grid-area: 2 / 1 / auto / -1;
+  justify-self: start;
+  width: calc(50% - .7rem);
+  max-width: none;
+  background: var(--float);
+  box-shadow: inset 0 0 0 1px var(--line);
+  padding: .54rem .4rem;
+  font-variant-numeric: tabular-nums;
+}
+
+:is(.br-page, .jay-briefing) > .jay-documents > .doc-filter input:last-of-type {
+  justify-self: end;
+}
+
+:is(.br-page, .jay-briefing) > .jay-documents > .doc-filter span {
+  grid-area: 2 / 1 / auto / -1;
+  justify-self: center;
+  color: var(--sub);
+}
+
+:is(.br-page, .jay-briefing) > .jay-documents > :is(.doc-filter + div, p, .doc-more) {
+  grid-column: 2;
+}
+
+:is(.br-page, .jay-briefing) > .jay-documents > .doc-filter + div {
+  grid-row: 1 / 4;
+  border-radius: .9rem;
+  background: var(--panel);
+  padding: var(--doc-pad);
+}
+
+:is(.br-page, .jay-briefing) > .jay-documents > .doc-filter + div:empty {
+  display: none;
+}
+
+:is(.br-page, .jay-briefing) > .jay-documents > p {
+  grid-row: 4;
+  border-radius: .9rem;
+  background: var(--panel);
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+:is(.br-page, .jay-briefing) > .jay-documents > .doc-filter + div:empty + p,
+:is(.br-page, .jay-briefing) > .jay-documents > p:only-child {
+  grid-row: 1 / 3;
+  align-self: stretch;
+  align-content: center;
+  padding: 2rem var(--doc-pad);
+}
+
+:is(.br-page, .jay-briefing) > .jay-documents > .doc-more {
+  grid-row: 5;
+  min-height: 2.7rem;
+  background: var(--panel);
+}
+
+:is(.br-page, .jay-briefing) > .jay-documents > .doc-more:hover {
+  background: var(--hover);
+}
+
+:is(.br-page, .jay-briefing) > .jay-documents h3:first-child {
+  margin-top: 0;
+}
+
+:is(.br-page, .jay-briefing) > .jay-documents h3 {
+  margin-bottom: .75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 64rem) {
+  :is(.br-page, .jay-briefing) > .jay-documents {
+    display: block;
+    --doc-base: 1rem;
+  }
+  :is(.br-page, .jay-briefing) > .jay-documents > .doc-filter {
+    display: flex;
+    gap: .45rem;
+    margin-bottom: .6rem;
+  }
+  :is(.br-page, .jay-briefing) > .jay-documents > .doc-filter button {
+    padding-inline: .82rem;
+  }
+  :is(.br-page, .jay-briefing) > .jay-documents > .doc-filter input {
+    width: 9.5rem;
+  }
+  :is(.br-page, .jay-briefing) > .jay-documents > .doc-filter input:first-of-type {
+    margin-left: auto;
+  }
+}
+@media (max-width: 44rem) {
+  :is(.br-page, .jay-briefing) > .jay-documents > .doc-filter {
+    display: grid;
+  }
+  :is(.br-page, .jay-briefing) > .jay-documents > .doc-filter button {
+    padding-inline: .1rem;
+  }
+  :is(.br-page, .jay-briefing) > .jay-documents > .doc-filter input {
+    width: calc(50% - .7rem);
+    margin-left: 0;
+  }
+  :is(.br-page, .jay-briefing) > .jay-documents > .doc-filter input:first-of-type {
+    margin-left: 0;
+  }
+  :is(.br-page, .jay-briefing) > .jay-documents > p {
+    min-height: 9rem;
+  }
+}
