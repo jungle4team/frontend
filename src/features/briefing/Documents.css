@@ -1,0 +1,51 @@
+.jay-documents {
+  container-type: inline-size;
+  min-width: 0;
+  min-height: 0;
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: .8rem;
+  padding: 1rem;
+  font-size: .94rem;
+  overflow-wrap: anywhere;
+}
+.jay-documents header, .doc-detail, .doc-filter { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem }
+.jay-documents header { margin-bottom: .8rem }
+.jay-documents h2 { font-size: 1.16rem; font-weight: 720; margin: 0 }
+.jay-documents small { color: var(--sub); font-size: .8rem; font-weight: 450 }
+.jay-documents header small { margin-right: auto }
+.jay-documents :is(input,select,button,a) { font: inherit; color: inherit; border-radius: .45rem; background: var(--well); border: 0; padding: .46rem .7rem }
+.jay-documents :is(button,select,a) { cursor: pointer }
+.jay-documents :is(button,select,a):hover { background: var(--hover) }
+.jay-documents :focus-visible { outline: 2px solid var(--ai); outline-offset: 1px }
+.jay-documents [aria-pressed=true] { color: var(--panel); background: var(--ink) }
+.jay-documents [aria-pressed=true]:hover { background: var(--ink) }
+.doc-filter, .jay-documents header button { font-size: .84rem }
+.doc-filter select { min-width: 0; max-width: 100%; text-overflow: ellipsis }
+.doc-filter select[hidden] { display: none }
+.doc-filter input:first-of-type { margin-left: auto }
+.jay-documents h3 { font: inherit; font-size: .84rem; font-weight: 650; color: var(--sub); margin: 1.2rem 0 .45rem }
+.jay-documents .doc-row {
+  display: grid; grid-template-columns: 3rem 2.5rem 1fr minmax(5rem,14%); align-items: baseline;
+  gap: .35rem; background: transparent; width: 100%; text-align: left; line-height: 1.5;
+  padding: .82rem .4rem; border-top: 1px solid var(--line); border-radius: 0;
+}
+.doc-row time, .doc-row span { font-size: .8rem; font-variant-numeric: tabular-nums; color: var(--sub) }
+.doc-row .doc-filing { color: var(--ai); font-weight: 650 }
+.doc-row strong { font-weight: 560 }
+.doc-row small { text-align: right }
+.doc-row[aria-expanded=true], .doc-detail { background: var(--well) }
+.doc-detail { padding: .3rem .65rem .85rem; font-size: .85rem }
+.doc-detail :is(button,a) { background: var(--float) }
+.doc-detail p { width: 100%; white-space: pre-wrap }
+.jay-documents > p { color: var(--sub); padding: 3rem .5rem; margin: 0; text-align: center; line-height: 1.6 }
+.jay-documents > p:empty { display: none }
+.jay-documents .doc-more { margin-top: .8rem; width: 100% }
+.jay-documents.doc-compact, .my-block .jay-documents { overflow: auto; height: 100%; padding: .8rem }
+@container (max-width: 42rem) {
+  .jay-documents .doc-row { grid-template-columns: auto auto 1fr; padding: .65rem 0 }
+  .doc-row strong { grid-column: 1 / -1; grid-row: 2 }
+  .doc-filter select { flex: 1 1 40% }
+  .doc-filter input:first-of-type { margin-left: 0 }
+  .doc-filter input { max-width: 44%; min-width: 0; padding: .4rem .25rem }
+}
