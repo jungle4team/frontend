@@ -10,7 +10,7 @@ const shown = vi.hoisted(() => ({ target: null as object | null }))
 vi.mock('./target', async (actual) => ({ ...(await actual<typeof import('./target')>()), useOrderTarget: () => shown.target, usePermit: () => held.permit, orderTarget: vi.fn(), blockedText: (reason: string) => `막힘:${reason}` }))
 const held = vi.hoisted(() => ({ at: 70_100, sellable: 3, cash: 1_234_567, permit: undefined as { permitted: boolean; maxQuantity: number } | undefined, refused: null as { symbol: string; message: string } | null }))
 vi.mock('./live', () => ({ useLiveCapacity: (accountId?: number) => (accountId ? { cash: held.cash, sellableQuantity: held.sellable, at: held.at } : undefined) }))
-vi.mock('./review', () => ({ useReview: () => ({ review: null, busy: null, refused: held.refused }), startOrderReview: vi.fn(), clearRefused: vi.fn(), dropOtherDraft: vi.fn() }))
+vi.mock('./review', () => ({ useReview: () => ({ review: null, busy: null, refused: held.refused }), startOrderReview: vi.fn(), clearRefused: vi.fn(), dropOtherDraft: vi.fn(), setOrderWriting: vi.fn() }))
 vi.mock('./tracked', () => ({ useOrders: () => [], isBlocking: () => false, setOrderAccount: vi.fn() }))
 vi.mock('./TrackedOrders', () => ({ TrackedOrders: () => null }))
 
@@ -158,7 +158,7 @@ describe('실전 주문 확인 창', () => {
       ...more,
     },
   })
-  const show = (draft: OrderView, block?: string) => renderToStaticMarkup(<ConfirmOrderDialog name="삼성전자" draft={draft} busy={false} block={block} onCancel={() => {}} onConfirm={() => {}} />)
+  const show = (draft: OrderView, block?: string, said?: string) => renderToStaticMarkup(<ConfirmOrderDialog name="삼성전자" draft={draft} said={said} busy={false} block={block} onCancel={() => {}} onConfirm={() => {}} />)
   const dialog = (kind: 'LIMIT' | 'CANCEL') => show(view(kind))
 
   it('서버가 돌려준 거래소와 예상 금액을 적고, 모르는 금액은 0으로 적지 않는다', () => {
@@ -191,8 +191,20 @@ describe('실전 주문 확인 창', () => {
     expect(dialog('LIMIT')).toContain('21.5%')
   })
 
+  it('AI 주문이면 내가 말한 문장을 서버의 조건과 나란히 보이고 고칠 수 있다', () => {
+    const html = show(view('LIMIT'), '', '삼성전자 두 주를 칠만 원에 매도해 줘')
+    expect(html).toContain('<blockquote>삼성전자 두 주를 칠만 원에 매도해 줘</blockquote>')
+    expect(html).toContain('삼성전자 (005930)')
+    expect(html).toContain('<strong class="up">매수</strong>')
+    expect(html).toContain('실전 매수 제출')
+    expect(html).toContain('수정</button>')
+    // 직접 연 확인에는 말한 문장도 수정 단추도 없다
+    expect(dialog('LIMIT')).not.toContain('내가 말한 내용')
+    expect(dialog('LIMIT')).not.toContain('수정</button>')
+  })
+
   it('취소는 주문 단추가 아니라 취소 요청 단추다', () => {
     expect(dialog('CANCEL')).toContain('취소 요청 보내기')
-    expect(dialog('CANCEL')).not.toContain('매수 주문</button>')
+    expect(dialog('CANCEL')).not.toContain('제출</button>')
   })
 })

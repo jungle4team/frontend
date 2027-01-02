@@ -1,5 +1,6 @@
 // 상세 창에서 보던 종목과 봉 주기. 창을 닫았다 열어도 남고,
 // 홈이나 내 계좌에서 종목을 골라 창을 열 때도 여기에 적는다
+import { isIntraday } from '../features/chart/frames'
 import type { Selection, Venue } from '../features/market/types'
 import type { MinuteFrame } from '../features/market/view'
 import { STOCKS } from '../features/stock/mock'
@@ -45,14 +46,25 @@ export const subscribeStockView = remembered.subscribe
 
 /** 상세 창이 지금 실제로 보여 주는 봉 주기. 안 골랐을 때의 값은 시세가 오는지에 달려 창만 안다. 창이 없으면 undefined */
 let shown: StockView['frame']
+let paired = false
 
 export const shownFrame = () => shown
+export const isPairShown = () => paired
 
-export function showFrame(frame: StockView['frame']) {
+export function showFrame(frame: StockView['frame'], isPair = false) {
   shown = frame
+  paired = isPair
+}
+
+/** 저장된 두 종목 설정은 실시간 시세가 있을 때만 화면에 적용한다. */
+export function pairDisplay(view: StockView, live: boolean) {
+  if (!live || !view.pair) return
+  const frame: MinuteFrame = view.frame && isIntraday(view.frame) ? view.frame as MinuteFrame : '1m'
+  return { frame, pair: { ...view.pair, frame: view.pair.frame ?? '1m' } }
 }
 
 export function rememberStockView(next: Partial<StockView>) {
+  if (next.venue && filled && filled.venue !== next.venue) setOrderFill(undefined)
   remembered.set({ ...remembered.get(), ...next })
 }
 

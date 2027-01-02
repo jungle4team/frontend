@@ -13,8 +13,9 @@ describe('주문 초안 담기', () => {
   it('담을 때 보던 거래소를 함께 적어, 거래소를 바꾸면 버릴 수 있게 한다', () => {
     rememberStockView({ venue: 'NXT' })
     setOrderFill({ symbol: '005930', side: 'BUY', quantity: 1 })
-    rememberStockView({ venue: 'KRX' })
     expect(orderFill()?.venue).toBe('NXT')
+    rememberStockView({ venue: 'KRX' })
+    expect(orderFill()).toBeUndefined()
     setOrderFill(undefined)
   })
 })

@@ -14,9 +14,15 @@ export function OrderReview() {
       key={review.draft.id}
       name={review.name}
       draft={review.draft}
+      said={review.said}
       busy={busy === 'send'}
       block={block}
       onCancel={cancelReview}
+      onEdit={() => {
+        // AI가 말한 조건은 주문 칸에도 담겨 있다. 창이 닫힌 뒤에 가격 칸으로 간다
+        cancelReview()
+        setTimeout(() => document.getElementById('order-price')?.focus())
+      }}
       onConfirm={() => void confirmReview()}
     />
   )

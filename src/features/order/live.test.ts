@@ -222,7 +222,7 @@ describe('실전 주문 요청', () => {
 describe('실전 주문 확인', () => {
   it('초안까지만 만들고, 누른 뒤에 한 번만 보낸다', async () => {
     const calls = fakeServer()
-    expect(await startOrderReview(limit, '삼성전자', 'agent')).toEqual({ ok: true })
+    expect(await startOrderReview(limit, '삼성전자', '삼전 2주 7만원에 사줘')).toEqual({ ok: true })
     expect(submits(calls)).toEqual([])
     await Promise.all([confirmReview(), confirmReview()])
     expect(submits(calls)).toHaveLength(1)
