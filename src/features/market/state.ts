@@ -1,3 +1,4 @@
+import { tradingDay } from './tradingDay'
 // 소켓 하나가 보여 주는 것. 메시지를 받으면 새 값을 돌려준다
 import type { BookState, Book, Candle, Freshness, Selection, ServerMessage, Source, Tick } from './types'
 
@@ -157,7 +158,9 @@ const NO_BOOK: BookState[] = ['NO_CAPACITY', 'REJECTED', 'TIMED_OUT']
  * 이 시세로 새 지정가 주문을 낼 수 없는 까닭. 괜찮으면 빈 글(backend docs/krx-live-frontend.md).
  * 채널이 끊겼거나, 시장이 맞지 않거나, 빠진 체결을 복구하는 중일 때만 막는다. 호가가 늦거나 한쪽만 있는 것으로는 막지 않는다
  */
-export function orderBlock(state: MarketState): string {
+export function orderBlock(state: MarketState, day = tradingDay()): string {
+  if (state.source !== 'LIVE') return '오늘의 실시간 시세에서만 새 주문을 검토할 수 있어요.'
+  if (state.tradingDay !== day) return '시세 거래일을 다시 확인해 주세요.'
   const { want, tick } = state
   if (want.venue === 'INTEGRATED') return '통합 시세로는 주문할 수 없어요. 시장을 KRX나 NXT로 바꿔 주세요.'
   if (state.link !== 'open') return '실시간 시세에 연결돼 있어야 주문할 수 있어요.'

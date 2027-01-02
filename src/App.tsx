@@ -54,7 +54,8 @@ export default function App() {
   useEffect(() => watchOrderTarget(), [])
   // 종목 목록과 관심 종목은 로그인한 사람에게만 받는다. 사람이 바뀌면 앞 사람의 관심 종목은 치운다
   useLoadCatalog(owner !== undefined)
-  useEffect(() => void syncWatch(owner), [owner])
+  const watchToken = session.status === 'member' ? session.me.csrfToken : undefined
+  useEffect(() => void syncWatch(owner), [owner, watchToken])
   useEffect(() => {
     if (gate && session.status === 'member') location.replace('#home')
   }, [gate, session.status])
@@ -108,8 +109,9 @@ export default function App() {
           <>
             <NoticeBell
               key={owner ?? 'guest'}
-              onOpen={(symbol) => {
-                rememberStockView({ symbol, pair: undefined })
+              onOpen={(symbol, venue) => {
+                // 체결된 거래소의 차트를 연다. 거래소를 모르는 알림이면 보던 시장을 둔다
+                rememberStockView({ symbol, pair: undefined, ...(venue && { venue }) })
                 goPage('stock')
               }}
             />

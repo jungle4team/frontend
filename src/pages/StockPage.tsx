@@ -58,7 +58,7 @@ export function StockPage() {
       setOrderFill(undefined)
     })
   }, [])
-  if (fill && fill.symbol !== view.symbol) setFill(undefined)
+  if (fill && (fill.symbol !== view.symbol || fill.venue !== view.venue)) setFill(undefined)
   // 시세를 다시 받기 시작하면 주문 상태도 다시 묻는다. 개인 체결통보는 시세 연결과 함께 붙는다
   useEffect(() => {
     if (state.subscribed) void orderTarget()
