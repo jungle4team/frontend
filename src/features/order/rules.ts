@@ -15,17 +15,20 @@ export function stepPrice(price: number, direction: 1 | -1): number {
   return Math.max((Math.ceil(price / tick) - 1) * tick, 1)
 }
 
-export function maxQuantity(side: Side, price: number, capacity: Capacity): number {
+/** capacity가 null이면 주문 가능 금액을 모른다. 그때 돈과 수량은 서버가 가린다 */
+export function maxQuantity(side: Side, price: number, capacity: Capacity | null): number {
+  if (!capacity) return 0
   if (side === 'SELL') return capacity.sellableQuantity
   return price > 0 ? Math.floor(capacity.cash / price) : 0
 }
 
 /** 주문할 수 없는 까닭. 문제가 없으면 null */
-export function orderProblem(side: Side, price: number, quantity: number, capacity: Capacity): string | null {
+export function orderProblem(side: Side, price: number, quantity: number, capacity: Capacity | null): string | null {
   if (!Number.isInteger(price) || price <= 0) return '가격을 넣어 주세요.'
   const tick = tickSize(price)
   if (price % tick !== 0) return `이 가격대는 ${formatNumber(tick)}원 단위로 주문해요.`
   if (!Number.isInteger(quantity) || quantity < 1) return '수량을 1주 이상 넣어 주세요.'
+  if (!capacity) return null
   if (side === 'BUY' && price * quantity > capacity.cash) return '쓸 수 있는 돈이 모자라요.'
   if (side === 'SELL' && quantity > capacity.sellableQuantity) {
     return `팔 수 있는 수량은 ${formatNumber(capacity.sellableQuantity)}주예요.`

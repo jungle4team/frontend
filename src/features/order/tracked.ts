@@ -1,12 +1,14 @@
 // 이번 창에서 낸 주문. 접수 여부를 모르는 주문은 종목이나 탭을 바꾸고 새로고침해도 남아야
-// 같은 주문을 또 내지 않는다
+// 같은 주문을 또 내지 않는다. 같은 창에서 사용자나 계좌가 바뀔 수 있어, 낸 사람을 함께 적고
+// 지금 사용자·계좌의 주문만 보여 주고 새 주문을 막는 데 쓴다
 import { useSyncExternalStore } from 'react'
 import { formatNumber } from '../../shared/format'
+import { currentSession, useSession } from '../auth/session'
 import type { OrderView, Rejection } from './types'
 
-/** ok는 서버가 알려 준 상태 그대로, 나머지는 우리가 확인하지 못한 경우 */
-export type Check = 'ok' | 'sending' | 'unknown' | 'notSent' | 'missing'
-export type Tracked = { name: string; view: OrderView; check: Check }
+/** ok는 서버가 알려 준 상태 그대로, 나머지는 우리가 확인하지 못한 경우. manual은 서버도 대조하지 못한 실전 주문 */
+export type Check = 'ok' | 'sending' | 'unknown' | 'notSent' | 'missing' | 'manual'
+export type Tracked = { name: string; view: OrderView; check: Check; owner?: number }
 
 export function checkOf(view: OrderView, now: number): Check {
   if (view.state === 'UNKNOWN' || view.state === 'SUBMITTING') return 'unknown'
@@ -16,13 +18,15 @@ export function checkOf(view: OrderView, now: number): Check {
 }
 
 /** 이런 주문이 있으면 새 주문을 막는다 */
-export const isBlocking = ({ check }: Tracked) => check === 'sending' || check === 'unknown' || check === 'missing'
+export const isBlocking = ({ check }: Tracked) => check === 'sending' || check === 'unknown' || check === 'missing' || check === 'manual'
 
-/** 아직 끝나지 않은 주문. 상태를 확인하거나 남은 수량을 취소할 수 있어야 한다 */
+/** 아직 끝나지 않은 주문. 상태를 확인하거나 남은 수량을 취소할 수 있어야 한다. 실전 취소 요청은 접수되면 끝이다 */
 export const isWorking = ({ check, view }: Tracked) =>
-  check === 'ok' && (view.cancelPending || view.state === 'OPEN' || view.state === 'PARTIALLY_FILLED')
+  check === 'ok' && view.live?.terms.kind !== 'CANCEL' && (view.cancelPending || view.state === 'OPEN' || view.state === 'PARTIALLY_FILLED')
 
-export const canCancel = (order: Tracked) => isWorking(order) && !order.view.cancelPending
+/** 실전 주문은 남은 수량을 알 수 없어, 일부라도 체결됐으면 여기서 취소하지 못한다 */
+export const canCancel = (order: Tracked) =>
+  isWorking(order) && !order.view.cancelPending && !(order.view.live && order.view.state !== 'OPEN')
 
 const REJECTED: Record<Rejection, string> = {
   INSUFFICIENT_CASH: '돈이 모자라요.',
@@ -36,8 +40,16 @@ export function statusText({ check, view }: Tracked): string {
   if (check === 'unknown') return '접수됐는지 아직 몰라요. 다시 주문하지 말고 확인해 주세요.'
   if (check === 'missing') return '서버에 기록이 없어요. 주문 내역을 확인한 뒤 닫아 주세요.'
   if (check === 'notSent') return '접수되지 않았어요.'
+  if (check === 'manual') return '접수 여부를 자동으로 확인하지 못했어요. 한국투자증권 앱에서 확인한 뒤 닫아 주세요.'
   if (view.cancelPending) return '취소를 확인하고 있어요.'
   const filled = formatNumber(view.filledQuantity)
+  // 실전 주문 조회는 체결 수량을 주지 않는다
+  if (view.live) {
+    if (view.live.terms.kind === 'CANCEL') return view.state === 'REJECTED' ? '취소가 거절됐어요.' : '취소 요청이 접수됐어요.'
+    if (view.state === 'PARTIALLY_FILLED') return '일부 체결됐어요. 수량 확인과 남은 주문 취소는 한국투자증권 앱에서 해 주세요.'
+    if (view.state === 'CANCELED') return '취소됐어요.'
+    if (view.state === 'OPEN') return '접수됐어요. 체결은 내 계좌의 오늘 주문에서 확인해 주세요.'
+  }
   switch (view.state) {
     case 'PARTIALLY_FILLED':
       return `${filled}주 체결, ${formatNumber(view.remainingQuantity)}주 남았어요.`
@@ -87,16 +99,28 @@ function replace(next: Tracked[]) {
   listeners.forEach((listener) => listener())
 }
 
-/** 끝난 주문만 최근 KEEP건으로 줄인다. 진행 중이거나 접수 여부를 모르는 주문은 모두 남긴다 */
+/** 끝난 주문만 사람마다 최근 KEEP건으로 줄인다. 진행 중이거나 접수 여부를 모르는 주문은 모두 남긴다 */
 function trim(list: Tracked[]) {
-  let finished = 0
-  return list.filter((item) => isWorking(item) || isBlocking(item) || ++finished <= KEEP)
+  const finished = new Map<number | undefined, number>()
+  return list.filter((item) => {
+    if (isWorking(item) || isBlocking(item)) return true
+    const count = (finished.get(item.owner) ?? 0) + 1
+    finished.set(item.owner, count)
+    return count <= KEEP
+  })
+}
+
+const signedIn = () => {
+  const session = currentSession()
+  return session.status === 'member' ? session.me.userId : undefined
 }
 
 /** 같은 주문이면 제자리에서 고치고, 새 주문이면 맨 위에 둔다. 확인한 결과가 바로 사라지지 않게 새 주문 때만 줄인다 */
 export function saveOrder(order: Tracked) {
-  const known = orders.some((item) => item.view.id === order.view.id)
-  replace(known ? orders.map((item) => (item.view.id === order.view.id ? order : item)) : trim([order, ...orders]))
+  const known = orders.find((item) => item.view.id === order.view.id)
+  // 낸 사람은 처음 적을 때 정한다. 늦게 온 응답이 다른 사람의 목록으로 옮기지 않는다
+  const owned = { ...order, owner: known ? known.owner : (order.owner ?? signedIn()) }
+  replace(known ? orders.map((item) => (item === known ? owned : item)) : trim([owned, ...orders]))
 }
 
 export const removeOrder = (id: string) => replace(orders.filter((item) => item.view.id !== id))
@@ -108,5 +132,35 @@ const subscribe = (listener: () => void) => {
   }
 }
 
-export const currentOrders = () => orders
-export const useOrders = () => useSyncExternalStore(subscribe, currentOrders)
+let account: { userId: number; accountId: number | undefined } | null = null
+
+/** 지금 주문이 가는 계좌. 모르거나 실전 주문이 아니면 undefined이고, 그때는 그 사람의 주문을 모두 본다 */
+export function setOrderAccount(userId: number, accountId: number | undefined) {
+  if (account?.userId === userId && account.accountId === accountId) return
+  account = { userId, accountId }
+  listeners.forEach((listener) => listener())
+}
+
+let seen: { all: Tracked[]; userId?: number; accountId?: number; list: Tracked[] } | null = null
+
+/** 지금 사용자·계좌의 주문. 바뀐 것이 없으면 같은 배열을 돌려준다 */
+export function currentOrders(): Tracked[] {
+  const userId = signedIn()
+  const accountId = account && account.userId === userId ? account.accountId : undefined
+  if (!seen || seen.all !== orders || seen.userId !== userId || seen.accountId !== accountId) {
+    const list = orders.filter((item) => item.owner === userId && (accountId === undefined || !item.view.live || item.view.live.accountId === accountId))
+    seen = { all: orders, userId, accountId, list }
+  }
+  return seen.list
+}
+
+/** 실전 취소 요청의 원래 주문에 '취소 확인 중'을 적거나 지운다 */
+export function markCanceling(cancel: OrderView, pending: boolean) {
+  const original = orders.find((item) => item.view.terms.clientOrderId === cancel.live?.terms.originalClientOrderId)
+  if (original) saveOrder({ ...original, view: { ...original.view, cancelPending: pending } })
+}
+export function useOrders() {
+  // 로그인한 사람이 바뀌면 다시 그려야 한다
+  useSession()
+  return useSyncExternalStore(subscribe, currentOrders, currentOrders)
+}

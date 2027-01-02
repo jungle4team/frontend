@@ -31,6 +31,29 @@ export type OrderView = {
   filledQuantity: number
   remainingQuantity: number
   rejection: Rejection | null
+  /** 실전 주문이면 서버가 만든 확인 내용. 없으면 가상 주문이다 */
+  live?: LiveReview
+}
+
+/** 실전 주문 API의 review(backend LiveOrderController). 확인할 때 받은 그대로 돌려보낸다 */
+export type LiveReview = {
+  id: string
+  accountId: number
+  terms: {
+    clientOrderId: string
+    tradingDay: string
+    kind: 'LIMIT' | 'CANCEL'
+    symbol: string
+    side: Side
+    quantity: number
+    limitPrice: number | null
+    originalClientOrderId: string | null
+  }
+  riskPrice: number
+  expiresAt: string
+  estimatedPrice: number | null
+  expectedAmount: number | null
+  projectedWeightPercent: number | null
 }
 
 /** 주문 전에 미리 보는 잔고. 최종 확인은 서버가 한다 */

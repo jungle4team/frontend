@@ -26,6 +26,9 @@ export function ConfirmOrderDialog({ name, draft, busy, onCancel, onConfirm }: P
   }, [])
 
   const { side, limitPrice, quantity } = draft.terms
+  const { live } = draft
+  const cancel = live?.terms.kind === 'CANCEL'
+  const weight = live?.projectedWeightPercent
   const until = new Date(draft.expiresAt).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })
 
   return (
@@ -44,11 +47,12 @@ export function ConfirmOrderDialog({ name, draft, busy, onCancel, onConfirm }: P
     >
       <h2 id="confirm-order-title">
         {name} {formatNumber(quantity)}주 {SIDE_LABEL[side]}
+        {cancel && ' 주문 취소'}
       </h2>
       <dl className="order-summary">
         <div>
           <dt>주문 종류</dt>
-          <dd>지정가 (가상 주문)</dd>
+          <dd>{live ? (cancel ? '취소 (실전 주문)' : '지정가 (실전 주문)') : '지정가 (가상 주문)'}</dd>
         </div>
         <div>
           <dt>가격</dt>
@@ -58,14 +62,21 @@ export function ConfirmOrderDialog({ name, draft, busy, onCancel, onConfirm }: P
           <dt>주문 금액</dt>
           <dd>{formatNumber(limitPrice * quantity)}원</dd>
         </div>
+        {weight != null && (
+          <div>
+            <dt>체결 뒤 종목 비중</dt>
+            <dd>{weight}%</dd>
+          </div>
+        )}
       </dl>
+      {live && <p className="confirm-live">{cancel ? '실제 계좌의 주문을 취소해요.' : '실제 계좌로 주문이 나가요.'}</p>}
       <p className="sub">{until}까지 확인할 수 있어요.</p>
       <div className="confirm-actions">
         <button type="button" disabled={busy} onClick={onCancel}>
-          취소
+          {cancel ? '닫기' : '취소'}
         </button>
         <button type="button" className={`order-button ${side === 'BUY' ? 'buy' : 'sell'}`} disabled={busy} onClick={onConfirm}>
-          {busy ? '보내는 중' : `${SIDE_LABEL[side]} 주문`}
+          {busy ? '보내는 중' : cancel ? '취소 요청 보내기' : `${SIDE_LABEL[side]} 주문`}
         </button>
       </div>
     </dialog>

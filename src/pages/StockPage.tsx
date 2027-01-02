@@ -181,6 +181,7 @@ export function StockPage() {
           bestAsk={bestAsk}
           bestBid={bestBid}
           stale={live && reference === null}
+          sample={!live}
           initial={fill?.symbol === stock.symbol ? fill : undefined}
         />
       </div>
