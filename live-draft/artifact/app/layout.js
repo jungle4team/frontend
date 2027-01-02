@@ -1,12 +1,12 @@
 // 블록의 자리, 움직임, 다시 그리기. 자리는 가로 48칸, 세로 24칸에 [왼쪽, 위, 너비, 높이]로 적음
-import { S, M, ALL, STOCK, HANDS, NAME, SHORT, $, cv, root, load, save, go, keepLook } from './core.js';
+import { S, M, ALL, STOCK, HANDS, NAME, SHORT, $, cv, root, BANK, key, load, save, go, keepLook } from './core.js';
 import { typ, DECO, render, pins, extraChart, syncCharts } from './multi.js';
 import './blocks.js';
 import { chartNode, chartSized } from './chart.js';
+import { stockOpened } from './activity.js';
 
-export const GX = 48, GY = 24;
-export const MIN = { chart: [14, 9], why: [7, 4], flow: [7, 5], info: [7, 5], cmp: [6, 4], book: [6, 7], trades: [5, 4], watch: [6, 5], order: [7, 12], acct: [8, 1],
-  acSum: [14, 4], acHold: [14, 6], acOrd: [12, 7], txt: [3, 1], line: [1, 1], tabs: [12, 5] };
+import { GX, GY, MIN, shortLayout, crashLayout, describeBlocks } from './workspace-actions.js';
+export { GX, GY, MIN };
 const own = k => !STOCK.includes(k); // 다른 화면의 칸
 const TALL = new Set(['watch', 'info', 'acHold', 'acOrd']); // 좁은 화면에서 높이를 정해 두고 안에서 넘겨 보는 블록
 const MY0 = [['chart', 10, 0, 26, 14], ['watch', 0, 0, 10, 12], ['flow', 0, 12, 10, 12], ['why', 36, 0, 12, 8], ['order', 36, 8, 12, 16], ['info', 10, 14, 14, 10], ['book', 24, 14, 12, 10]];
@@ -187,7 +187,7 @@ export function repaintAll() { const L = VISIBLE().filter(k => typ(k) !== 'chart
 
 // ai가 true면 AI가 켜고 끄는 것. AI는 주문 단추가 있는 블록(HANDS)을 켜거나 끌 수 없고, 자리를 만들려고 줄이지도 않음
 export function toggle(k, on = !isOn(k), ai = false) { if (ai && HANDS.has(k) || S.tab !== 'my' && own(k)) return false; if (on === isOn(k)) return true; if (S.tab === 'my') { if (myToggle(k, on, ai) === false) return false } else { S.on[on ? 'add' : 'delete'](k); if (S.big === k) S.big = null; keepLook() } apply(); return true }
-/* AI가 바꾼 배치를 되돌림. 주문 블록은 지금 그대로 둠. from은 AI가 바꾼 뒤의 내 탭이라, 그때 바뀐 것만 되돌림 */
+/* AI가 바꾼 배치를 되돌림. 주문 입력값·접수 내역은 배치 기록과 분리한다. */
 export function arrange(on, my, from) {
   if (on) { const o = S.on.has('order'); S.on = new Set(on); if (o) S.on.add('order'); if (S.big && !S.on.has(S.big)) S.big = null; keepLook() }
   if (my) myBack(my, from);
@@ -197,40 +197,51 @@ export function arrange(on, my, from) {
 const BYSYM = ['chart', 'book', 'trades', 'why', 'flow', 'cmp', 'info', 'order'];
 /* 탭에 지금 보는 종목을 따라가는 블록이 눈에 보이는지 */
 const follows = L => L.some(i => BYSYM.includes(typ(i[0])) && !i[5]?.s && shown(L, i));
-export function showSym(c) {
+export function showSym(c, direct = false) {
+  const pick = () => {
+    const pending = go.sym(c);
+    if (direct) void pending.then(() => {
+      if (S.sym === c && (S.tab === 'stock' || S.tab === 'my')) stockOpened(c);
+    });
+  };
   const t = S.tab === 'home' && S.linked ? homeTab() : null;
   /* 홈에서 누르면 골라 둔 내 탭을 엶. 누른 종목이 먼저라서 탭의 시작 종목은 이번에는 쓰지 않음 */
-  if (t && follows(t.id === D.cur ? S.my : t.my)) { myOpen(t.id); entered = t.id; go.sym(c); go.tab('my'); return }
+  if (t && follows(t.id === D.cur ? S.my : t.my)) { myOpen(t.id); entered = t.id; pick(); go.tab('my'); return }
   if (t) go.toast('홈', `'${t.name}' 탭에는 종목을 따라가는 블록이 없어서 상세 창을 열었어요.`);
-  go.sym(c); if (!(S.tab === 'my' && S.my.some(i => BYSYM.includes(typ(i[0])) && !i[5]?.s))) go.tab('stock'); // 종목을 먼저 바꿔서 창이 그 종목으로 바로 열림
+  pick(); if (!(S.tab === 'my' && S.my.some(i => BYSYM.includes(typ(i[0])) && !i[5]?.s))) go.tab('stock'); // 종목을 먼저 바꿔서 창이 그 종목으로 바로 열림
 }
 /* 상세 창의 지금 배치를 내 탭의 블록 목록으로. withHands가 아니면 주문 블록을 빼고 다시 채움 */
 export const planStock = withHands => Object.entries(plan(new Set([...S.on].filter(k => withHands || !HANDS.has(k))), null)).map(([k, r]) => [k, ...r]);
 export function enlarge(k) { S.big = S.big === k ? null : k; apply() }
 
 /* ───────── 내 탭: 같은 블록을 직접 놓음. 탭을 여러 개 두고, 되돌리기 기록은 탭마다 따로 둠 ───────── */
-const KEY = 'draft4-mytabs', hist = new Map(), hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3], copy = () => structuredClone(S.my);
+// 과거 공용 저장값은 소유자를 확인할 수 없어 다른 회원의 탭으로 가져오지 않는다.
+const KEY = key('draft4-mytabs'), hist = new Map(), hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3], copy = () => structuredClone(S.my);
 export const valid = L => Array.isArray(L) && L.every(i => Array.isArray(i) && MIN[typ(i[0])] && (i.length === 5 || i.length === 6 && !!i[5] && typeof i[5] === 'object'));
 /* 구분선은 길이만 바꿈. 두께 쪽은 늘 한 칸 */
 export function thin(L) { for (const i of L) if (typ(i[0]) === 'line') i[i[5]?.d === 'v' ? 3 : 4] = 1; return L }
-let D = load(KEY, null);
+let D = BANK.userId ? load(KEY, null) : null;
 /* 이제 없는 블록(지수, 뉴스, 계좌 분석처럼 백엔드에 자료가 없는 것)은 저장해 둔 탭에서 빼고, 나머지 자리는 그대로 둠 */
 export const usable = L => Array.isArray(L) ? L.filter(i => Array.isArray(i) && MIN[typ(String(i[0]))]) : L;
 if (Array.isArray(D?.list)) for (const t of D.list) t.my = usable(t.my);
-if (!Array.isArray(D?.list) || !D.list.every(t => t.name && valid(t.my))) { const old = load('draft4-my', null); D = { cur: 1, next: 2, list: [{ id: 1, name: '기본', my: valid(old) ? old : structuredClone(MY0) }] } } // 탭이 하나였을 때 저장한 배치는 '기본' 탭으로 옮김
+if (!Array.isArray(D?.list) || !D.list.every(t => t.name && valid(t.my))) {
+  D = { cur: 1, next: 2, list: [{ id: 1, name: '기본', my: structuredClone(MY0) }] };
+}
 const tab = () => D.list.find(t => t.id === D.cur) ?? D.list[0];
 for (const t of D.list) thin(t.my);
 D.cur = tab()?.id ?? 0; S.my = tab()?.my ?? [];
 /* 지금 화면의 배치를 지금 탭에 적어 둠. 탭이 하나도 없으면 적을 곳이 없음 */
 const stash = () => { const t = tab(); if (t) t.my = S.my };
-const store = () => { stash(); save(KEY, D) };
+const store = () => { stash(); if (BANK.userId) save(KEY, D) };
 const past = () => hist.get(D.cur) ?? hist.set(D.cur, { undo: [], redo: [] }).get(D.cur);
 const keep = o => { if (JSON.stringify(o) === JSON.stringify(S.my)) return; const h = past(); h.undo.push(o); h.redo.length = 0; store() };
 /* 탭을 바꾸고, 만들고, 이름을 바꾸고, 지움. 다시 그리기는 부르는 쪽에서 함 */
-const open = id => { D.cur = id; S.my = tab()?.my ?? []; endEdit(); save(KEY, D) };
+const open = id => { D.cur = id; S.my = tab()?.my ?? []; endEdit(); store() };
 export const myTabs = () => D.list.map(t => ({ id: t.id, name: t.name, on: t.id === D.cur, start: t.start, follows: follows(t.id === D.cur ? S.my : t.my) }));
 /* 홈에서 종목을 눌렀을 때 여는 화면. 적어 두지 않았거나 그 탭을 지웠으면 상세 창 */
 export const homeTab = () => D.list.find(t => t.id === D.home);
+export const tabLayouts = () => D.list.map(t => ({ id: t.id, active: t.id === D.cur,
+  blocks: describeBlocks(t.id === D.cur ? S.my : t.my) }));
 export function setHomeTab(id) { if (id) D.home = id; else delete D.home; store() }
 /* 탭의 시작 종목. 비워 두면 마지막에 보던 종목 그대로 */
 export function myStart(code) { const t = tab(); if (!t) return; if (code) t.start = code; else delete t.start; store() }
@@ -266,25 +277,24 @@ export function lay(keys) {
 const at = L => () => L.map(i => [...i]);
 export const PRESETS = {
   blank: { label: '빈 탭', name: '새 탭', my: at([]) },
-  crash: { label: '급락 점검', name: '급락 점검', my: at([['watch', 0, 0, 9, 24], ['chart', 9, 0, 27, 24], ['why', 36, 0, 12, 10], ['flow', 36, 10, 12, 14]]) },
+  short: { label: '단타', name: '단타', my: shortLayout },
+  crash: { label: '급락 점검', name: '급락 점검', my: crashLayout },
   mix: { label: '한눈에 보기', name: '한눈에 보기', my: at([['watch', 0, 0, 9, 24], ['chart', 9, 0, 27, 16], ['order', 36, 0, 12, 24], ['acHold', 9, 16, 27, 8]]) },
   trade: { label: '매매 집중', name: '매매 집중', my: at([['chart', 0, 0, 28, 16], ['book', 28, 0, 10, 16], ['order', 38, 0, 10, 24], ['flow', 0, 16, 14, 8], ['trades', 14, 16, 10, 8], ['info', 24, 16, 14, 8]]) },
   stock: { label: '종목 상세 그대로', name: '종목 상세', my: ai => planStock(!ai) },
   account: { label: '내 계좌 그대로', name: '내 계좌', my: at([['acSum', 0, 0, 48, 4], ['acHold', 0, 4, 48, 10], ['acOrd', 0, 14, 48, 10]]) },
 };
 export function presetBlocks(id, ai) { const L = PRESETS[id].my(ai); if (!ai || !L.some(i => HANDS.has(i[0]))) return L; return lay(L.map(i => i[0]).filter(k => !HANDS.has(k))) }
-/* AI 되돌리기에 쓰는 모든 탭의 배치. 주문 단추가 있는 블록은 빼고 적음 */
-export const mySnap = () => { stash(); return JSON.stringify({ cur: D.cur, list: D.list.map(t => ({ id: t.id, name: t.name, my: t.my.filter(i => !HANDS.has(typ(i[0]))) })) }) };
+/* 주문서와 오늘 주문은 격자 좌표만 기록한다. */
+export const mySnap = () => { stash(); return JSON.stringify({ cur: D.cur, list: D.list.map(t => ({ id: t.id, name: t.name, my: t.my.map(i => HANDS.has(typ(i[0])) ? i.slice(0, 5) : i) })) }) };
 function myBack(to, from) {
   stash(); const after = new Map(from.list.map(t => [t.id, t])), before = new Set(to.list.map(t => t.id));
   D.list = D.list.filter(t => before.has(t.id) || !after.has(t.id)); // AI가 만든 탭은 지움
   for (const t of to.list) {
     const a = after.get(t.id); if (a && JSON.stringify(a.my) === JSON.stringify(t.my)) continue; // 그때 바뀌지 않은 탭
     let now = D.list.find(x => x.id === t.id); if (!now) D.list.push(now = { id: t.id, name: t.name, my: [] });
-    /* 주문 단추가 있는 블록은 지금 자리에 두고 나머지를 되돌림. 그 자리와 겹치면 지금 모습을 그대로 둠 */
-    const h = now.my.filter(i => HANDS.has(typ(i[0]))); if (h.some(o => t.my.some(i => !i[5]?.p && hit(i.slice(1), o.slice(1))))) continue;
     if (now.id === D.cur) past().undo.push(structuredClone(now.my)); // 손으로 되돌리기(Ctrl+Z)로도 돌아갈 수 있게
-    now.my = [...structuredClone(t.my), ...h];
+    now.my = structuredClone(t.my);
   }
   open(from.cur !== to.cur && D.list.some(t => t.id === to.cur) ? to.cur : tab()?.id ?? 0);
 }

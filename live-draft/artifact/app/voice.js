@@ -12,10 +12,12 @@ async function session(signal, sdp, link) {
 }
 
 /* 글로 적은 말을 AI 서버에 물음. 서버가 없으면 null */
-export async function askServer(text, talk) {
+let plain = false; // 화면 상태를 받지 않는 예전 서버
+export async function askServer(text, talk, limit = 30000, context) {
   if (!LOCAL) return null; const id = crypto.randomUUID();
   try {
-    const r = await fetch('/agent/requests', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ request_id: id, conversation_id: talk, input_type: 'text', text }), signal: AbortSignal.timeout(30000) }), d = await r.json();
+    const r = await fetch('/agent/requests', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ request_id: id, conversation_id: talk, input_type: 'text', text, ...(context && !plain && { context }) }), signal: AbortSignal.timeout(limit) }), d = await r.json();
+    if (r.status === 422 && context && !plain) { plain = true; return askServer(text, talk, limit) }
     return r.ok && d.request_id === id && d.answer ? d : null;
   } catch { return null }
 }
@@ -42,13 +44,13 @@ function captions() {
 const oneLine = t => String(t).replace(/\s+/g, ' ').trim().slice(0, 300) || '화면을 확인해 주세요.';
 const painted = () => new Promise(ok => { const t = setTimeout(ok, 300); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); ok() })) }); // 화면이 가려져 있으면 그리기가 멈춰서 기다리는 시간을 정해 둠
 
-/* 한 번 켠 마이크. ui: ready(), heard(글자), start(), drop(), command(답, 말한 문장, 서버가 읽는지) → { t, fail }이나 null, end(까닭) */
+/* 한 번 켠 마이크. ui: ready(), heard(글자), start(), drop(), command(답, 말한 문장, 서버가 읽는지) → { t, fail }이나 null, context() → 지금 화면, end(까닭) */
 export function listen(ui) {
   const off = new AbortController(), { signal } = off, audio = new Audio(), seen = new Set(), cap = captions(), none = { id: '', taken: true };
   let mic, pc, ch, ws, T, side = false, joined = false, begun = false, on = false, gone = false, last = '', req = none; // side: 새 서버, joined: 서버가 GPT-Live에 붙음, begun: GPT-Live가 시작됨, on: 말을 받음, gone: 서버와 끊김
   const guard = setTimeout(() => stop('음성 연결이 늦어서 멈췄어요. 다시 눌러 주세요.'), 45000), hangUp = () => { ws?.close(); ch?.close(); pc?.close() };
   function stop(why) {
-    if (signal.aborted) return; off.abort(); clearTimeout(guard); clearTimeout(T); mic?.getTracks().forEach(t => t.stop()); audio.pause(); audio.srcObject = null; if (req.id) ui.drop();
+    if (signal.aborted) return; off.abort(); clearTimeout(guard); clearTimeout(T); clearInterval(eye); mic?.getTracks().forEach(t => t.stop()); audio.pause(); audio.srcObject = null; if (req.id) ui.drop();
     if (side && ws && !gone) { // 새 서버는 GPT-Live를 직접 닫고 알려 줌. 마이크는 이미 껐으니 그동안 연결만 둠
       const late = setTimeout(hangUp, 3000), bye = () => { clearTimeout(late); hangUp() }; ws.onclose = ws.onerror = bye; ws.onmessage = ({ data }) => { if (String(data).includes('session_closed')) bye() };
       try { ws.send(JSON.stringify({ type: 'session_stop' })) } catch { bye() }
@@ -56,8 +58,10 @@ export function listen(ui) {
     ui.end(why);
   }
   const speak = (content, delegation_id) => { try { ch.send(JSON.stringify({ type: 'session.commentary.append', event_id: crypto.randomUUID(), delegation_id, content })) } catch { stop('답을 읽어 주지 못했어요.') } };
+  /* 새 서버에는 지금 화면이 바뀔 때마다 알려 줌. "이거", "첫 번째 거"를 알아듣는 데 씀. 이것을 모르는 서버는 그냥 흘려버림 */
+  let told = '', eye = 0; const show = () => { if (!side || gone || ws?.readyState !== 1) return; const c = JSON.stringify(ui.context()); if (c !== told) { told = c; ws.send(`{"type":"screen_context","context":${c}}`) } };
   /* 준비가 모두 끝나야 말을 받음. 두 알림은 어느 쪽이 먼저 올지 모름 */
-  function ready() { if (on || !begun || side && !joined) return; on = true; clearTimeout(guard); mic.getAudioTracks().forEach(t => t.enabled = true); ui.ready() }
+  function ready() { if (on || !begun || side && !joined) return; on = true; clearTimeout(guard); mic.getAudioTracks().forEach(t => t.enabled = true); show(); eye = setInterval(show, 700); ui.ready() }
   /* AI 서버의 이벤트 (ai 레포 README의 'WebSocket 이벤트 순서'). 마지막으로 시작한 요청의 첫 답만 받음 */
   async function take(m) {
     if (signal.aborted) return; const { type, text, request_id: id, delegation_id: d } = m;

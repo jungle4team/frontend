@@ -5,6 +5,7 @@ import { sym, search, known } from '../src/market/index.js';
 import { rsi } from '../src/chart/indicators.js';
 import { S, A, M, cv, esc, pct, cls, won, shares, fp, q, daysOf, load, save, key, go, badges, moneyS, pageNow, BANK } from './core.js';
 import { morph, showSym, myTabs, homeTab, setHomeTab } from './layout.js';
+import { sectorOpened } from './activity.js';
 import { watch } from './slide.js';
 
 /* 순위를 매길 주요 종목. 코드만 적어 두고 이름, 섹터, 시세는 백엔드에서 받음. 백엔드 목록에 없는 코드는 저절로 빠짐 */
@@ -219,12 +220,12 @@ export function draw(why) {
 }
 function click(e) {
   const b = e.target.closest('[data-h]');
-  if (!b) { const tr = e.target.closest('tr[data-code]'); if (tr && !e.target.closest('button')) showSym(tr.dataset.code); return }
+  if (!b) { const tr = e.target.closest('tr[data-code]'); if (tr && !e.target.closest('button')) showSym(tr.dataset.code, e.isTrusted); return }
   if (b.tagName !== 'BUTTON') return; const { h, v } = b.dataset;
   if (h === 'sort') { if (V.sort === v) V.dir = -V.dir; else { V.sort = v; V.dir = LOW_FIRST.has(v) ? 1 : -1 } }
   else if (h === 'hide') V.hide = !V.hide;
   else if (h === 'mode') V.mode = v;
-  else if (h === 'sector') V.sector = V.sector === v ? null : v;
+  else if (h === 'sector') { V.sector = V.sector === v ? null : v; if (V.sector && e.isTrusted) sectorOpened(V.sector) }
   else if (h === 'mine') V.mine = v;
   else if (h === 'preset') { const x = PRESETS.find(a => a[0] === v); if (same(x[1])) V.conds = []; else { set(x[1]); V.any = false } }
   else if (h === 'saved') { const x = V.saved[+v]; V.conds = structuredClone(x.conds); V.any = x.any }
@@ -252,7 +253,7 @@ function change(e) {
 }
 function enter(e) {
   if (e.key !== 'Enter' || e.isComposing) return; const h = e.target.dataset?.h;
-  if (h === 'q' && ORDER[0]) { e.preventDefault(); e.target.blur(); showSym(ORDER[0]) } // 커서를 빼야 Esc 한 번에 창이 닫힘
+  if (h === 'q' && ORDER[0]) { e.preventDefault(); e.target.blur(); showSym(ORDER[0], e.isTrusted) } // 커서를 빼야 Esc 한 번에 창이 닫힘
   if (h === 'val') e.target.blur();
 }
 

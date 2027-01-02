@@ -105,6 +105,7 @@ export class Feed {
     if (!r?.price) { if (venue === 'NXT' && !this.why) v.none = true; return null; }
     const step = tickOf(code, r.price), prev = r.changePercent == null ? v.quote.prev : Math.round(r.price / (1 + r.changePercent / 100) / step) * step;
     v.none = false;
+    Object.assign(v.quote, { venue: r.venue ?? venue, tradingDay: r.tradingDay, tickTime: null });
     Object.assign(v.quote, { price: r.price, prev, open: r.open ?? r.price, high: r.high ?? r.price, low: r.low ?? r.price, volume: r.volume ?? 0, cap: r.marketCapKrw, industry: r.industryName, top: r.upperLimitPrice ?? undefined, floor: r.lowerLimitPrice ?? undefined,
       high52: r.week52High ?? 0, low52: r.week52Low ?? 0, high52At: r.week52HighDate, low52At: r.week52LowDate, from52High: r.changeFrom52WeekHighPct, from52Low: r.changeFrom52WeekLowPct, halted: r.temporarilyHalted, managed: r.managed, at: r.fetchedAt });
     if (k === code) learn(code, { warn: { CAUTION: '투자주의', WARNING: '투자경고', RISK: '투자위험' }[r.marketWarning] ?? (r.managed ? '관리종목' : undefined), blocked: r.temporarilyHalted ? '지금은 거래가 멈춘 종목이에요.' : undefined });
@@ -259,10 +260,10 @@ export class Feed {
     // 지금 구독에서 온 것만 받음. 종목이나 거래소를 바꾸기 전에 보낸 것은 버림
     const p = partOf(this.key); if (m.market?.symbol !== p.code || m.market?.venue !== p.venue || (m.type !== 'subscribed' && m.revision !== this.revision)) return;
     const v = this.of(this.key), d = m.data ?? {};
-    if (m.type === 'subscribed') { this.revision = m.revision; this.link.state = 'on'; if (d.latestTrade?.tick) this.trade(v, d.latestTrade.tick, false); }
+    if (m.type === 'subscribed') { this.revision = m.revision; this.link.state = 'on'; if (d.latestTrade?.tick) this.trade(v, d.latestTrade.tick, false, m.tradingDay); }
     else if (m.type === 'status') { this.bookState = d.book ?? 'WAITING'; this.tradeState = d.trade ?? ''; }
     else if (m.type === 'gap') this.tradeState = 'RECOVERING'; // 체결을 놓친 것을 서버가 알아챔. 새 체결을 받으면 status로 알려 줌
-    else if (m.type === 'trade') this.trade(v, d.tick, true);
+    else if (m.type === 'trade') this.trade(v, d.tick, true, m.tradingDay);
     else if (m.type === 'book') { const L = (x) => (x ?? []).filter((r) => r.price > 0).map((r) => ({ price: r.price, qty: r.quantity })); v.book = { asks: L(d.book.asks), bids: L(d.book.bids), strength: v.strength }; this.bookState = 'READY'; }
     else if (m.type === 'history') { this.addMins(v, m.tradingDay, d.candles); this.pages++; }
     else if (m.type === 'candle') this.addMins(v, m.tradingDay, [d.candle]);
@@ -270,9 +271,12 @@ export class Feed {
     this.heard = Date.now();
     this.tellKey();
   }
-  trade(v, t, add) {
+  trade(v, t, add, day) {
     if (!(t?.price > 0)) return;
     const q = v.quote;
+    q.tickTime = t.time;
+    q.tradingDay = day;
+    q.venue = partOf(this.key).venue;
     Object.assign(q, { price: t.price, high: Math.max(q.high || 0, t.price), low: q.low ? Math.min(q.low, t.price) : t.price, volume: Math.max(q.volume || 0, t.cumulativeVolume || 0) });
     if (t.tradeStrengthPercent != null) v.strength = t.tradeStrengthPercent;
     if (add) v.prints = [{ id: ++this.pid, time: t.time, price: t.price, qty: t.quantity, buy: null }, ...v.prints.slice(0, 59)];

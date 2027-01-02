@@ -4,6 +4,7 @@
 import { S, cv, $, $$, NAME, SHORT, STOCK, HANDS, go, josa, esc } from './core.js';
 import { GX, GY, MIN, BK, box, absOf, shown, apply, cells, snapshot, record, histSize, stepHistory, endEdit, stack, myTabs, myAdd, myRename, myStart, glideNext, calm, thin, MYMAX } from './layout.js';
 import { typ, MULTI, DECO, STOCKED, symOptions } from './multi.js';
+import { SIZE, FIRST } from './workspace-actions.js';
 import { sym } from '../src/market/index.js';
 import { removeTab, openNew } from './mytab.js';
 import { GROUPS } from './extra.js';
@@ -24,10 +25,6 @@ const ABOUT = { chart: '봉 차트, 지표, 그리기', acct: '총자산과 오�
   txt: '제목과 메모. 크기, 색, 글꼴', line: '가로·세로 선으로 나누기', tabs: '탭을 누르면 안의 블록이 바뀜' };
 const CATS = [['꾸미기', DECO], ['종목 상세', STOCK], ...GROUPS];
 const SETCAT = '블록 모음';
-/* 처음 넣을 때 좋은 크기 [너비, 높이] */
-const SIZE = { chart: [24, 14], acct: [48, 1], watch: [10, 12], book: [11, 11], why: [12, 8], flow: [11, 12], info: [14, 11], cmp: [12, 9], trades: [9, 9], order: [12, 16], acSum: [24, 4], acHold: [24, 11], acOrd: [24, 10], txt: [16, 2], line: [24, 1], tabs: [24, 14] };
-/* 처음 놓을 때의 덧붙임 */
-const FIRST = { txt: () => ({ z: 18 }), line: () => ({ d: 'h' }), tabs: () => ({ n: ['탭 1', '탭 2'] }) };
 
 /* 블록 목록 판. 배치를 바꾸는 동안 화면 오른쪽에 붙음. 묶음은 눌러서 펴고 접음 */
 const opened = new Set(['꾸미기', '종목 상세']);

@@ -40,7 +40,7 @@ export const NAME = { chart: '차트', acct: '내 계좌', watch: '관심종목'
 export const SHORT = { acct: '계좌', watch: '관심', book: '호가', why: '움직임', flow: '투자자', info: '정보', cmp: '비교', trades: '체결', order: '주문', acSum: '자산', acHold: '보유', acOrd: '내역' };
 export const STOCK = ['chart', 'acct', 'watch', 'book', 'why', 'flow', 'info', 'cmp', 'trades', 'order']; // 상세 창(주식현황)의 블록
 export const ALL = [...STOCK, 'acSum', 'acHold', 'acOrd'];
-/* 주문 단추가 있는 블록. 사람이 직접 한 입력만 받고, AI는 넣거나 빼거나 옮기지 못함 */
+/* 주문 단추가 있는 블록. 배치 명령은 주문서의 격자만 다루고 입력과 제출은 분리한다. */
 export const HANDS = new Set(['order', 'acOrd']);
 
 // 화면 설정, 대화, 알림은 로그인한 사람마다 이 브라우저에 따로 저장함. 관심종목, 계좌, 주문은 백엔드에만 있음

@@ -8,10 +8,11 @@ import * as bank from './bank.js';
 
 const LIFE = 5 * 6e4; // 확인 화면은 5분 동안만 쓸 수 있음. 그 뒤에는 가격이 많이 달라져 있을 수 있어서
 const wd = z => z.side === 'buy' ? '매수' : '매도';
-const SENDING = new Set(); // 취소를 보낸 지 얼마 안 된 주문. 이 동안은 '보내는 중'
+import { reviewCancels, reviewAll } from './order-review.js';
 const waits = z => z.state === '확인 중' ? '주문' : z.pending && z.state === '대기' ? '취소' : ''; // 무엇의 답을 기다리는지
 const fresh = c => ({ code: c, side: sym(c).noBuy ? 'sell' : 'buy', price: 0, qty: 1, by: '수량', amt: 0, step: 'edit', avg: false, target: null, memo: false, msg: '', list: '대기', ack: '' });
 export const F = { now: null };
+export const writingOrder = () => F.now?.code === S.sym && !!(F.now?.touched || F.now?.said || F.now?.memo);
 export const form = () => { const o = F.now?.code === S.sym ? F.now : (F.now = fresh(S.sym)); if (!o.price && !o.touched && !o.said) { const b = book(o.code); o.price = b?.asks[0] && b.bids[0] ? (o.side === 'buy' ? b.asks : b.bids)[0].price : 0 } return o }; // 가격을 아직 못 받았으면 받는 대로 한 번 채움. 양쪽 호가가 다 있을 때만 채우고, 없으면 비워 둠
 export const resetForm = c => { F.now = fresh(c) };
 /* 거래소를 바꾸면 앞 거래소에서 만든 가격 후보와 주문서를 버리고 확인 단계를 닫음. 산다·판다와 수량은 남기고, 가격은 새 거래소의 호가로 다시 채움.
@@ -118,9 +119,9 @@ function formView(s) {
   const link = S.linked ? M.feed.orderLink(k, venueOf()) : {};
   if (y.blocked) return head + `<p class="none">${y.blocked}</p>` + lists();
   if (y.noBuy && !h) return head + `<p class="none">${y.noBuy.split('. ')[0].replace(/\.$/, '')}.</p>` + lists(); // 가진 것도 없으면 팔 것도 없음
-  const side = `<div class="side"><button data-o="side" data-v="sell" aria-pressed="${!buy}" style="--c:var(--dn);--s:var(--dnS)">팔기<b>${fp(k, bid)}</b></button><button data-o="side" data-v="buy" aria-pressed="${buy}" ${y.noBuy ? `disabled title="${y.noBuy}"` : ''} style="--c:var(--up);--s:var(--upS)">사기<b>${fp(k, ask)}</b></button></div>`;
-  const unk = a.orders.find(z => z.code === k && waits(z) && !SENDING.has(z.id)), w = unk ? waits(unk) : '';
-  const asking = unk ? `<div class="asking" role="status"><b>${w} 확인 중</b><p>답이 늦어서 ${w === '취소' ? '취소가 ' : ''}접수됐는지 확인하고 있어요. ${w === '취소' ? '그사이 원래 주문이 체결될 수 있어요. ' : ''}끝날 때까지 이 종목 ${wd(unk)}는 막아 둘게요.</p></div>` : '';
+  const side = `<div class="side"><button data-o="side" data-v="sell" data-intent="sellSelect" aria-pressed="${!buy}" style="--c:var(--dn);--s:var(--dnS)">팔기<b>${fp(k, bid)}</b></button><button data-o="side" data-v="buy" data-intent="buySelect" aria-pressed="${buy}" ${y.noBuy ? `disabled title="${y.noBuy}"` : ''} style="--c:var(--up);--s:var(--upS)">사기<b>${fp(k, ask)}</b></button></div>`;
+  const unk = a.orders.find(z => z.code === k && waits(z)), w = unk ? waits(unk) : '';
+  const asking = unk?.manual ? '<div class="asking" role="status">한투에서 접수를 직접 확인한 뒤 내 계좌에서 상태 확인을 눌러 주세요.</div>' : unk ? `<div class="asking" role="status"><b>${w} 확인 중</b><p>답이 늦어서 ${w === '취소' ? '취소가 ' : ''}접수됐는지 확인하고 있어요. ${w === '취소' ? '그사이 원래 주문이 체결될 수 있어요. ' : ''}끝날 때까지 이 종목 ${wd(unk)}는 막아 둘게요.</p></div>` : '';
   if (o.step === 'sending') return head + side.replaceAll('<button', '<button disabled') + `<div class="ask" role="status"><p class="lead">${y.name} ${won(o.qty)}주 ${buy ? '매수' : '매도'} 주문을 보내고 있어요</p><div class="go2"><button class="main" disabled style="--c:${col}">보내는 중…</button></div></div>` + lists();
   if (o.step === 'checking') return head + side.replaceAll('<button', '<button disabled') + '<div class="ask" role="status"><p class="lead">한도와 잔고를 확인하고 있어요</p></div>' + lists();
   if (o.step === 'confirm') {
@@ -135,11 +136,11 @@ function formView(s) {
   const step = (n, val, name) => `<div class="step"><button data-o="step" data-v="${n}-" aria-label="${name} 내리기">−</button><input data-o="${n}" id="${n}${u}" inputmode="decimal" autocomplete="off" aria-label="${name}" value="${val}"><button data-o="step" data-v="${n}+" aria-label="${name} 올리기">+</button></div>`;
   /* 주문 한 줄. 일부만 체결됐으면 된 수량과 남은 수량을 같이 보여 줌 */
   function row(z) {
-    const got = z.fills.reduce((t, f) => t + f.qty, 0), at = got && z.state !== '대기' ? z.fills.reduce((t, f) => t + f.price * f.qty, 0) / got : z.price, rest = z.qty - got, w = waits(z), busy = SENDING.has(z.id);
-    const num = got && rest ? `<b>${got}주 체결</b>, ${rest}주 ${z.state === '대기' ? '남음' : '취소'}` : `${won(z.qty)}주`, btn = !w && z.state === '대기' && !bank.stuck(z) ? `<button data-o="cancel" data-v="${z.id}">취소</button>` : '';
-    const sub = busy ? '' : w === '주문' ? '접수됐는지 확인하고 있어요' : w === '취소' ? '취소가 접수됐는지 확인하고 있어요' : z.state === '대기' && bank.stuck(z) || z.why || '';
-    const tag = w === '취소' ? busy ? '취소 보내는 중' : '취소 확인 중' : z.state;
-    return `<li><span class="l1"><b class="${z.side === 'buy' ? 'up' : 'dn'}">${wd(z)}</b> <button data-act="sym" data-v="${z.code}">${sym(z.code).name}</button><small class="sub">${z.time.slice(0, 5)}</small></span><span class="l2">${z.kind === '시장가' && !got ? '시장가' : fp(z.code, at)} · ${num}${btn ? `<span class="bt">${btn}</span>` : `<em class="${w || z.state === '거절' ? 'w' : ''}">${tag}</em>`}</span>${sub ? `<small class="sub">${sub}</small>` : ''}</li>`;
+    const got = z.fills.reduce((t, f) => t + f.qty, 0), at = got && z.state !== '대기' ? z.fills.reduce((t, f) => t + f.price * f.qty, 0) / got : z.price, rest = z.qty - got, w = waits(z);
+    const num = got && rest ? `<b>${got}주 체결</b>, ${rest}주 ${z.state === '대기' ? '남음' : '취소'}` : `${won(z.qty)}주`, btn = !w && z.state === '대기' && !bank.stuck(z) ? `<button data-agent="off-limits" data-o="cancel" data-v="${z.id}">취소</button>` : '';
+    const sub = z.manual ? z.why : w === '주문' ? '접수됐는지 확인하고 있어요' : w === '취소' ? '취소가 접수됐는지 확인하고 있어요' : z.state === '대기' && bank.stuck(z) || z.why || '';
+    const tag = w === '취소' ? '취소 확인 중' : z.state;
+    return `<li><span class="l1"><b class="${z.side === 'buy' ? 'up' : 'dn'}">${wd(z)}</b> <button data-act="sym" data-v="${z.code}">${sym(z.code).name}</button><small class="sub">${z.time.slice(0, 5)}</small></span><span class="l2">${z.kind === '취소' ? '취소' : z.kind === '시장가' && !got ? '시장가' : fp(z.code, at)} · ${num}${btn ? `<span class="bt">${btn}</span>` : `<em class="${w || z.state === '거절' ? 'w' : ''}">${tag}</em>`}</span>${sub ? `<small class="sub">${sub}</small>` : ''}</li>`;
   }
   function lists() {
     const wait = o.list === '대기', L = wait ? live : done;
@@ -154,7 +155,8 @@ function formView(s) {
     + (h && x.price ? `<div class="sum" data-x="6">${kv('내 평균 단가', `${fp(k, h.avg)}${buy ? ` → <b>${fp(k, v.avg)}</b>` : ''}`)}${kv('지금 손익', `<span class="${cls(v.now)}">${moneyS(k, v.now)} (${pct(v.nowPct)})</span>`)}${buy ? kv('산 뒤 손익', `<span class="${cls(v.then)}">${moneyS(k, v.then)} (${pct(v.thenPct)})</span>`) : kv('팔 때 차익(비용 빼기 전)', `<b class="${cls(v.got)}">${moneyS(k, v.got)}</b>`)}</div>` : '')
     + (h && buy ? `<div class="fold" data-x="13"><button data-o="avg" aria-expanded="${o.avg}">평균 단가 낮추기 계산</button>${o.avg ? (can ? `<div class="in"><div class="f"><label for="t${u}">목표</label>${step('t', o.target ? won(o.target) : '', '목표 평균 단가')}</div>${need ? `${kv('필요한 수량', `<b>${won(need)}주</b>`)}${kv('필요한 돈', money(k, need * price))}<button class="line" data-o="use" data-v="${need}">이 수량을 수량 칸에 넣기</button>` : `<p class="sub">${fp(k, price)}보다 높고 ${fp(k, h.avg)}보다 낮은 값을 적어 주세요.</p>`}</div>` : '<p class="in sub">주문 가격이 내 평균 단가보다 낮아야 평균이 내려가요.</p>') : ''}</div>` : '')
     + (buy ? `<div class="fold" data-x="12"><button data-o="memo" aria-expanded="${o.memo}">사는 이유 적어 두기${a.memos[k] ? '<em>적어 둠</em>' : ''}</button>${o.memo ? `<textarea data-o="memoText" rows="3" maxlength="300" placeholder="나중에 이유가 아직 맞는지 돌아볼 수 있어요">${esc(a.memos[k] ?? '')}</textarea>` : ''}</div>` : '')
-    + `<button class="main" data-o="review" style="--c:${col}" ${why ? 'aria-disabled="true"' : ''}>${buy ? '매수' : '매도'}</button>`
+    + `<button class="main" data-o="review" data-intent="${buy ? 'buyReview' : 'sellReview'}" style="--c:${col}" ${why ? 'aria-disabled="true"' : ''}>${buy ? '매수' : '매도'}</button>`
+    + (!buy && h?.qty > 0 ? `<button class="line" data-o="sellAll" data-intent="sellReview" data-agent="off-limits"${BANK.order ? '' : ' disabled'}>전량 매도 검토</button>${BANK.order ? '' : `<p class="sub">${esc(BANK.why)}</p>`}` : '')
     + `<div class="lock" role="status">${o.msg ? `<b>${o.msg}</b>` : why && o.tried ? `<b class="w">${why}</b>` : `${lock}AI는 채우기만 해요. 주문은 직접 눌러야 나가요`}</div>` + lists();
 }
 
@@ -163,13 +165,7 @@ export function orderMemoDone(t) { form().memo = false; t.blur(); go.redraw('ord
 
 const num = t => +String(t).replace(/\D/g, '') || 0;
 const re = () => go.refresh(['order', 'book']);
-/* 취소를 보냄. 자동 실행 멈춤 창에서도 씀. 결과는 백엔드의 답과 주문 내역으로만 알림 */
-export const cancelOrders = ids => ids.forEach(takeBack);
-async function takeBack(id) {
-  const z = A.now.orders.find(v => v.id === id); if (!z?.no || z.pending || z.state !== '대기') return; const who = `${sym(z.code).name} ${wd(z)} ${won(z.left)}주`;
-  setAccount(account.leaving(A.now, id)); SENDING.add(id); re(); const r = await bank.cancel(z.no); SENDING.delete(id);
-  go.note(r.state === 'ok' ? '주문 취소' : r.state === 'no' ? '취소 안 됨' : '주문 확인', r.state === 'ok' ? `${who} 취소가 접수됐어요. 주문 내역에서 결과를 확인해 주세요` : r.state === 'no' ? `${who}를 취소하지 못했어요. ${r.why}` : `${who} 취소의 답이 늦어요. 주문 내역을 다시 받고 있어요`, z.code); go.redraw('order'); re();
-}
+export const cancelOrders = reviewCancels;
 /* 1초마다: 확인 화면의 남은 시간을 고치고, 5분이 지나면 주문서를 버림 */
 const expire = o => { F.now = { ...fresh(o.code), side: o.side, list: o.list, msg: '5분이 지나서 주문서를 닫았어요. 지금 가격으로 다시 만들어 주세요.' }; go.redraw('order') };
 export function orderTick() { const o = F.now; if (o?.step !== 'confirm' || o.code !== S.sym) return; if (Date.now() > o.made + LIFE) expire(o); else go.refresh(['order']) }
@@ -207,7 +203,8 @@ export function orderClick(b) {
       if (C.why) { o.step = 'edit'; o.tried = true; break }
       return void (o.slip ? submit(o) : expire(o));
     }
-    case 'cancel': return cancelOrders([+d.v]);
+    case 'cancel': return cancelOrders([d.v]);
+    case 'sellAll': if (BANK.order && !confirming()) return reviewAll(k); break;
     default: return;
   }
   go.redraw('order'); re(); go.levels();
