@@ -42,6 +42,7 @@ export function TodayOrders({ orders }: { orders: TodayOrder[] }) {
                   <th scope="row">
                     <b className={order.side === 'BUY' ? 'up' : 'dn'}>{order.side === 'BUY' ? '매수' : '매도'}</b>{' '}
                     {order.name ?? order.symbol}
+                    {order.venue !== undefined && <small className="sub"> {order.venue ?? '거래소 미확인'}</small>}
                     {order.orderRole === 'AMEND_OR_CANCEL' && <small className="sub"> 정정·취소</small>}
                   </th>
                   <td>

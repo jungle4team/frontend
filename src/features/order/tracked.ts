@@ -3,7 +3,7 @@
 // 지금 사용자·계좌의 주문만 보여 주고 새 주문을 막는 데 쓴다
 import { useSyncExternalStore } from 'react'
 import { formatNumber } from '../../shared/format'
-import type { OrderState, OrderView } from './types'
+import { venueOf, type OrderState, type OrderView } from './types'
 import { currentSession, useSession } from '../auth/session'
 
 /** ok는 서버가 알려 준 상태 그대로, 나머지는 우리가 확인하지 못한 경우. manual은 서버도 대조하지 못한 주문 */
@@ -24,8 +24,8 @@ export const isBlocking = ({ check }: Tracked) => check === 'sending' || check =
 export const isWorking = ({ check, view }: Tracked) =>
   check === 'ok' && view.live.terms.kind !== 'CANCEL' && (view.cancelPending || view.state === 'OPEN' || view.state === 'PARTIALLY_FILLED')
 
-/** 조회가 남은 수량을 주지 않아, 일부라도 체결됐으면 여기서 취소하지 못한다 */
-export const canCancel = (order: Tracked) => isWorking(order) && !order.view.cancelPending && order.view.state === 'OPEN'
+/** 조회가 남은 수량을 주지 않아, 일부라도 체결됐으면 여기서 취소하지 못한다. NXT 주문의 취소는 서버가 받지 않는다 */
+export const canCancel = (order: Tracked) => isWorking(order) && !order.view.cancelPending && order.view.state === 'OPEN' && venueOf(order.view.live) === 'KRX'
 
 export function statusText({ check, view }: Tracked): string {
   if (check === 'sending') return '보내는 중이에요.'
@@ -48,7 +48,7 @@ export function statusText({ check, view }: Tracked): string {
     case 'REJECTED':
       return '거절됐어요.'
     default:
-      return '접수됐어요. 체결은 내 계좌의 오늘 주문에서 확인해 주세요.'
+      return `접수됐어요. 체결은 내 계좌의 오늘 주문에서 확인해 주세요.${venueOf(view.live) === 'NXT' ? ' 취소는 한국투자증권 앱에서 해 주세요.' : ''}`
   }
 }
 

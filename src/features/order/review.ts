@@ -2,15 +2,20 @@
 // 주문을 보내는 것은 confirmReview 하나이고, 확인 창의 주문 단추만 부른다
 import { useSyncExternalStore } from 'react'
 import { createStore } from '../../shared/store'
+import { tradingDay } from '../market/tradingDay'
+import { currentQuote, draftBlock, sendBlock } from './quote'
 import { reloadAccount } from '../account/live'
-import { createLiveCancel, createLiveDraft, forgetCapacity, liveCapacity, liveErrorText, submitLive } from './live'
+import type { Venue } from '../market/types'
+import { createLiveCancel, createLiveDraft, forgetCapacity, liveCapacity, liveErrorText, matchesDraft, submitLive } from './live'
+import { refreshLive } from './refresh'
 import { orderProblem } from './rules'
-import { blockedText, orderTarget } from './target'
+import { blockedText, orderPermit, orderTarget, permitProblem } from './target'
 import { checkOf, currentOrders, isBlocking, markCanceling, removeOrder, saveOrder, settleSubmit, type Tracked } from './tracked'
-import type { OrderView, Side } from './types'
+import type { OrderVenue, OrderView, Side } from './types'
 
 export type ReviewParams = {
   symbol: string
+  venue: OrderVenue
   side: Side
   quantity: number
   orderType: 'MARKET' | 'LIMIT'
@@ -23,6 +28,8 @@ export type ReviewState = {
   busy: 'draft' | 'send' | null
   /** 지금 검토를 AI 요청이 열었다. 새 말이 왔을 때 사람이 연 것은 멈추지 않는다 */
   byAgent: boolean
+  /** 만드는 중이거나 확인 중인 새 주문의 종목과 거래소. 취소 요청에는 없다 */
+  at?: { symbol: string; venue: OrderVenue }
   /** 서버가 받지 않은 주문. 그 종목의 주문 칸에 보인다 */
   refused: { symbol: string; message: string } | null
 }
@@ -31,8 +38,8 @@ export type ReviewResult = { ok: true } | { ok: false; message: string }
 
 const positive = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0
 
-/** AI가 보낸 open_order_review의 params. 다섯 값이 모두 맞지 않으면 null이고 검토를 시작하지 않는다 */
-export function readOrderParams(value: unknown): ReviewParams | null {
+/** AI가 보낸 open_order_review의 params. 다섯 값이 모두 맞지 않으면 null이고 검토를 시작하지 않는다. 거래소는 AI가 정하지 않는다 */
+export function readOrderParams(value: unknown): Omit<ReviewParams, 'venue'> | null {
   if (!value || typeof value !== 'object') return null
   const { symbol, side, quantity, order_type: orderType, limit_price: limitPrice } = value as Record<string, unknown>
   if (typeof symbol !== 'string' || !/^[0-9A-Z]{6}$/.test(symbol)) return null
@@ -42,6 +49,9 @@ export function readOrderParams(value: unknown): ReviewParams | null {
   if (orderType === 'LIMIT' && positive(limitPrice)) return { symbol, side, quantity, orderType, limitPrice }
   return null
 }
+
+/** 서버가 막은 까닭 가운데 주문 가능 금액·수량이 맞지 않는 것 */
+const CAPACITY_REASONS = ['INSUFFICIENT_BUYING_POWER', 'INSUFFICIENT_SELLABLE', 'CAPACITY_STALE']
 
 const IDLE: ReviewState = { review: null, busy: null, byAgent: false, refused: null }
 const store = createStore<ReviewState>(() => IDLE)
@@ -69,7 +79,7 @@ export function userReviewing() {
 }
 
 /** 초안을 만들고 확인 창을 띄운다. 주문은 나가지 않는다 */
-export async function startOrderReview({ symbol, side, quantity, orderType, limitPrice }: ReviewParams, name: string, by: 'user' | 'agent' = 'user'): Promise<ReviewResult> {
+export async function startOrderReview({ symbol, venue, side, quantity, orderType, limitPrice }: ReviewParams, name: string, by: 'user' | 'agent' = 'user'): Promise<ReviewResult> {
   const byAgent = by === 'agent'
   if (!byAgent) userStarts.forEach((listener) => listener())
   if (store.get().busy === 'send') return fail('앞의 주문을 보내는 중이에요.')
@@ -78,7 +88,8 @@ export async function startOrderReview({ symbol, side, quantity, orderType, limi
   store.set(IDLE)
   if (orderType !== 'LIMIT' || limitPrice === null) return fail('지금 주문 칸은 지정가만 돼요. 시장가 주문 확인은 아직 열 수 없어요.')
 
-  store.set({ ...IDLE, busy: 'draft', byAgent })
+  const at = { symbol, venue }
+  store.set({ ...IDLE, busy: 'draft', byAgent, at })
   let message: string
   try {
     const target = await orderTarget()
@@ -92,21 +103,26 @@ export async function startOrderReview({ symbol, side, quantity, orderType, limi
       store.set(IDLE)
       return fail('접수 여부를 모르는 주문부터 확인해 주세요.')
     }
-    const capacity = await liveCapacity(target.accountId, symbol, limitPrice)
+    const [capacity, permit] = await Promise.all([liveCapacity(target.accountId, symbol, limitPrice), orderPermit(at)])
     if (mine !== turn) return fail(STALE)
-    const problem = orderProblem(side, limitPrice, quantity, capacity)
+    const problem = orderProblem(side, limitPrice, quantity, capacity) || permitProblem(permit, venue, quantity) || draftBlock(symbol, venue)
     if (problem) {
       store.set(IDLE)
       return fail(problem)
     }
     const terms = { clientOrderId: crypto.randomUUID(), symbol, side, limitPrice, quantity }
-    const result = await createLiveDraft(target.accountId, terms)
+    const result = await createLiveDraft(target.accountId, venue, terms)
     if (mine !== turn) return fail(STALE)
-    if (result.ok && result.data) {
-      store.set({ ...IDLE, byAgent, review: { name, draft: result.data } })
+    if (result.ok && result.data && matchesDraft(result.data, target.accountId, venue, terms)) {
+      store.set({ ...IDLE, byAgent, at, review: { name, draft: result.data } })
       return { ok: true }
     }
-    message = result.ok ? '주문 서버의 응답을 확인할 수 없어요.' : liveErrorText(result.error)
+    if (result.ok) message = result.data ? '주문 서버가 돌려준 조건이 요청과 달라 확인 창을 열지 않았어요.' : '주문 서버의 응답을 확인할 수 없어요.'
+    else {
+      message = liveErrorText(result.error)
+      // 가능 금액이나 수량이 달라진 것이면 화면의 값도 새로 읽는다
+      if (CAPACITY_REASONS.includes(result.error.reason ?? '')) forgetCapacity()
+    }
   } catch {
     if (mine !== turn) return fail(STALE)
     message = '주문 서버에 연결할 수 없어요.'
@@ -142,6 +158,12 @@ export async function confirmReview() {
   const { review, busy } = store.get()
   if (!review || busy) return
   const { name, draft } = review
+  // 확인할 수 있는 시간이 지난 초안은 보내지 않는다. 다시 눌러 새 초안을 확인한다
+  if (!(Date.now() < Date.parse(draft.expiresAt))) {
+    turn++
+    store.set({ ...IDLE, refused: { symbol: draft.terms.symbol, message: '확인할 수 있는 시간이 지나 주문을 보내지 않았어요. 다시 확인해 주세요.' } })
+    return
+  }
   const mine = turn
   store.set({ ...IDLE, review, busy: 'send' })
   // 검토하는 사이에 계좌나 상태가 바뀌었으면 보내지 않는다
@@ -151,6 +173,13 @@ export async function confirmReview() {
   if (!target.ready || target.accountId !== draft.live.accountId) {
     const why = target.ready ? '주문 계좌가 바뀌었어요.' : blockedText(target.reason)
     store.set({ ...IDLE, refused: { symbol: draft.terms.symbol, message: `${why} 주문은 보내지 않았어요.` } })
+    return
+  }
+  // 권한을 기다리는 중에 날짜·시세·초안이 바뀔 수 있다. 취소에는 시세 검사를 적용하지 않는다.
+  const expired = !(Date.now() < Date.parse(draft.expiresAt)) || draft.live.terms.tradingDay !== tradingDay()
+  const message = expired ? '확인할 수 있는 시간이 지나 주문을 보내지 않았어요. 다시 확인해 주세요.' : sendBlock(draft, currentQuote())
+  if (message) {
+    store.set({ ...IDLE, refused: { symbol: draft.terms.symbol, message } })
     return
   }
   saveOrder({ name, view: draft, check: 'sending' })
@@ -168,6 +197,8 @@ export async function confirmReview() {
   } else if (outcome.kind === 'unknown') {
     settleSubmit(draft.id, null)
     if (cancel) markCanceling(draft, true)
+    // 다시 보내지 않고 같은 주문 번호의 상태만 읽는다
+    void refreshLive(draft.id)
   } else {
     removeOrder(draft.id)
     refused = { symbol: draft.terms.symbol, message: outcome.message }
@@ -181,6 +212,12 @@ export function cancelReview() {
   if (store.get().busy === 'send') return
   turn++
   store.set(IDLE)
+}
+
+/** 보는 종목이나 거래소가 바뀌면, 앞의 것으로 만들던 초안과 확인 창을 버린다. 보내는 중인 주문은 두고 결과를 받는다 */
+export function dropOtherDraft(symbol: string, venue: Venue) {
+  const { at } = store.get()
+  if (at && (at.symbol !== symbol || at.venue !== venue)) cancelReview()
 }
 
 /** AI가 만들던 초안만 그만둔다. 사람이 만들던 것과 이미 뜬 확인 창은 둔다 */

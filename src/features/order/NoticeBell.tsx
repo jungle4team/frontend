@@ -7,6 +7,7 @@ import { loadOlder, markRead, noticeText, useNotices, waitingSymbols, watchNotic
 import { cancelReview, reviewState } from './review'
 import { useOrderTarget } from './target'
 import { useOrders } from './tracked'
+import type { OrderVenue } from './types'
 import './NoticeBell.css'
 
 const stockName = (symbol: string) => STOCKS.find((stock) => stock.symbol === symbol)?.name ?? symbol
@@ -15,15 +16,15 @@ const timeText = (at: string) =>
   new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(at))
 
 /**
- * 개인 체결통보는 본인의 시세 연결이 있어야 오고(backend docs/krx-live-frontend.md), 취소도 그 종목의 KRX 시세를
- * 보고 있어야 서버가 받는다. 종목 창을 닫거나 다른 종목을 봐도 되도록, 기다리는 주문의 종목은 붙여 둔다
+ * 취소는 그 종목의 KRX 시세를 보고 있어야 서버가 받는다(backend docs/krx-live-frontend.md). 종목 창을 닫거나
+ * 다른 종목을 봐도 되도록, 기다리는 주문의 종목은 붙여 둔다. 체결 알림은 알림 연결(SSE)만으로 온다
  */
 function KeepQuotes({ symbol }: { symbol: string }) {
   useMarket(symbol, 'KRX')
   return null
 }
 
-export function NoticeBell({ onOpen }: { onOpen: (symbol: string) => void }) {
+export function NoticeBell({ onOpen }: { onOpen: (symbol: string, venue?: OrderVenue) => void }) {
   const target = useOrderTarget()
   // 확인하는 중이거나 잠깐 확인하지 못해도, 받던 계좌의 알림은 끊지 않는다
   const [accountId, setAccountId] = useState<number>()
@@ -66,7 +67,7 @@ export function NoticeBell({ onOpen }: { onOpen: (symbol: string) => void }) {
   function open(notice: Notice) {
     if (notice.readAt === null) void markRead(notice.id)
     if (box.current) box.current.open = false
-    onOpen(notice.symbol)
+    onOpen(notice.symbol, notice.venue)
   }
 
   return (
@@ -97,7 +98,10 @@ export function NoticeBell({ onOpen }: { onOpen: (symbol: string) => void }) {
               {list.map((notice) => (
                 <li key={notice.id}>
                   <button type="button" data-unread={notice.readAt === null || undefined} onClick={() => open(notice)}>
-                    <strong>{stockName(notice.symbol)}</strong>
+                    <strong>
+                      {stockName(notice.symbol)}
+                      {notice.venue === 'NXT' && ' NXT'}
+                    </strong>
                     <span>{noticeText(notice)}</span>
                     <time className="sub" dateTime={notice.createdAt}>
                       {timeText(notice.createdAt)}

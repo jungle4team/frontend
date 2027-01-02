@@ -1,5 +1,7 @@
 // 이름은 백엔드 주문 API(backend docs/krx-live-frontend.md)를 따른다
 export type Side = 'BUY' | 'SELL'
+/** 주문을 보낼 거래소. 통합 시세(INTEGRATED)로는 주문하지 못한다 */
+export type OrderVenue = 'KRX' | 'NXT'
 
 export type OrderState =
   | 'DRAFT'
@@ -40,6 +42,8 @@ export type LiveReview = {
     clientOrderId: string
     tradingDay: string
     kind: 'LIMIT' | 'CANCEL'
+    /** 거래소를 돌려주지 않는 서버는 KRX만 받는다. venueOf로 읽는다 */
+    venue?: OrderVenue
     symbol: string
     side: Side
     quantity: number
@@ -52,6 +56,8 @@ export type LiveReview = {
   expectedAmount: number | null
   projectedWeightPercent: number | null
 }
+
+export const venueOf = (review: LiveReview): OrderVenue => review.terms.venue ?? 'KRX'
 
 /** 주문 전에 미리 보는 서버의 참고값. 매수는 이 값으로 막지 않고 서버가 가린다 */
 export type Capacity = {

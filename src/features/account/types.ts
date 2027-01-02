@@ -33,6 +33,8 @@ export type TodayOrder = {
   orderedAt: string
   symbol: string
   name: string | null
+  /** null은 거래소를 확인하지 못한 주문이고, 이 필드를 주지 않는 서버도 있다 */
+  venue?: 'KRX' | 'NXT' | null
   side: 'BUY' | 'SELL'
   orderType: string | null
   status: OrderStatus
