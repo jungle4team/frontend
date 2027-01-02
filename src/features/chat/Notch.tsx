@@ -9,6 +9,7 @@ import type { ScreenResult } from '../voice/live'
 import { VoiceBar } from '../voice/VoiceBar'
 import { before, changed, forAgent, respond, type Answer } from './commands'
 import { voiceChart, type ChartAction } from './voiceChart'
+import { workspaceRequest } from '../workspace/workspaceRequest'
 import { countUse, LIMIT, loadChats, saveChats, usedToday } from './history'
 import './Notch.css'
 import { PastChats } from './PastChats'
@@ -214,10 +215,18 @@ export function Notch({ controls, owner }: { controls: Controls; owner?: number 
     let answer: Answer = { reply: { text: OVER_LIMIT, failed: true } }
     if (usedToday() < LIMIT) {
       setUsed(countUse())
-      answer = voice ? voiceChart(voice, now, text) : respond(text, now)
-      if (!voice && forAgent(text, now, asked)) {
-        void ask(text, now, answer)
-        return { text: '' }
+      const layout = voice ? null : workspaceRequest(text, () => owner !== undefined && !document.querySelector('dialog[open], [role="dialog"][aria-modal="true"], .my-page[data-editing]'))
+      if (!layout) {
+        answer = voice ? voiceChart(voice, now, text) : respond(text, now)
+        if (!voice && forAgent(text, now, asked)) {
+          void ask(text, now, answer)
+          return { text: '' }
+        }
+      }
+      else if (!layout.ok) answer = { reply: { text: layout.message, failed: true } }
+      else {
+        if (now.screen !== 'my') controls.apply({ screen: 'my' })
+        answer = { reply: { text: '내 탭에 적용했어요.' } }
       }
     }
     let reply = answer.back ? stepBack(answer.back === 'redo') : answer.reply
