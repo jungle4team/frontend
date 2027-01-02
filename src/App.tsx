@@ -54,7 +54,8 @@ export default function App() {
   useEffect(() => watchOrderTarget(), [])
   // 종목 목록과 관심 종목은 로그인한 사람에게만 받는다. 사람이 바뀌면 앞 사람의 관심 종목은 치운다
   useLoadCatalog(owner !== undefined)
-  useEffect(() => void syncWatch(owner), [owner])
+  const watchToken = session.status === 'member' ? session.me.csrfToken : undefined
+  useEffect(() => void syncWatch(owner), [owner, watchToken])
   useEffect(() => {
     if (gate && session.status === 'member') location.replace('#home')
   }, [gate, session.status])
