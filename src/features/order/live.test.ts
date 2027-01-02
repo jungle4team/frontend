@@ -22,7 +22,7 @@ const READY = { mode: 'LIVE', accountId: 7, accountConnected: true, orderEnabled
 const row = (orderId: string, i = 0, over: object = {}) => ({ orderId, clientOrderId: 'c-1', orderNo: `000000${71 + i}`, symbol: '005930', side: 'BUY', venue: 'KRX', quantity: 2, remainingQuantity: 2, cancelable: true, ...over })
 
 /** 실전 주문 서버 흉내. 어떤 요청도 밖으로 나가지 않는다 */
-function fakeServer(options: { submit?: Reply; draft?: Reply; echo?: (review: any) => object; lookup?: () => Reply; stored?: OrderState; recovered?: { state: OrderState; manualReviewRequired: boolean }; cash?: number; status?: () => object; today?: (drafts: Map<string, any>) => object[] } = {}) {
+function fakeServer(options: { submit?: Reply; draft?: Reply; echo?: (review: any) => object; cancelState?: OrderState; lookup?: () => Reply; stored?: OrderState; recovered?: { state: OrderState; manualReviewRequired: boolean }; cash?: number; status?: () => object; today?: (drafts: Map<string, any>) => object[] } = {}) {
   const calls: Call[] = []
   const drafts = new Map<string, any>()
   let stored: OrderState = options.stored ?? 'DRAFT'
@@ -42,7 +42,7 @@ function fakeServer(options: { submit?: Reply; draft?: Reply; echo?: (review: an
         const id = `id-${drafts.size + 1}`
         const review = { id, accountId: 7, terms: body, riskPrice: 70_000, expiresAt: '2030-01-01T00:00:00Z', estimatedPrice: 70_000, expectedAmount: 140_000, projectedWeightPercent: 21.5 }
         drafts.set(id, review)
-        return data({ review: options.echo?.(review) ?? review, state: 'DRAFT' })
+        return data({ review: options.echo?.(review) ?? review, state: body.kind === 'CANCEL' ? options.cancelState ?? 'DRAFT' : 'DRAFT' })
       }
       if (url.endsWith('/submit')) {
         if (options.submit === 'down') throw new TypeError('fetch failed')
@@ -219,6 +219,14 @@ describe('실전 주문 요청', () => {
     ['번호를 모르는 주문', [row('id-1', 0, { orderNo: '' })]],
     ['클라이언트 번호가 다른 주문', [row('id-1', 0, { clientOrderId: 'c-9' })]],
     ['남은 수량이 없는 주문', [row('id-1', 0, { remainingQuantity: 0 })]],
+    ['다른 종목', [row('id-1', 0, { symbol: '000660' })]],
+    ['다른 방향', [row('id-1', 0, { side: 'SELL' })]],
+    ['다른 거래소', [row('id-1', 0, { venue: 'NXT' })]],
+    ['미확인 거래소', [row('id-1', 0, { venue: null })]],
+    ['음수 잔량', [row('id-1', 0, { remainingQuantity: -1 })]],
+    ['소수 잔량', [row('id-1', 0, { remainingQuantity: 0.5 })]],
+    ['원주문보다 큰 잔량', [row('id-1', 0, { remainingQuantity: 3 })]],
+    ['원주문과 다른 수량', [row('id-1', 0, { quantity: 3 })]],
     ['같은 주문이 두 줄', [row('id-1', 0), row('id-1', 1)]],
   ])('%s이면 취소 초안을 만들지 않는다', async (_, today) => {
     const calls = fakeServer({ today: () => today })
@@ -226,6 +234,15 @@ describe('실전 주문 요청', () => {
     const before = calls.filter((call) => call.url.endsWith('/drafts')).length
     expect((await createLiveCancel(view)).ok).toBe(false)
     expect(calls.filter((call) => call.url.endsWith('/drafts'))).toHaveLength(before)
+  })
+
+  it('취소 초안 응답이 이미 접수된 상태면 확인 창을 열지 않는다', async () => {
+    const calls = fakeServer({ cancelState: 'OPEN' })
+    const view = await draftView()
+    expect((await startCancelReview({ name: '삼성전자', view, check: 'ok' })).ok).toBe(false)
+    expect(reviewState().review).toBeNull()
+    expect(submits(calls)).toHaveLength(0)
+    expect(calls.at(-1)?.body?.kind).toBe('CANCEL')
   })
 
   it('서버가 돌려준 취소 대상이 다르면 확인 창을 띄우지 않는다', async () => {
